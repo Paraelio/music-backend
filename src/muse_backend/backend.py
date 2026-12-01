@@ -8,7 +8,7 @@ import math
 from typing import Any, Callable
 
 from muse_backend.services.player import PlayerEvent
-from muse_backend.services.queue import QueueManager
+from muse_backend.services.queue import QueueManager, RepeatMode
 from muse_backend.session import Session
 
 logger = logging.getLogger(__name__)
@@ -37,6 +37,9 @@ class Backend:
         self._active_attempt: int | None = None
         self._pending = False
         self._play_lock = asyncio.Lock()
+        self._radio_task: asyncio.Task[Exception | None] | None = None
+        # A cancelled lookup can still be winding down after a replacement starts.
+        self._radio_tasks: set[asyncio.Task[Exception | None]] = set()
         self._closed = False
         self.staged = False
         self.detached_track: dict[str, Any] | None = None
@@ -53,6 +56,7 @@ class Backend:
         self.staged = self.detached_track is not None or self.queue.current_track is not None
 
     def begin_play_request(self) -> int:
+        self._cancel_radio()
         self._generation += 1
         self._pending = True
         self.last_error = None
@@ -70,6 +74,50 @@ class Backend:
     def _notify_change(self) -> None:
         if self.on_change is not None:
             self.on_change()
+
+    def _cancel_radio(self) -> None:
+        task, self._radio_task = self._radio_task, None
+        if task is not None and not task.done():
+            task.cancel()
+
+    def _start_radio(
+        self, track: dict[str, Any] | None, *, at_end: bool = False
+    ) -> asyncio.Task[Exception | None] | None:
+        video_id = track.get("video_id") if isinstance(track, dict) else None
+        repeat = self.queue.repeat_mode
+        if (
+            self._closed
+            or not self.autoplay
+            or not self.music
+            or not isinstance(video_id, str)
+            or not video_id
+            or (repeat != RepeatMode.OFF and not at_end)
+            or self.queue.peek_next() is not None
+        ):
+            return None
+        if self._radio_task is None:
+            task = asyncio.create_task(self._fetch_radio(video_id, self.queue.generation, repeat))
+            self._radio_task = task
+            self._radio_tasks.add(task)
+            task.add_done_callback(self._radio_tasks.discard)
+        return self._radio_task
+
+    async def _fetch_radio(
+        self, video_id: str, queue_generation: int, repeat: RepeatMode
+    ) -> Exception | None:
+        try:
+            recommendations = await self.music.get_radio(video_id)
+            if (
+                asyncio.current_task() is self._radio_task
+                and queue_generation == self.queue.generation
+                and self.queue.repeat_mode == repeat
+                and self.queue.peek_next() is None
+                and self.queue.set_radio_tracks(recommendations)
+            ):
+                self._notify_change()
+        except Exception as exc:
+            return exc
+        return None
 
     async def play_track(
         self,
@@ -129,6 +177,8 @@ class Backend:
                     if position > 0:
                         await self.player.seek_absolute(position)
                 self.session.resume = None
+                if generation == self._generation == self._active_attempt:
+                    self._start_radio(track)
         except Exception as exc:
             if generation == self._generation and not self._closed:
                 self.last_error = {
@@ -142,9 +192,16 @@ class Backend:
             self.cancel_play_request(generation)
 
     async def play(self) -> None:
-        if self.player.current_track:
+        current = self.player.current_track
+        if current:
             self.cancel_pending()
-            await self.player.resume()
+            generation = self._generation
+            async with self._play_lock:
+                if generation != self._generation or self._closed:
+                    return
+                await self.player.resume()
+                if generation == self._generation and current is self.player.current_track:
+                    self._start_radio(current)
             return
         track = self.detached_track or self.queue.current_track
         if track is None:
@@ -156,11 +213,13 @@ class Backend:
         await self.play_track(track, resume=True)
 
     async def pause(self) -> None:
+        self._cancel_radio()
         self.cancel_pending()
         generation = self._generation
         async with self._play_lock:
             if generation != self._generation or self._closed:
                 return
+            self._cancel_radio()
             await self.player.pause()
             track = self.player.current_track
             attempt = self.player.current_attempt
@@ -221,7 +280,13 @@ class Backend:
             self._notify_change()
             await self.play_track(track)
 
+    def clear_queue(self) -> None:
+        self._cancel_radio()
+        self.cancel_pending()
+        self.queue.clear()
+
     async def stop(self) -> None:
+        self._cancel_radio()
         self._generation += 1
         self._pending = False
         self._active_attempt = None
@@ -243,44 +308,30 @@ class Backend:
         try:
             track = self.queue.next_track()
             self._notify_change()
-            seed = event.get("track") if isinstance(event, dict) else None
-            if track is None and self.autoplay and self.music and isinstance(seed, dict):
-                video_id = seed.get("video_id")
-                if isinstance(video_id, str) and video_id:
-                    generation = self.begin_play_request()
+            if track is None:
+                seed = event.get("track") if isinstance(event, dict) else None
+                task = self._radio_task
+                if task is None or task.done():
+                    # With no successor, a completed prefetch yielded no usable tracks.
+                    self._cancel_radio()
+                    task = self._start_radio(seed, at_end=True)
+                if task is not None:
                     queue_generation = self.queue.generation
-                    try:
-                        recommendations = await self.music.get_radio(video_id)
-                        if (
-                            self._closed
-                            or generation != self._generation
-                            or queue_generation != self.queue.generation
-                        ):
-                            return
-                        if self.queue.peek_next() is None:
-                            self.queue.set_radio_tracks(recommendations)
-                        track = self.queue.next_track()
+                    self.last_error = None
+                    # Wait for the lookup without propagating cancellation either way.
+                    await asyncio.wait((task,))
+                    if task is not self._radio_task or queue_generation != self.queue.generation:
+                        return
+                    track = self.queue.next_track()
+                    self._notify_change()
+                    if track is None and (error := task.result()) is not None:
+                        self.last_error = {
+                            "video_id": seed.get("video_id") if isinstance(seed, dict) else None,
+                            "reason": "radio",
+                            "message": str(error),
+                        }
                         self._notify_change()
-                        if track is None:
-                            await self.stop()
-                        else:
-                            await self.play_track(track, generation=generation)
-                    except Exception as exc:
-                        if (
-                            generation == self._generation
-                            and not self._closed
-                            and not self.last_error
-                        ):
-                            self.last_error = {
-                                "video_id": video_id,
-                                "reason": "radio",
-                                "message": str(exc),
-                            }
-                            self._notify_change()
-                        raise
-                    finally:
-                        self.cancel_play_request(generation)
-                    return
+                        raise error
             if track is None:
                 await self.stop()
             else:
@@ -295,6 +346,7 @@ class Backend:
         if attempt != self._generation and (self._pending or attempt != self._active_attempt):
             return
         if attempt == self._active_attempt:
+            self._cancel_radio()
             self._active_attempt = None
         self.staged = False
         track = event.get("track")
@@ -307,6 +359,8 @@ class Backend:
     async def close(self) -> None:
         self._closed = True
         self._generation += 1
+        self._cancel_radio()
+        await asyncio.gather(*self._radio_tasks, return_exceptions=True)
         async with self._play_lock:
             try:
                 self.session.save(self.queue, self.player)
