@@ -17,7 +17,7 @@ class BackendMPRIS:
         player = self.backend.player
         callbacks = {
             "play": self.backend.play,
-            "pause": player.pause,
+            "pause": self.backend.pause,
             "play_pause": self.play_pause,
             "stop": self.stop_playback,
             "next": self.backend.next,
@@ -86,7 +86,7 @@ class BackendMPRIS:
 
     async def play_pause(self) -> None:
         if self.backend.player.is_playing:
-            await self.backend.player.pause()
+            await self.backend.pause()
         else:
             await self.backend.play()
 

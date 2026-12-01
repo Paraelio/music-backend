@@ -20,6 +20,7 @@ async def test_mpris_forwards_controls_and_player_events():
         queue=SimpleNamespace(current_track=track),
         session=SimpleNamespace(resume={"position": 12}),
         play=AsyncMock(),
+        pause=AsyncMock(),
         next=AsyncMock(),
         previous=AsyncMock(),
         stop=AsyncMock(),

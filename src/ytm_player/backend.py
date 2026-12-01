@@ -46,14 +46,31 @@ class Backend:
         await self.session.restore(self.queue, self.player, default_volume)
         self.staged = self.queue.current_track is not None
 
-    async def play_track(self, track: dict[str, Any], *, resume: bool = False) -> None:
+    def begin_play_request(self) -> int:
+        self._generation += 1
+        self._pending = True
+        self.last_error = None
+        return self._generation
+
+    def cancel_play_request(self, generation: int) -> None:
+        if generation == self._generation:
+            self._pending = False
+
+    def cancel_pending(self) -> None:
+        if self._pending:
+            self._generation += 1
+            self._pending = False
+
+    async def play_track(
+        self, track: dict[str, Any], *, resume: bool = False, generation: int | None = None
+    ) -> None:
         video_id = track.get("video_id")
         if not isinstance(video_id, str) or not video_id:
             raise ValueError("track has no video ID")
-        self._generation += 1
-        generation = self._generation
-        self._pending = True
-        self.last_error = None
+        if generation is None:
+            generation = self.begin_play_request()
+        elif generation != self._generation:
+            raise RuntimeError("playback request was superseded")
         try:
             cached = await self.cache.get(video_id) if self.cache else None
             if cached:
@@ -65,10 +82,10 @@ class Backend:
                 url = stream.url
             async with self._play_lock:
                 if generation != self._generation or self._closed:
-                    return
+                    raise RuntimeError("playback request was superseded")
                 accepted = await self.player.play(url, track, attempt=generation)
                 if generation != self._generation or self._closed:
-                    return
+                    raise RuntimeError("playback request was superseded")
                 if accepted is False:
                     self._active_attempt = None
                     raise RuntimeError(f"player could not load {video_id}")
@@ -87,11 +104,11 @@ class Backend:
                         await self.player.seek_absolute(position)
                 self.session.resume = None
         finally:
-            if generation == self._generation:
-                self._pending = False
+            self.cancel_play_request(generation)
 
     async def play(self) -> None:
         if self.player.current_track:
+            self.cancel_pending()
             await self.player.resume()
             return
         track = self.queue.current_track
@@ -100,6 +117,10 @@ class Backend:
         if track is None:
             raise RuntimeError("queue is empty")
         await self.play_track(track, resume=True)
+
+    async def pause(self) -> None:
+        self.cancel_pending()
+        await self.player.pause()
 
     async def next(self) -> None:
         track = self.queue.next_track()

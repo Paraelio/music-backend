@@ -50,8 +50,30 @@ async def test_newer_play_supersedes_slow_resolution(tmp_path):
     await started.wait()
     await backend.play_track({"video_id": "second"})
     release.set()
-    await first
+    with pytest.raises(RuntimeError, match="superseded"):
+        await first
     backend.player.play.assert_awaited_once_with("second", {"video_id": "second"}, attempt=2)
+
+
+async def test_pause_cancels_pending_stream_resolution(tmp_path):
+    backend = make_backend(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def resolve(_video_id):
+        entered.set()
+        await release.wait()
+        return SimpleNamespace(url="stream")
+
+    backend.resolver.resolve.side_effect = resolve
+    backend.player.pause = AsyncMock()
+    pending = asyncio.create_task(backend.play_track({"video_id": "a"}))
+    await entered.wait()
+    await backend.pause()
+    release.set()
+    with pytest.raises(RuntimeError, match="superseded"):
+        await pending
+    backend.player.play.assert_not_awaited()
+    backend.player.pause.assert_awaited_once()
 
 
 async def test_unresolved_stream_is_an_explicit_error(tmp_path):

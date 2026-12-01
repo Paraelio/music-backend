@@ -18,26 +18,30 @@ class BackendCommands:
         self.mpris = mpris
 
     async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
+        read_only = {
+            "events",
+            "now",
+            "status",
+            "queue",
+            "search",
+            "library_playlists",
+            "library_albums",
+            "library_artists",
+            "library_songs",
+            "album",
+            "artist",
+            "playlist",
+        }
         try:
             response = await self._dispatch(command, args)
-            if self.changes and command not in {
-                "events",
-                "now",
-                "status",
-                "queue",
-                "search",
-                "library_playlists",
-                "library_albums",
-                "library_artists",
-                "library_songs",
-                "album",
-                "artist",
-                "playlist",
-            }:
-                self.changes.publish()
             return {"ok": True, **response}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+        finally:
+            # A command may fail after changing the queue or player. Wake
+            # observers so they do not keep an obsolete state snapshot.
+            if self.changes and command not in read_only:
+                self.changes.publish()
 
     async def _resolve_track(self, video_id: Any) -> dict[str, Any]:
         if not isinstance(video_id, str) or not video_id.strip():
@@ -62,15 +66,21 @@ class BackendCommands:
             }
         if command == "play":
             if "video_id" in args:
-                track = await self._resolve_track(args["video_id"])
-                queue.clear()
-                queue.add(track)
-                queue.jump_to(0)
-                await backend.play_track(track)
+                generation = backend.begin_play_request()
+                try:
+                    track = await self._resolve_track(args["video_id"])
+                    if generation != backend._generation:
+                        raise RuntimeError("playback request was superseded")
+                    queue.clear()
+                    queue.add(track)
+                    queue.jump_to(0)
+                    await backend.play_track(track, generation=generation)
+                finally:
+                    backend.cancel_play_request(generation)
             else:
                 await backend.play()
         elif command == "pause":
-            await player.pause()
+            await backend.pause()
         elif command == "next":
             await backend.next()
         elif command == "prev":
@@ -111,7 +121,11 @@ class BackendCommands:
         elif command == "repeat":
             queue.set_repeat(RepeatMode(args.get("mode")))
         elif command == "queue_add":
-            queue.add(await self._resolve_track(args.get("video_id")))
+            generation = queue.generation
+            track = await self._resolve_track(args.get("video_id"))
+            if generation != queue.generation:
+                raise RuntimeError("queue changed while resolving track")
+            queue.add(track)
         elif command in {"queue_set", "queue_extend"}:
             raw_tracks = args.get("tracks")
             if not isinstance(raw_tracks, list) or not raw_tracks:
@@ -159,6 +173,7 @@ class BackendCommands:
             if self.mpris:
                 await self.mpris.staged_track()
         elif command == "queue_clear":
+            backend.cancel_pending()
             queue.clear()
         elif command == "queue_remove":
             index = args.get("index")

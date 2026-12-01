@@ -169,3 +169,70 @@ async def test_queue_extend_appends_without_interrupting_and_validates_batch(tmp
     ]
     assert commands.backend.queue.current_index == 0
     commands.backend.player.stop.assert_not_awaited()
+
+
+async def test_slow_track_lookup_does_not_override_newer_selection(tmp_path):
+    commands = make_commands(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def lookup(video_id, **_kwargs):
+        if video_id == "first":
+            entered.set()
+            await release.wait()
+        return [{"videoId": video_id, "title": video_id}]
+
+    commands.music.get_watch_playlist.side_effect = lookup
+    first = asyncio.create_task(commands.handle("play", {"video_id": "first"}))
+    await entered.wait()
+    assert (await commands.handle("play", {"video_id": "second"}))["ok"]
+    release.set()
+    assert await first == {"ok": False, "error": "playback request was superseded"}
+    assert commands.backend.queue.tracks[0]["video_id"] == "second"
+
+
+async def test_pause_cancels_track_lookup_before_queue_replacement(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.player.pause = AsyncMock()
+    commands.backend.queue.add({"video_id": "current"})
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def lookup(_video_id, **_kwargs):
+        entered.set()
+        await release.wait()
+        return [{"videoId": "new"}]
+
+    commands.music.get_watch_playlist.side_effect = lookup
+    pending = asyncio.create_task(commands.handle("play", {"video_id": "new"}))
+    await entered.wait()
+    assert (await commands.handle("pause", {}))["ok"]
+    release.set()
+    assert await pending == {"ok": False, "error": "playback request was superseded"}
+    assert commands.backend.queue.tracks[0]["video_id"] == "current"
+
+
+async def test_delayed_queue_add_does_not_modify_replaced_queue(tmp_path):
+    commands = make_commands(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def lookup(_video_id, **_kwargs):
+        entered.set()
+        await release.wait()
+        return [{"videoId": "old"}]
+
+    commands.music.get_watch_playlist.side_effect = lookup
+    pending = asyncio.create_task(commands.handle("queue_add", {"video_id": "old"}))
+    await entered.wait()
+    await commands.handle("queue_clear", {})
+    release.set()
+    assert await pending == {"ok": False, "error": "queue changed while resolving track"}
+    assert commands.backend.queue.is_empty
+
+
+async def test_failed_play_notifies_observers_if_queue_changed(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.changes = MagicMock()
+    commands.backend.resolver.resolve.return_value = None
+    response = await commands.handle("play", {"video_id": "a"})
+    assert response["ok"] is False
+    assert commands.backend.queue.tracks[0]["video_id"] == "a"
+    commands.changes.publish.assert_called_once()
