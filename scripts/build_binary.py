@@ -22,6 +22,8 @@ def main() -> None:
             str(root / "build"),
             "--name",
             "muse-backend",
+            "--exclude-module",
+            "PIL",
             "--collect-all",
             "ytm_player",
             str(root / "scripts" / "binary_entry.py"),
