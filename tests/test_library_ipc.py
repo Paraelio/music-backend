@@ -52,3 +52,10 @@ async def test_playlist_limit_can_request_all_tracks():
     music._call.assert_awaited_once_with(music.client.get_playlist, "PL", limit=None, timeout=110)
     with pytest.raises(ValueError, match="limit"):
         await dispatch_library(music, "playlist", {"id": "PL", "limit": True})
+
+
+async def test_playlist_limit_caps_oversized_first_page():
+    music = MagicMock()
+    music._call = AsyncMock(return_value={"tracks": [{"videoId": "a"}, {"videoId": "b"}]})
+    result = await dispatch_library(music, "playlist", {"id": "PL", "limit": 1})
+    assert result["tracks"] == [{"videoId": "a"}]
