@@ -35,7 +35,7 @@ async def get_synced_lyrics(
             resp = requests.get(
                 _BASE_URL,
                 params=params,
-                headers={"User-Agent": "ytm-player/1.0"},
+                headers={"User-Agent": "muse-backend/1.0"},
                 timeout=_TIMEOUT,
             )
             resp.raise_for_status()
