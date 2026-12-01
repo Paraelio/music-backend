@@ -1,5 +1,7 @@
 """Tests for MPRIS metadata sanitization (issue #9 fix)."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 
@@ -48,3 +50,14 @@ def test_set_metadata_with_valid_values(_player_iface):
     assert _player_iface._metadata["xesam:album"] == Variant("s", "Album")
     assert _player_iface._metadata["mpris:artUrl"] == Variant("s", "http://art.url")
     assert _player_iface._metadata["mpris:length"] == Variant("x", 180_000_000)
+
+
+async def test_set_position_ignores_outdated_track_id(_player_iface):
+    callback = AsyncMock()
+    _player_iface._callbacks["set_position"] = callback
+    _player_iface.set_metadata("A", "", "", "", 10_000_000, "/track/a")
+    method = _player_iface.SetPosition.__wrapped__
+    await method(_player_iface, "/track/old", 1_000_000)
+    callback.assert_not_awaited()
+    await method(_player_iface, "/track/a", 2_000_000)
+    callback.assert_awaited_once_with(2_000_000)

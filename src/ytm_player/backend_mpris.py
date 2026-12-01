@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from ytm_player.services.player import PlayerEvent
@@ -43,12 +44,19 @@ class BackendMPRIS:
             self.service.update_position(int(float(resume.get("position", 0)) * 1_000_000))
 
     async def _metadata(self, track: dict) -> None:
+        video_id = str(track.get("video_id") or "")
+        digest = hashlib.sha256(video_id.encode("utf-8")).hexdigest()[:16]
+        attempt = self.backend.player.current_attempt
+        if type(attempt) is not int:
+            attempt = self.backend._generation
+        track_id = f"/org/mpris/MediaPlayer2/TrackList/t{attempt}_{digest}"
         await self.service.update_metadata(
             track.get("title") or "",
             track.get("artist") or "",
             track.get("album") or "",
             track.get("thumbnail_url") or "",
             int((track.get("duration") or 0) * 1_000_000),
+            track_id,
         )
 
     async def track_changed(self, track: dict) -> None:

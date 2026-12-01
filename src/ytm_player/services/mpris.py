@@ -246,6 +246,8 @@ try:
 
         @method()
         async def SetPosition(self, track_id: "o", position: "x"):  # noqa: N802  # type: ignore[reportUndefinedVariable]
+            if track_id != self._metadata["mpris:trackid"].value:
+                return
             cb = self._callbacks.get("set_position")
             if cb:
                 await cb(position)
@@ -265,13 +267,14 @@ try:
             album: str,
             art_url: str,
             length_us: int,
+            track_id: str = "/org/mpris/MediaPlayer2/TrackList/CurrentTrack",
         ) -> None:
             # Sanitize: dbus-fast crashes on None values in Variant().
             # Track dicts can have explicit None (e.g. "album": None),
             # and dict.get("key", "") returns None when key exists with
             # None value — so we must guard here.
             self._metadata = {
-                "mpris:trackid": Variant("o", "/org/mpris/MediaPlayer2/TrackList/CurrentTrack"),
+                "mpris:trackid": Variant("o", track_id),
                 "xesam:title": Variant("s", title or ""),
                 "xesam:artist": Variant("as", [artist or ""]),
                 "xesam:album": Variant("s", album or ""),
@@ -369,12 +372,13 @@ class MPRISService:
         album: str,
         art_url: str,
         length_us: int,
+        track_id: str = "/org/mpris/MediaPlayer2/TrackList/CurrentTrack",
     ) -> None:
         """Push new track metadata to D-Bus listeners."""
         if not self._running or self._player_iface is None:
             return
 
-        self._player_iface.set_metadata(title, artist, album, art_url, length_us)
+        self._player_iface.set_metadata(title, artist, album, art_url, length_us, track_id)
         self._emit_properties_changed(
             "org.mpris.MediaPlayer2.Player",
             {"Metadata": self._player_iface._metadata},

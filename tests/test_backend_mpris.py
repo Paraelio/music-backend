@@ -9,7 +9,7 @@ from ytm_player.services.player import PlayerEvent
 
 
 async def test_mpris_forwards_controls_and_player_events():
-    player = MagicMock(volume=30, current_track=None, is_playing=False)
+    player = MagicMock(volume=30, current_track=None, current_attempt=None, is_playing=False)
     player.pause = AsyncMock()
     player.seek = AsyncMock()
     player.seek_absolute = AsyncMock()
@@ -19,6 +19,7 @@ async def test_mpris_forwards_controls_and_player_events():
         player=player,
         queue=SimpleNamespace(current_track=track),
         session=SimpleNamespace(resume={"position": 12}),
+        _generation=0,
         play=AsyncMock(),
         pause=AsyncMock(),
         next=AsyncMock(),
@@ -32,7 +33,9 @@ async def test_mpris_forwards_controls_and_player_events():
     bridge = BackendMPRIS(backend, service, stop)
     await bridge.start()
     callbacks = service.start.await_args.args[0]
-    service.update_metadata.assert_awaited_once_with("Song", "Artist", "", "", 100_000_000)
+    args = service.update_metadata.await_args.args
+    assert args[:5] == ("Song", "Artist", "", "", 100_000_000)
+    assert args[5].startswith("/org/mpris/MediaPlayer2/TrackList/t0_")
     service.update_position.assert_called_once_with(12_000_000)
     service.update_playback_status.assert_awaited_once_with("Paused")
     await callbacks["seek"](2_000_000)
