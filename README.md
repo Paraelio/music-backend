@@ -97,6 +97,10 @@ last response, fetch `status` and `queue` again. Send the returned values in
 the next `events` request to wait for another change. An omitted instance
 returns immediately, and a new instance identifier indicates a server restart.
 
+The IPC API also covers authentication, configuration, history, statistics,
+cache management, diagnostics, and Spotify import. See [API.md](API.md) for the
+arguments and response fields.
+
 To build an executable for the current operating system:
 
 ```sh

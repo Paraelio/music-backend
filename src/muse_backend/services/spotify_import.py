@@ -6,6 +6,7 @@ import json
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -288,7 +289,7 @@ def _search_and_score(youtube_music: YTMusic, sp_track: dict, index: int) -> tup
 
 
 def match_tracks(
-    youtube_music: YTMusic, spotify_tracks: list[dict], console: Console
+    youtube_music: YTMusic, spotify_tracks: list[dict], console: Console | None
 ) -> list[MatchResult]:
     """Search MUSIC for each Spotify track and categorize matches."""
     if not _HAS_SPOTIFY_DEPS:
@@ -300,14 +301,19 @@ def match_tracks(
     # Pre-allocate results list so we can slot them back in order.
     results: list[MatchResult | None] = [None] * len(spotify_tracks)
 
-    with Progress(  # type: ignore[possibly-unbound]
-        SpinnerColumn(),  # type: ignore[possibly-unbound]
-        TextColumn("[progress.description]{task.description}"),  # type: ignore[possibly-unbound]
-        BarColumn(),  # type: ignore[possibly-unbound]
-        TextColumn("{task.completed}/{task.total}"),  # type: ignore[possibly-unbound]
+    display = nullcontext() if console is None else Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        BarColumn(),
+        TextColumn("{task.completed}/{task.total}"),
         console=console,
-    ) as progress:
-        task = progress.add_task("Searching YouTube Music...", total=len(spotify_tracks))
+    )
+    with display as progress:
+        task = (
+            progress.add_task("Searching YouTube Music...", total=len(spotify_tracks))
+            if progress is not None
+            else None
+        )
 
         with ThreadPoolExecutor(max_workers=_MATCH_MAX_WORKERS) as executor:
             futures = {
@@ -318,7 +324,8 @@ def match_tracks(
             for future in as_completed(futures):
                 idx, match_result = future.result()
                 results[idx] = match_result
-                progress.advance(task)
+                if progress is not None and task is not None:
+                    progress.advance(task)
 
     # All slots should be filled; narrow the type for the caller.
     return [r for r in results if r is not None]

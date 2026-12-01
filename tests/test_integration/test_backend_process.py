@@ -58,6 +58,26 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
             if process.poll() is not None:
                 raise RuntimeError(f"server exited with {process.returncode}")
             time.sleep(0.05)
+        auth = _request(socket_path, "auth_status")
+        assert auth == {"ok": True, "data": {"configured": not detached, "valid": None}}
+        if detached:
+            search = _request(socket_path, "search", {"query": "song"})
+            assert not search["ok"]
+            assert "Not authenticated" in search["error"]
+        assert _request(socket_path, "history") == {"ok": True, "data": []}
+        assert _request(socket_path, "stats")["data"]["total_plays"] == 0
+        assert _request(socket_path, "cache_status")["data"]["file_count"] == 0
+        assert not _request(socket_path, "cache_clear")["ok"]
+        assert _request(socket_path, "cache_clear", {"confirm": True})["data"]["removed_files"] == 0
+        assert _request(
+            socket_path, "config_update", {"settings": {"playback": {"autoplay": False}}}
+        ) == {
+            "ok": True,
+            "data": {"restart_required": True},
+        }
+        settings = _request(socket_path, "config_get")["data"]["settings"]
+        assert settings["playback"]["autoplay"] is False
+        assert "api_secret" not in settings["lastfm"]
         status = _request(socket_path, "status")
         assert status["data"]["track"]["video_id"] == "video-id"
         assert status["data"]["is_paused"] is True
@@ -184,7 +204,8 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
     runtime.mkdir(parents=True, exist_ok=True)
     app_config = config / "muse-backend"
     app_config.mkdir(parents=True)
-    (app_config / "auth.json").write_text('{"cookie":"test"}')
+    if not detached:
+        (app_config / "auth.json").write_text('{"cookie":"test"}')
     track = {"video_id": "video-id", "title": "Song", "duration": 90}
     resume = {"video_id": "video-id", "position": 12}
     if detached:

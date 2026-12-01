@@ -242,7 +242,7 @@ def _crash_staleness_note(content: str, current_version: str) -> str | None:
     return None
 
 
-def gather_diagnostics() -> str:
+def gather_diagnostics(*, running_here: bool = False) -> str:
     """Return a multi-section text report describing the install."""
     from muse_backend import __version__
     from muse_backend.config.paths import (
@@ -278,7 +278,7 @@ def gather_diagnostics() -> str:
 
     sections.append("")
     sections.append("=== Process status ===")
-    sections.append(_running_status())
+    sections.append(f"muse-backend running: PID {os.getpid()}" if running_here else _running_status())
 
     sections.append("")
     sections.append("=== MPRIS / media keys ===")
@@ -313,11 +313,12 @@ def gather_diagnostics() -> str:
     sections.append("")
     sections.append("=== Active hooks ===")
     sections.append(list_active_hooks())
-    sections.append("")
-    sections.append(
-        "Note: this section reflects the doctor subcommand's own process. "
-        "The backend installs its own exception hooks when it starts; "
-        "saved crash files are shown above."
-    )
+    if not running_here:
+        sections.append("")
+        sections.append(
+            "Note: this section reflects the doctor subcommand's own process. "
+            "The backend installs its own exception hooks when it starts; "
+            "saved crash files are shown above."
+        )
 
     return _redact("\n".join(sections))

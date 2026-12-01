@@ -1,0 +1,83 @@
+"""Administrative IPC behavior that needs no external accounts."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from muse_backend.admin_ipc import AdminCommands
+from muse_backend.config.settings import Settings
+from muse_backend.local_operations import config_get, config_update
+from muse_backend.services import spotify_import
+
+
+async def test_auth_setup_requires_confirmation_and_never_returns_credentials():
+    auth = Mock()
+    auth.is_authenticated.return_value = True
+    music = Mock()
+    commands = AdminCommands(auth, music, Settings(), None)
+    request = {"method": "headers", "headers": "example"}
+    with pytest.raises(ValueError, match="replace"):
+        await commands.handle("auth_setup", request)
+    auth.setup_from_headers.assert_not_called()
+    request["replace"] = True
+    auth.setup_from_headers.side_effect = RuntimeError("example secret")
+    with pytest.raises(RuntimeError, match="Could not verify or save") as failure:
+        await commands.handle("auth_setup", request)
+    assert "secret" not in str(failure.value)
+    music.reset_client.assert_not_called()
+
+    auth.setup_from_headers.side_effect = None
+    assert await commands.handle("auth_setup", request) == {"configured": True, "valid": True}
+    auth.setup_from_headers.assert_called_with("example", require_verified=True)
+    music.reset_client.assert_called_once()
+
+
+async def test_auth_account_picker_uses_verified_selection():
+    accounts = [{"slot": 2, "name": "Account", "handle": "@account", "channel_id": "channel"}]
+    auth = Mock()
+    auth.is_authenticated.return_value = False
+    auth.list_setup_accounts.return_value = accounts
+    commands = AdminCommands(auth, Mock(), Settings(), None)
+    source = {"method": "browser", "browser": "firefox"}
+    assert await commands.handle("auth_accounts", source) == accounts
+    auth.setup_from_source.assert_not_called()
+    await commands.handle("auth_setup", {**source, "slot": 2, "channel_id": "channel"})
+    auth.setup_from_source.assert_called_once_with(
+        "browser", browser="firefox", slot=2, expected_channel_id="channel"
+    )
+
+
+def test_config_patches_validate_before_saving_and_do_not_return_secrets(tmp_path):
+    config = tmp_path / "config.toml"
+    config_update({"lastfm": {"api_secret": "private"}, "playback": {"autoplay": False}}, config)
+    before = config.read_bytes()
+    with pytest.raises(ValueError, match="invalid value"):
+        config_update({"playback": {"autoplay": True, "default_volume": "wrong"}}, config)
+    assert config.read_bytes() == before
+    values = config_get(config)["settings"]
+    assert values["playback"]["autoplay"] is False
+    assert "api_secret" not in values["lastfm"]
+    assert Settings.load(config).lastfm.api_secret == "private"
+
+
+async def test_spotify_preview_is_read_only_and_import_uses_selected_ids(monkeypatch):
+    music = Mock(create_playlist=AsyncMock(return_value=("success", "playlist-id")))
+    commands = AdminCommands(Mock(), music, Settings(), None)
+    monkeypatch.setattr(spotify_import, "_HAS_SPOTIFY_DEPS", True)
+    source = {"name": "Song"}
+    candidates = [{"videoId": "abcdefghijk"}]
+    match = SimpleNamespace(
+        spotify_track=source,
+        match_type=spotify_import.MatchType.EXACT,
+        candidates=candidates,
+        selected=candidates[0],
+    )
+    monkeypatch.setattr(spotify_import, "extract_spotify_tracks", lambda _: ("List", [source]))
+    monkeypatch.setattr(spotify_import, "match_tracks", lambda *_: [match])
+    result = await commands.handle("spotify_preview", {"url": "https://open.spotify.com/album/123"})
+    assert result["tracks"][0]["selected_video_id"] == "abcdefghijk"
+    music.create_playlist.assert_not_awaited()
+    result = await commands.handle("spotify_import", {"title": "Mine", "video_ids": ["abcdefghijk"]})
+    assert result == {"playlist_id": "playlist-id"}
+    music.create_playlist.assert_awaited_once_with("Mine", "", video_ids=["abcdefghijk"])

@@ -179,18 +179,28 @@ class CacheManager:
             logger.warning("Cache remove failed for %s: %s", video_id, exc)
             raise CacheError(f"Failed to remove {video_id} from cache: {exc}") from exc
 
-    async def clear(self) -> None:
+    async def clear(self) -> int:
         """Wipe the entire cache (files and index)."""
         if self._db is None:
             raise RuntimeError("Database not initialized")
         try:
             async with self._db.execute("SELECT file_path FROM cache_index") as cursor:
                 rows = await cursor.fetchall()
+            root = self._cache_dir.resolve()
+            removed = 0
             for row in rows:
-                Path(row["file_path"]).unlink(missing_ok=True)
+                path = Path(row["file_path"])
+                if path.parent.resolve() != root:
+                    continue
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    continue
+                removed += 1
             await self._db.execute("DELETE FROM cache_index")
             await self._db.commit()
             logger.info("Cache cleared")
+            return removed
         except (OSError, sqlite3.Error) as exc:
             logger.warning("Cache clear failed: %s", exc)
             raise CacheError(f"Failed to clear cache: {exc}") from exc

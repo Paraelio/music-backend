@@ -218,8 +218,7 @@ class Settings:
 
     def save(self, path: Path = CONFIG_FILE) -> None:
         import os
-
-        from muse_backend.config.paths import SECURE_FILE_MODE, secure_chmod
+        import tempfile
 
         path.parent.mkdir(parents=True, exist_ok=True)
         lines: list[str] = []
@@ -233,22 +232,16 @@ class Settings:
             lines.append("")
 
         content = "\n".join(lines)
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
-        try:
-            tmp_path.write_text(content, encoding="utf-8")
-            secure_chmod(tmp_path, SECURE_FILE_MODE)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False
+        ) as temporary:
+            tmp_path = Path(temporary.name)
             try:
+                temporary.write(content)
+                temporary.close()
                 os.replace(tmp_path, path)
-            except PermissionError:
-                path.write_text(content, encoding="utf-8")
-                secure_chmod(path, SECURE_FILE_MODE)
-        finally:
-            # Clean up temp file if replace failed.
-            if tmp_path.exists():
-                try:
-                    tmp_path.unlink()
-                except OSError:
-                    pass
+            finally:
+                tmp_path.unlink(missing_ok=True)
 
     def _create_default(self, path: Path) -> None:
         self.save(path)

@@ -3,20 +3,36 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from typing import Any
 
+from muse_backend.admin_ipc import AdminCommands
+from muse_backend.ipc import ADMIN_COMMANDS
 from muse_backend.library_ipc import dispatch_library
 from muse_backend.services.queue import RepeatMode
 from muse_backend.utils.formatting import normalize_tracks
 
+logger = logging.getLogger(__name__)
+
 
 class BackendCommands:
-    def __init__(self, backend: Any, music: Any, changes: Any = None, mpris: Any = None) -> None:
+    def __init__(
+        self,
+        backend: Any,
+        music: Any,
+        changes: Any = None,
+        mpris: Any = None,
+        *,
+        admin: AdminCommands | None = None,
+        history: Any = None,
+    ) -> None:
         self.backend = backend
         self.music = music
         self.changes = changes
         self.mpris = mpris
+        self.admin = admin
+        self.history = history
 
     def _require_instance(self, args: dict[str, Any]) -> None:
         if self.changes is None or args.get("instance") != self.changes.instance:
@@ -47,8 +63,12 @@ class BackendCommands:
             "album",
             "artist",
             "playlist",
-        }
+        } | (ADMIN_COMMANDS - {"auth_setup", "config_update", "cache_clear", "spotify_import"})
         try:
+            if command in ADMIN_COMMANDS:
+                if self.admin is None:
+                    raise RuntimeError("administrative commands unavailable")
+                return {"ok": True, "data": await self.admin.handle(command, args)}
             response = await self._dispatch(command, args)
             return {"ok": True, **response}
         except (TimeoutError, asyncio.TimeoutError):
@@ -318,7 +338,15 @@ class BackendCommands:
             "playlist_add",
             "playlist_remove",
         }:
-            return {"data": await dispatch_library(self.music, command, args)}
+            result = await dispatch_library(self.music, command, args)
+            if command == "search" and self.history is not None:
+                try:
+                    await self.history.log_search(
+                        args["query"], args.get("filter") or "", len(result)
+                    )
+                except RuntimeError:
+                    logger.warning("Could not record the search in local history", exc_info=True)
+            return {"data": result}
         else:
             raise ValueError(f"unknown command: {command}")
         return {}

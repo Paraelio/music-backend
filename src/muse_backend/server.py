@@ -7,6 +7,7 @@ import logging
 import signal
 from typing import Any
 
+from muse_backend.admin_ipc import AdminCommands
 from muse_backend.backend import Backend
 from muse_backend.backend_ipc import BackendCommands
 from muse_backend.backend_mpris import BackendMPRIS
@@ -34,8 +35,6 @@ async def run_server(settings: Any) -> None:
         cookies_file=settings.yt_dlp.cookies_file,
         cookie_browser=settings.yt_dlp.cookie_browser,
     )
-    if not auth.is_authenticated():
-        raise RuntimeError("Not authenticated. Run `muse-backend setup` first.")
     music = YouTubeMusicService(
         auth.auth_file, auth_manager=auth, user=settings.general.brand_account_id
     )
@@ -101,7 +100,11 @@ async def run_server(settings: Any) -> None:
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
-        server = IPCServer(BackendCommands(backend, music, changes, mpris_bridge).handle)
+        admin = AdminCommands(auth, music, settings, cache)
+        commands = BackendCommands(
+            backend, music, changes, mpris_bridge, admin=admin, history=history
+        )
+        server = IPCServer(commands.handle)
         await server.start()
         server_started = True
         for sig in (signal.SIGINT, signal.SIGTERM):

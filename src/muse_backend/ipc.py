@@ -26,46 +26,67 @@ _MAX_MSG = 65536  # 64 KB
 _REQUEST_READ_TIMEOUT = 5  # seconds to receive a request from a client
 _CLIENT_TIMEOUT = 120  # API requests can require several network round trips
 
-# Whitelist of valid IPC commands.
-_VALID_COMMANDS = frozenset(
+ADMIN_COMMANDS = frozenset(
     {
-        "play",
-        "pause",
-        "stop",
-        "next",
-        "prev",
-        "seek",
-        "now",
-        "status",
-        "queue",
-        "queue_add",
-        "queue_set",
-        "queue_extend",
-        "queue_clear",
-        "queue_remove",
-        "queue_move",
-        "like",
-        "dislike",
-        "unlike",
-        "play_index",
-        "volume",
-        "shuffle",
-        "repeat",
-        "library_playlists",
-        "library_albums",
-        "library_artists",
-        "library_songs",
-        "album",
-        "artist",
-        "playlist",
-        "search",
-        "playlist_create",
-        "playlist_edit",
-        "playlist_delete",
-        "playlist_add",
-        "playlist_remove",
-        "events",
+        "auth_status",
+        "auth_accounts",
+        "auth_setup",
+        "config_get",
+        "config_update",
+        "history",
+        "history_search",
+        "stats",
+        "cache_status",
+        "cache_clear",
+        "doctor",
+        "spotify_preview",
+        "spotify_import",
     }
+)
+
+# Whitelist of valid IPC commands.
+_VALID_COMMANDS = (
+    frozenset(
+        {
+            "play",
+            "pause",
+            "stop",
+            "next",
+            "prev",
+            "seek",
+            "now",
+            "status",
+            "queue",
+            "queue_add",
+            "queue_set",
+            "queue_extend",
+            "queue_clear",
+            "queue_remove",
+            "queue_move",
+            "like",
+            "dislike",
+            "unlike",
+            "play_index",
+            "volume",
+            "shuffle",
+            "repeat",
+            "library_playlists",
+            "library_albums",
+            "library_artists",
+            "library_songs",
+            "album",
+            "artist",
+            "playlist",
+            "search",
+            "playlist_create",
+            "playlist_edit",
+            "playlist_delete",
+            "playlist_add",
+            "playlist_remove",
+            "events",
+        }
+    )
+    | ADMIN_COMMANDS
 )
 
 

@@ -175,8 +175,8 @@ class TestAtomicWrites:
             f"expected os.replace into {config_path}, got replace calls: {replace_calls}"
         )
 
-    def test_save_falls_back_to_direct_write_when_replace_is_denied(self, tmp_path, monkeypatch):
-        """Windows may deny os.replace when config.toml is held by another process."""
+    def test_failed_replace_preserves_existing_config(self, tmp_path, monkeypatch):
+        """A failed atomic replacement leaves the original and removes the temp file."""
         import os
 
         config_path = tmp_path / "config.toml"
@@ -189,9 +189,8 @@ class TestAtomicWrites:
 
         s = Settings()
         s.general.region = "BR"
-        s.save(config_path)
+        with pytest.raises(PermissionError, match="access denied"):
+            s.save(config_path)
 
-        with open(config_path, "rb") as f:
-            data = tomllib.load(f)
-        assert data["general"]["region"] == "BR"
-        assert not config_path.with_suffix(config_path.suffix + ".tmp").exists()
+        assert config_path.read_text(encoding="utf-8") == "stale"
+        assert list(tmp_path.iterdir()) == [config_path]

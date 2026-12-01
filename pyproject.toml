@@ -48,11 +48,11 @@ dependencies = [
     "tomli>=2.0; python_version < '3.11'",
     "typing_extensions>=4.4; python_version < '3.11'",
     "dbus-fast>=5.0.0",
-
 ]
 
 [project.optional-dependencies]
 spotify = [
+    "rich>=13",
     "spotipy>=2.24.0",
     "spotifyscraper>=3.0.0",
     "thefuzz>=0.22.0",

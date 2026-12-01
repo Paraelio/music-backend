@@ -225,6 +225,12 @@ class YouTubeMusicService:
             weakref.WeakKeyDictionary()
         )
 
+    def reset_client(self) -> None:
+        """Discard the cached client after a successful explicit sign-in."""
+        with self._client_init_lock:
+            self._music = None
+            self._renewal_retry_after = 0.0
+
     @property
     def client(self) -> YTMusic:
         """Lazily initialise and return the underlying YTMusic client.
@@ -237,6 +243,8 @@ class YouTubeMusicService:
                 # between our None check and acquiring the lock.
                 if self._music is None:
                     if self._auth_manager is not None:
+                        if not self._auth_manager.is_authenticated():
+                            raise RuntimeError("Not authenticated. Use auth_setup or muse-backend setup.")
                         client, channel_id = self._auth_manager.create_bound_client(user=self._user)
                         self._client_identities[client] = channel_id
                         self._music = client
@@ -1032,6 +1040,8 @@ class YouTubeMusicService:
         title: str,
         description: str = "",
         privacy: str = "PRIVATE",
+        *,
+        video_ids: list[str] | None = None,
     ) -> tuple[MutationResult, str]:
         """Create a new playlist.
 
@@ -1042,8 +1052,9 @@ class YouTubeMusicService:
             exceptions propagate.
         """
         try:
+            kwargs = {"video_ids": video_ids} if video_ids is not None else {}
             result = await self._call(
-                self.client.create_playlist, title, description, privacy_status=privacy
+                self.client.create_playlist, title, description, privacy_status=privacy, **kwargs
             )
             if isinstance(result, str) and result:
                 return "success", result

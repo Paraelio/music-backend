@@ -22,18 +22,17 @@ import requests.exceptions
 
 from muse_backend import __version__
 from muse_backend.config.paths import (
-    CACHE_DB,
-    CACHE_DIR,
     CONFIG_DIR,
     CONFIG_FILE,
     CRASH_DIR,
-    HISTORY_DB,
     LOG_FILE,
     PID_FILE,
     ensure_dirs,
 )
 from muse_backend.config.settings import get_settings
 from muse_backend.ipc import get_running_pid, ipc_request, is_backend_running, try_claim_pid
+from muse_backend.local_operations import cache_status as read_cache_status
+from muse_backend.local_operations import clear_cache, read_history, read_stats
 from muse_backend.services.auth import (
     DEFAULT_ACCOUNT_PROBE_SLOTS,
     MAX_ACCOUNT_PROBE_SLOTS,
@@ -82,21 +81,11 @@ def _ipc_action(command: str, success: str, args: dict[str, Any] | None = None) 
         _error(resp.get("error", "unknown error"))
 
 
-def _query_history(query: str, limit: int, error_label: str) -> list[dict]:
-    """Run a parameterised history query, returning rows as dicts.
-
-    Returns an empty list when the database file doesn't exist yet; exits
-    via ``_error`` (labelled *error_label*) on any SQLite failure.
-    """
-    if not HISTORY_DB.exists():
-        return []
+def _query_history(command: str, limit: int) -> list[dict]:
     try:
-        with sqlite3.connect(str(HISTORY_DB)) as conn:
-            conn.row_factory = sqlite3.Row
-            rows = conn.execute(query, (limit,)).fetchall()
-            return [dict(row) for row in rows]
-    except sqlite3.Error as exc:
-        _error(f"Failed to read {error_label} database: {exc}")
+        return read_history(command, limit)
+    except (sqlite3.Error, ValueError) as exc:
+        _error(f"Failed to read history: {exc}")
 
 
 def _require_auth() -> Path:
@@ -484,9 +473,7 @@ def history(ctx: click.Context, limit: int, compact_json: bool) -> None:
     if ctx.invoked_subcommand is not None:
         return
 
-    data = _query_history(
-        "SELECT * FROM play_history ORDER BY played_at DESC LIMIT ?", limit, "history"
-    )
+    data = _query_history("history", limit)
     _json_output(data, compact=compact_json)
 
 
@@ -502,11 +489,7 @@ def history(ctx: click.Context, limit: int, compact_json: bool) -> None:
 @click.option("--json", "compact_json", is_flag=True, help="Compact JSON output.")
 def history_search(limit: int, compact_json: bool) -> None:
     """Show recent search history (JSON)."""
-    data = _query_history(
-        "SELECT * FROM search_history ORDER BY last_searched DESC LIMIT ?",
-        limit,
-        "search history",
-    )
+    data = _query_history("history_search", limit)
     _json_output(data, compact=compact_json)
 
 
@@ -519,41 +502,8 @@ def history_search(limit: int, compact_json: bool) -> None:
 @click.option("--json", "compact_json", is_flag=True, help="Compact JSON output.")
 def stats(compact_json: bool) -> None:
     """Show listening statistics (JSON)."""
-    if not HISTORY_DB.exists():
-        _json_output(
-            {"total_plays": 0, "total_seconds": 0, "unique_tracks": 0}, compact=compact_json
-        )
-        return
-
-    data: dict[str, Any] = {
-        "total_plays": 0,
-        "total_seconds": 0,
-        "unique_tracks": 0,
-        "top_tracks": [],
-    }
     try:
-        with sqlite3.connect(str(HISTORY_DB)) as conn:
-            total_plays = conn.execute("SELECT COUNT(*) FROM play_history").fetchone()[0]
-            total_seconds = conn.execute(
-                "SELECT COALESCE(SUM(listened_seconds), 0) FROM play_history"
-            ).fetchone()[0]
-            unique_tracks = conn.execute(
-                "SELECT COUNT(DISTINCT video_id) FROM play_history"
-            ).fetchone()[0]
-            top_tracks = conn.execute(
-                "SELECT video_id, title, artist, COUNT(*) as play_count "
-                "FROM play_history GROUP BY video_id ORDER BY play_count DESC LIMIT 10"
-            ).fetchall()
-
-            data = {
-                "total_plays": total_plays,
-                "total_seconds": total_seconds,
-                "unique_tracks": unique_tracks,
-                "top_tracks": [
-                    {"video_id": r[0], "title": r[1], "artist": r[2], "play_count": r[3]}
-                    for r in top_tracks
-                ],
-            }
+        data = read_stats()
     except sqlite3.Error as exc:
         _error(f"Failed to read history database: {exc}")
 
@@ -577,53 +527,42 @@ def cache(ctx: click.Context) -> None:
 @click.option("--json", "compact_json", is_flag=True, help="Compact JSON output.")
 def cache_status(compact_json: bool) -> None:
     """Show cache size and statistics."""
-    from muse_backend.utils.formatting import format_size
-
-    total_bytes = 0
-    file_count = 0
-
-    if CACHE_DIR.exists():
-        for f in CACHE_DIR.iterdir():
-            if f.is_file():
-                total_bytes += f.stat().st_size
-                file_count += 1
-
-    db_size = 0
-    if CACHE_DB.exists():
-        db_size = CACHE_DB.stat().st_size
-
-    data: dict[str, Any] = {
-        "cache_dir": str(CACHE_DIR),
-        "file_count": file_count,
-        "total_bytes": total_bytes,
-        "total_human": format_size(total_bytes),
-        "db_size_bytes": db_size,
-        "db_size_human": format_size(db_size),
-    }
+    if is_backend_running():
+        response = _ipc("cache_status")
+        if not response.get("ok"):
+            _error(response.get("error", "Cache status failed."))
+        data = response["data"]
+    else:
+        try:
+            data = read_cache_status(get_settings().cache_dir)
+        except OSError as exc:
+            _error(f"Failed to read cache status: {exc}")
 
     if compact_json:
         _json_output(data, compact=True)
     else:
-        click.echo(f"Cache directory: {CACHE_DIR}")
-        click.echo(f"Cached files:    {file_count}")
-        click.echo(f"Total size:      {format_size(total_bytes)}")
-        click.echo(f"Database size:   {format_size(db_size)}")
+        click.echo(f"Cache directory: {data['cache_dir']}")
+        click.echo(f"Cached files:    {data['file_count']}")
+        click.echo(f"Total size:      {data['total_human']}")
+        click.echo(f"Database size:   {data['db_size_human']}")
 
 
 @cache.command("clear")
 @click.confirmation_option(prompt="Are you sure you want to clear the audio cache?")
 def cache_clear() -> None:
     """Clear the audio cache."""
-    removed = 0
+    if is_backend_running():
+        response = _ipc("cache_clear", {"confirm": True})
+        if not response.get("ok"):
+            _error(response.get("error", "Cache clear failed."))
+        removed = response["data"]["removed_files"]
+    else:
+        import asyncio
 
-    if CACHE_DIR.exists():
-        for f in CACHE_DIR.iterdir():
-            if f.is_file():
-                f.unlink()
-                removed += 1
-
-    if CACHE_DB.exists():
-        CACHE_DB.unlink()
+        try:
+            removed = asyncio.run(clear_cache(get_settings().cache_dir))
+        except (OSError, sqlite3.Error) as exc:
+            _error(f"Failed to clear cache: {exc}")
 
     click.echo(f"Cleared {removed} cached file(s).")
 

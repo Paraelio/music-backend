@@ -1,0 +1,189 @@
+"""Headless counterparts for administrative CLI commands."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from typing import Any
+
+from muse_backend.config.settings import Settings
+from muse_backend.local_operations import (
+    cache_status,
+    clear_cache,
+    config_get,
+    config_update,
+    read_history,
+    read_stats,
+)
+from muse_backend.services.auth import (
+    DEFAULT_ACCOUNT_PROBE_SLOTS,
+    MAX_ACCOUNT_PROBE_SLOTS,
+    AuthManager,
+)
+from muse_backend.services.cache import CacheManager
+from muse_backend.services.youtube_music import YouTubeMusicService
+from muse_backend.utils.doctor import gather_diagnostics
+from muse_backend.utils.formatting import VALID_VIDEO_ID
+
+
+class AdminCommands:
+    def __init__(
+        self,
+        auth: AuthManager,
+        music: YouTubeMusicService,
+        settings: Settings,
+        cache: CacheManager | None,
+    ) -> None:
+        self.auth = auth
+        self.music = music
+        self.settings = settings
+        self.cache = cache
+        self._auth_lock = asyncio.Lock()
+        self._cache_lock = asyncio.Lock()
+
+    async def handle(self, command: str, args: dict[str, Any]) -> Any:
+        if command in {"history", "history_search"}:
+            return await asyncio.to_thread(read_history, command, args.get("limit", 50))
+        if command == "stats":
+            return await asyncio.to_thread(read_stats)
+        if command == "cache_status":
+            async with self._cache_lock:
+                return await asyncio.to_thread(cache_status, self.settings.cache_dir)
+        if command == "cache_clear":
+            if args.get("confirm") is not True:
+                raise ValueError("cache_clear requires confirm: true")
+            async with self._cache_lock:
+                return {"removed_files": await clear_cache(self.settings.cache_dir, self.cache)}
+        if command == "config_get":
+            return config_get()
+        if command == "config_update":
+            config_update(args.get("settings"))
+            return {"restart_required": True}
+        if command == "doctor":
+            report = await asyncio.to_thread(gather_diagnostics, running_here=True)
+            return {"report": report}
+        if command == "auth_status":
+            verify = args.get("verify", False)
+            if type(verify) is not bool:
+                raise ValueError("verify must be a boolean")
+            async with self._auth_lock:
+                configured = self.auth.is_authenticated()
+                valid = (
+                    await asyncio.to_thread(self.auth.validate) if verify and configured else None
+                )
+                return {"configured": configured, "valid": valid}
+        if command == "auth_accounts":
+            method = args.get("method")
+            if method not in ("browser", "cookies_file"):
+                raise ValueError("method must be browser or cookies_file")
+            browser = self._setup_browser(method, args)
+            slots = args.get("slots", DEFAULT_ACCOUNT_PROBE_SLOTS)
+            if type(slots) is not int or not 1 <= slots <= MAX_ACCOUNT_PROBE_SLOTS:
+                raise ValueError(f"slots must be an integer from 1 to {MAX_ACCOUNT_PROBE_SLOTS}")
+            async with self._auth_lock:
+                try:
+                    return await asyncio.to_thread(
+                        self.auth.list_setup_accounts, method, browser=browser, slots=slots
+                    )
+                except Exception:
+                    raise RuntimeError("Could not inspect browser accounts") from None
+        if command == "auth_setup":
+            return await self._setup_auth(args)
+        if command == "spotify_preview":
+            return await self._spotify_preview(args.get("url"))
+        if command == "spotify_import":
+            title, ids = args.get("title"), args.get("video_ids")
+            description = args.get("description", "")
+            if not isinstance(title, str) or not title.strip() or not isinstance(description, str):
+                raise ValueError("provide a non-empty title and a string description")
+            if (
+                not isinstance(ids, list)
+                or not ids
+                or any(not isinstance(i, str) or not VALID_VIDEO_ID.fullmatch(i) for i in ids)
+            ):
+                raise ValueError("video_ids must contain valid YouTube video IDs")
+            result, playlist_id = await self.music.create_playlist(
+                title, description, video_ids=ids
+            )
+            if result != "success":
+                raise RuntimeError(result)
+            return {"playlist_id": playlist_id}
+        raise ValueError("unknown administrative command")
+
+    def _setup_browser(self, method: str, args: dict[str, Any]) -> str:
+        if method == "cookies_file":
+            return ""
+        browser = args.get("browser", self.settings.yt_dlp.cookie_browser)
+        if not isinstance(browser, str) or not self.auth.supports_browser(browser):
+            raise ValueError("select a supported browser")
+        return browser
+
+    async def _setup_auth(self, args: dict[str, Any]) -> dict:
+        method = args.get("method")
+        if method == "headers":
+            headers = args.get("headers")
+            if not isinstance(headers, str) or not headers.strip():
+                raise ValueError("headers must be a non-empty string")
+        elif method in ("browser", "cookies_file"):
+            slot = args.get("slot", 0)
+            if type(slot) is not int or not 0 <= slot < MAX_ACCOUNT_PROBE_SLOTS:
+                raise ValueError(f"slot must be an integer from 0 to {MAX_ACCOUNT_PROBE_SLOTS - 1}")
+            browser = self._setup_browser(method, args)
+            channel_id = args.get("channel_id")
+            if channel_id is not None and (not isinstance(channel_id, str) or not channel_id):
+                raise ValueError("channel_id must be a non-empty string or null")
+        else:
+            raise ValueError("method must be headers, browser, or cookies_file")
+
+        async with self._auth_lock:
+            if self.auth.is_authenticated() and args.get("replace") is not True:
+                raise ValueError(
+                    "auth_setup requires replace: true to replace existing credentials"
+                )
+            try:
+                if method == "headers":
+                    await asyncio.to_thread(
+                        self.auth.setup_from_headers, headers, require_verified=True
+                    )
+                elif not await asyncio.to_thread(
+                    self.auth.setup_from_source,
+                    method,
+                    browser=browser,
+                    slot=slot,
+                    expected_channel_id=channel_id,
+                ):
+                    raise ValueError("Could not verify the browser session")
+            except Exception:
+                raise RuntimeError(
+                    "Could not verify or save the YouTube Music session. Check the sign-in and selected account."
+                ) from None
+            self.music.reset_client()
+        return {"configured": True, "valid": True}
+
+    async def _spotify_preview(self, url: Any) -> dict:
+        from muse_backend.services import spotify_import
+
+        if not isinstance(url, str) or not re.fullmatch(
+            r"https?://open\.spotify\.com/(?:playlist|album)/[A-Za-z0-9]+/?(?:\?[^#\s]*)?(?:#[^\s]*)?",
+            url,
+        ):
+            raise ValueError("url must be a public Spotify playlist or album URL")
+        if not spotify_import._HAS_SPOTIFY_DEPS:
+            raise RuntimeError("Spotify preview requires the spotify extra")
+        name, tracks = await asyncio.to_thread(spotify_import.extract_spotify_tracks, url)
+        # Resolve a client once, then preserve source order while matching in parallel.
+        matches = await asyncio.to_thread(
+            spotify_import.match_tracks, self.music.client, tracks, None
+        )
+        return {
+            "title": name,
+            "tracks": [
+                {
+                    "source": match.spotify_track,
+                    "match": match.match_type.value,
+                    "candidates": match.candidates,
+                    "selected_video_id": (match.selected or {}).get("videoId"),
+                }
+                for match in matches
+            ],
+        }

@@ -30,8 +30,8 @@ part of ordinary backend or frontend work.
 ## Process and data flow
 
 `muse-backend serve` claims a PID file, loads settings, initializes logging and
-exception hooks, and starts `run_server`. The server checks authentication,
-initializes the player and optional cache, restores the session without starting
+exception hooks, and starts `run_server`. The server allows authentication
+through IPC after startup, initializes the player and optional cache, restores the session without starting
 audio, connects history and configured integrations, starts IPC and optional
 Linux MPRIS, and waits for shutdown. Cleanup closes clients and integrations,
 saves a successfully restored session, and releases resources. Startup failure
@@ -53,7 +53,9 @@ playback and queue state; `library_ipc.py` handles library and playlist requests
 coordinates stream resolution, playback requests, queue navigation, and player
 events. `services/player.py` owns libmpv and bridges its native callbacks to the
 asyncio event loop. `session.py` persists state; `services/queue.py` owns visible
-order and occurrence identity. `backend_mpris.py` bridges the same backend to
+order and occurrence identity. `admin_ipc.py` handles headless administrative
+commands and `local_operations.py` shares persistence logic with the CLI.
+`backend_mpris.py` bridges the same backend to
 Linux MPRIS.
 
 The account-facing service uses `ytmusicapi`; stream resolution uses `yt-dlp`.

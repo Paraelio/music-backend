@@ -7,8 +7,8 @@ graphical interface. The supported platform is Linux.
 
 ## Lifecycle and connection
 
-Authenticate once with `muse-backend setup`, then start `muse-backend serve` in
-the foreground. Only one server instance can run for the same configuration.
+Start `muse-backend serve` in the foreground. You can authenticate from a
+client using `auth_setup` or from the terminal using `muse-backend setup`. Only one server instance can run for the same configuration.
 `Ctrl+C` and `SIGTERM` request a clean shutdown. Configuration and authentication
 use the `muse-backend` directory. A restored session is staged in the paused
 state; it plays only after a command.
@@ -46,9 +46,8 @@ Transport failure and malformed/incomplete responses must be handled separately.
 
 `muse-backend request COMMAND '{"key":"value"}'` is a CLI convenience for
 testing protocol commands. It is not necessary to spawn a process per command
-in a frontend. Authentication setup, configuration editing, local history,
-statistics, and cache management have CLI commands but no corresponding IPC
-commands in the protocol described here.
+in a frontend. Starting the process and stopping it with a signal are lifecycle
+operations. The remaining CLI capabilities have IPC equivalents below.
 
 ## Playback state
 
@@ -183,6 +182,66 @@ named `privacy`; the edit parameter is named `privacy_status`. Obtain each
 {"command":"playlist_add","args":{"playlist_id":"PLAYLIST_ID","video_ids":["VIDEO_ID"]}}
 {"command":"playlist_remove","args":{"playlist_id":"PLAYLIST_ID","videos":[{"videoId":"VIDEO_ID","setVideoId":"OCCURRENCE_ID"}]}}
 ```
+
+## Authentication, configuration, and local data
+
+These commands are available as soon as the socket is live. Commands that
+access the YouTube Music account require valid credentials.
+
+| Command | Arguments | Success `data` |
+| --- | --- | --- |
+| `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is a boolean after remote verification or null when no verification ran. |
+| `auth_accounts` | `method`: `browser` or `cookies_file`, optional `browser`, optional `slots` (1–30, default 10) | List of available accounts with `slot`, `name`, `handle`, and nullable `channel_id`. Existing credentials are unchanged. |
+| `auth_setup` | string `method`, plus the fields below | `{"configured":true,"valid":true}` |
+| `config_get` | none | `path` and `settings`, an object keyed by TOML section. Authentication files are separate. Last.fm keys, session key and password hash are omitted. |
+| `config_update` | non-empty `settings` object keyed by TOML section | `{"restart_required":true}`. Fields specified in the request are updated and validated before saving. Unknown sections/fields and incorrect value types are rejected. |
+| `history` | optional positive integer `limit`, default 50 | Array of local play history rows, newest first. |
+| `history_search` | optional positive integer `limit`, default 50 | Array of local search history rows, newest first. Successful IPC searches are recorded when the history service is available. |
+| `stats` | none | `total_plays`, `total_seconds`, `unique_tracks`, and `top_tracks`. Top tracks contain `video_id`, `title`, `artist`, and `play_count`. |
+| `cache_status` | none | `cache_dir`, `file_count`, `total_bytes`, `total_human`, `db_size_bytes`, and `db_size_human`. |
+| `cache_clear` | `confirm: true` | `{"removed_files":0}` with the actual number of indexed files removed from the cache directory. The database remains open and usable. |
+| `doctor` | none | `report`, the diagnostics text for the running server. Review it before sharing. |
+
+`auth_setup` accepts:
+
+- `method: "browser"` with `browser` (or the configured browser) and optional
+  zero-based account `slot` from 0 to 29. The default slot is 0. Browsers are
+  `helium`, `chrome`, `chromium`, `brave`, `firefox`, `zen`, `edge`,
+  `vivaldi`, and `opera`.
+- `method: "cookies_file"` with optional `slot`. It uses the Netscape cookie
+  file selected in `[yt_dlp] cookies_file` in the running configuration.
+- `method: "headers"` with a `headers` string containing the browser request
+  headers. Keep this input out of frontend logs and telemetry.
+
+To present an account picker, call `auth_accounts` first and pass the selected
+`slot` and, when available, `channel_id` to `auth_setup`. Setup checks that
+the slot still refers to that channel before saving.
+
+Setup requires `replace: true` if credentials are already configured. It
+verifies the account before saving and reloads the backend's YouTube Music
+client on success. Browser extraction and verification can take time.
+Configuration edits are persisted to disk for the next process start. A config
+update rewrites the recognized settings, so TOML comments and unknown keys
+are not preserved.
+
+```json
+{"command":"auth_setup","args":{"method":"browser","browser":"firefox","slot":0}}
+{"command":"config_update","args":{"settings":{"playback":{"autoplay":false}}}}
+{"command":"cache_clear","args":{"confirm":true}}
+```
+
+## Spotify import
+
+1. Call `spotify_preview` with a public Spotify playlist or album `url`.
+   It requires the `spotify` extra and returns `data.title` and `data.tracks`
+   in source order. Each track includes `source`, `match` (`exact`,
+   `multiple`, or `none`), `candidates` from YouTube Music, and
+   `selected_video_id` (string or null). This operation creates no playlist.
+2. Let the user review candidates, skip unmatched tracks, and choose a title.
+   Send `spotify_import` with the non-empty `title`, a non-empty `video_ids`
+   array in the desired order, and optional `description`. The server
+   creates a private YouTube Music playlist and returns `data.playlist_id`.
+   Refresh the library before retrying if the result of the mutation is unknown.
 
 ## Change notifications and frontend synchronization
 

@@ -891,8 +891,8 @@ class AuthManager:
         try:
             with open(self._auth_file, encoding="utf-8") as f:
                 data = json.load(f)
-            return bool(data.get("cookie"))
-        except (json.JSONDecodeError, OSError):
+            return isinstance(data, dict) and bool(data.get("cookie"))
+        except (ValueError, OSError):
             return False
 
     def create_youtube_music_client(self, user: str | None = None) -> YTMusic:
@@ -1141,9 +1141,7 @@ class AuthManager:
                     cookies_file,
                 )
         except OSError:
-            logger.debug(
-                "Could not stat cookies file permissions: %s", cookies_file, exc_info=True
-            )
+            logger.debug("Could not stat cookies file permissions: %s", cookies_file, exc_info=True)
         yt_cookies = [
             c for c in jar if c.domain == ".youtube.com" or c.domain.endswith(".youtube.com")
         ]
@@ -1164,6 +1162,48 @@ class AuthManager:
                 print(f"  Cookies extracted from file and saved: {cookies_file}")
             return True
         return False
+
+    @staticmethod
+    def supports_browser(browser: str) -> bool:
+        return browser in _BROWSERS
+
+    def _get_setup_source(self, source: str, browser: str) -> tuple[list[Cookie], Iterable[Cookie]]:
+        _patch_yt_dlp_browsers()
+        if source == "browser":
+            jar = _extract_browser_jar(browser)
+        else:
+            if not self._cookies_file:
+                raise ValueError("configure a cookies file first")
+            jar = MozillaCookieJar(str(self._cookies_file))
+            jar.load(ignore_discard=True, ignore_expires=True)
+        return [c for c in jar if c.domain == ".youtube.com"], jar
+
+    def list_setup_accounts(self, source: str, *, browser: str, slots: int) -> list[dict]:
+        """Probe account options without changing the stored session."""
+        cookies, _ = self._get_setup_source(source, browser)
+        headers = self._cookie_headers(cookies)
+        if headers is None:
+            return []
+        self._config_dir.mkdir(parents=True, exist_ok=True)
+        return [
+            {
+                "slot": account.slot,
+                "name": account.name,
+                "handle": account.handle,
+                "channel_id": account.channel_id,
+            }
+            for slot in range(slots)
+            if (account := self._probe_payload(_candidate_payload(headers, slot), slot)) is not None
+        ]
+
+    def setup_from_source(
+        self, source: str, *, browser: str, slot: int, expected_channel_id: str | None = None
+    ) -> bool:
+        """Save a verified session from a browser or the configured cookie file."""
+        cookies, jar = self._get_setup_source(source, browser)
+        return self._save_youtube_cookies(
+            cookies, stream_jar=jar, slot=slot, expected_channel_id=expected_channel_id
+        )
 
     def _extract_and_save(
         self,
@@ -1204,6 +1244,7 @@ class AuthManager:
         recorded: _RecordedIdentity | None = None,
         owner: _SessionOwner | None = None,
         slots: int = DEFAULT_ACCOUNT_PROBE_SLOTS,
+        slot: int | None = None,
     ) -> bool:
         """Persist YouTube cookie headers into auth.json and record the account.
 
@@ -1219,6 +1260,28 @@ class AuthManager:
         session as expired and the user runs ``muse-backend setup`` once. The commit
         itself refuses when the files no longer match *owner*.
         """
+        base_headers = self._cookie_headers(cookies)
+        if base_headers is None:
+            return False
+        self._config_dir.mkdir(parents=True, exist_ok=True)
+
+        if slot is not None:
+            chosen = self._probe_payload(_candidate_payload(base_headers, slot), slot)
+            if expected_channel_id and (chosen is None or chosen.channel_id != expected_channel_id):
+                return False
+        elif interactive:
+            chosen = self._select_account_interactively(base_headers, slots=slots)
+        else:
+            chosen = self._find_recorded_account(base_headers, expected_channel_id, recorded)
+        if chosen is None:
+            return False
+
+        # The same bytes that were probed for *chosen* are committed.
+        payload = _candidate_payload(base_headers, chosen.slot)
+        return self._commit_session(payload, chosen, stream_jar, owner=owner)
+
+    @staticmethod
+    def _cookie_headers(cookies: list[Cookie]) -> dict | None:
         # The multi-KB ST-* tracking cookies can push the header past the
         # server's size limit: sign-in probes come back empty and home-feed
         # continuations get 413. Requests never need them; the stream jar
@@ -1231,26 +1294,14 @@ class AuthManager:
             sapisid = sapisid_from_cookie(cookie_str)
         except Exception:
             logger.warning("SAPISID cookie not found in extracted cookies")
-            return False
+            return None
 
         # Build the base headers dict that ytmusicapi expects.
         origin = "https://music.youtube.com"
         base_headers = dict(initialize_headers())
         base_headers["cookie"] = cookie_str
         base_headers["authorization"] = get_authorization(sapisid + " " + origin)
-
-        self._config_dir.mkdir(parents=True, exist_ok=True)
-
-        if interactive:
-            chosen = self._select_account_interactively(base_headers, slots=slots)
-        else:
-            chosen = self._find_recorded_account(base_headers, expected_channel_id, recorded)
-        if chosen is None:
-            return False
-
-        # The same bytes that were probed for *chosen* are committed.
-        payload = _candidate_payload(base_headers, chosen.slot)
-        return self._commit_session(payload, chosen, stream_jar, owner=owner)
+        return base_headers
 
     # ── Account probing / selection ──────────────────────────────────
 
@@ -1679,57 +1730,43 @@ class AuthManager:
             print("  No headers provided.")
             return False
 
-        raw = "\n".join(lines)
-        normalized = _normalize_raw_headers(raw)
-
-        cookie_value: str | None = None
-        for line in normalized.split("\n"):
-            name, sep, value = line.partition(":")
-            if sep and name.strip().lower() == "cookie":
-                cookie_value = value.strip()
-                break
-
-        if "cookie" not in normalized.lower():
-            print()
-            print("  Warning: no 'cookie' header found.")
-            print("  Make sure you copied from a music.youtube.com request.")
-            print()
-
-        self._config_dir.mkdir(parents=True, exist_ok=True)
         try:
-            import ytmusicapi
-
-            headers = json.loads(ytmusicapi.setup(headers_raw=normalized))
-            slot = int(headers.get("x-goog-authuser", 0))
-        except Exception as exc:
-            # A rejected paste changes nothing on disk: the previous session
-            # and the record describing it stay exactly as they were.
-            logger.error("Failed to parse headers: %s", exc)
+            account = self.setup_from_headers("\n".join(lines))
+        except (ValueError, RuntimeError) as exc:
             print(f"\n  Error: {exc}")
             return False
+        print("\n  Browser authentication saved.")
+        if account.channel_id is None:
+            print(_NO_RENEWAL_NOTE)
+        return True
 
-        # The bytes probed below are the bytes committed: the slot is
-        # normalised before the single serialisation.
+    def setup_from_headers(self, raw: str, *, require_verified: bool = False) -> _ProbedAccount:
+        """Parse and persist browser headers without echoing credentials."""
+        import ytmusicapi
+
+        try:
+            headers = json.loads(ytmusicapi.setup(headers_raw=_normalize_raw_headers(raw)))
+            slot = int(headers.get("x-goog-authuser", 0))
+        except Exception:
+            raise ValueError("Invalid browser request headers") from None
+
+        self._config_dir.mkdir(parents=True, exist_ok=True)
         headers["x-goog-authuser"] = str(slot)
         payload = _serialize_headers(headers)
         cookie_value = headers.get("cookie")
         jar = _cookies_from_raw_header(cookie_value) if cookie_value else None
-
-        probed = self._probe_payload(payload, slot)
-        verified = probed is not None
-        if probed is None:
+        account = self._probe_payload(payload, slot)
+        verified = account is not None
+        if account is None:
+            if require_verified:
+                raise ValueError("Could not verify the browser session")
             logger.warning(
-                "Could not verify the pasted session; saving it without an account identity"
+                "Could not verify the pasted session; saving without an account identity"
             )
-            probed = _ProbedAccount(slot=slot, name="", handle="", channel_id=None)
-        if not self._commit_session(payload, probed, jar, verified=verified):
-            print("\n  Error: could not save the sign-in. See the log for details.")
-            return False
-        print()
-        print("  Browser authentication saved.")
-        if probed.channel_id is None:
-            print(_NO_RENEWAL_NOTE)
-        return True
+            account = _ProbedAccount(slot=slot, name="", handle="", channel_id=None)
+        if not self._commit_session(payload, account, jar, verified=verified):
+            raise RuntimeError("Could not save the sign-in")
+        return account
 
 
 # ── Header normalization (for manual paste) ──────────────────────────
