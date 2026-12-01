@@ -60,3 +60,13 @@ async def test_unresolved_stream_is_an_explicit_error(tmp_path):
     with pytest.raises(RuntimeError, match="could not resolve"):
         await backend.play_track({"video_id": "missing"})
     backend.player.play.assert_not_awaited()
+
+
+async def test_load_failure_is_reported_and_preserves_resume(tmp_path):
+    backend = make_backend(tmp_path)
+    backend.session.resume = {"video_id": "a", "position": 15}
+    backend.player.play.return_value = False
+    with pytest.raises(RuntimeError, match="player could not load"):
+        await backend.play_track({"video_id": "a"}, resume=True)
+    assert backend.session.resume["position"] == 15
+    backend.player.seek_absolute.assert_not_awaited()

@@ -527,13 +527,11 @@ class Player:
 
     # ── Playback control ────────────────────────────────────────────
 
-    async def play(self, url: str, track_info: dict, attempt: int | None = None) -> None:
+    async def play(self, url: str, track_info: dict, attempt: int | None = None) -> bool:
         """Play a stream URL with associated track metadata.
 
-        ``attempt`` identifies this play request. Failures are never
-        raised: a load failure here and a stream failure mpv reports
-        later via end-file are each reported exactly once as an ERROR
-        event whose payload carries the request's track and ``attempt``.
+        Return whether the load was accepted. A load failure and a later
+        stream failure are also reported as ERROR events carrying ``attempt``.
         """
         with self._skip_lock:
             self._command_generation += 1
@@ -543,6 +541,8 @@ class Player:
             self._current_entry_id = None
         try:
             await asyncio.to_thread(self._load_owned, command, url, track_info, attempt)
+            with self._skip_lock:
+                return command == self._command_generation and self._current_track is not None
         except asyncio.CancelledError:
             with self._skip_lock:
                 if command != self._command_generation:

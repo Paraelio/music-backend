@@ -47,9 +47,11 @@ class Backend:
         async with self._play_lock:
             if generation != self._generation or self._closed:
                 return
-            await self.player.play(url, track, attempt=generation)
+            accepted = await self.player.play(url, track, attempt=generation)
             if generation != self._generation or self._closed:
                 return
+            if accepted is False:
+                raise RuntimeError(f"player could not load {video_id}")
             if resume and self.session.resume and self.session.resume.get("video_id") == video_id:
                 try:
                     position = float(self.session.resume.get("position", 0))
