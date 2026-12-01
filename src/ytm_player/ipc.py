@@ -433,6 +433,7 @@ class IPCServer:
     def __init__(self, handler: IPCHandler) -> None:
         self._handler = handler
         self._server: asyncio.AbstractServer | None = None
+        self._clients: set[asyncio.Task[Any]] = set()
         # Set only on the TCP transport; when non-None every request must
         # carry a matching ``token``. Unix sockets leave this None.
         self._token: str | None = None
@@ -490,6 +491,13 @@ class IPCServer:
     async def stop(self) -> None:
         if self._server is not None:
             self._server.close()
+
+        clients = tuple(self._clients)
+        for client in clients:
+            client.cancel()
+        if clients:
+            await asyncio.gather(*clients, return_exceptions=True)
+        if self._server is not None:
             await self._server.wait_closed()
             self._server = None
 
@@ -513,6 +521,9 @@ class IPCServer:
     async def _client_connected(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        task = asyncio.current_task()
+        if task is not None:
+            self._clients.add(task)
         replied = False
 
         def reply(payload: dict[str, Any]) -> None:
@@ -591,6 +602,8 @@ class IPCServer:
                 await writer.wait_closed()
             except Exception:
                 pass
+            if task is not None:
+                self._clients.discard(task)
 
     async def _respond(self, writer: asyncio.StreamWriter, payload: dict[str, Any]) -> None:
         """Write one newline-terminated JSON response line and flush."""
