@@ -185,17 +185,26 @@ class Backend:
             if track is None and self.autoplay and self.music and isinstance(seed, dict):
                 video_id = seed.get("video_id")
                 if isinstance(video_id, str) and video_id:
-                    generation, queue_generation = self._generation, self.queue.generation
-                    recommendations = await self.music.get_radio(video_id)
-                    if (
-                        self._closed
-                        or generation != self._generation
-                        or queue_generation != self.queue.generation
-                    ):
-                        return
-                    if self.queue.peek_next() is None:
-                        self.queue.set_radio_tracks(recommendations)
-                    track = self.queue.next_track()
+                    generation = self.begin_play_request()
+                    queue_generation = self.queue.generation
+                    try:
+                        recommendations = await self.music.get_radio(video_id)
+                        if (
+                            self._closed
+                            or generation != self._generation
+                            or queue_generation != self.queue.generation
+                        ):
+                            return
+                        if self.queue.peek_next() is None:
+                            self.queue.set_radio_tracks(recommendations)
+                        track = self.queue.next_track()
+                        if track is None:
+                            await self.stop()
+                        else:
+                            await self.play_track(track, generation=generation)
+                    finally:
+                        self.cancel_play_request(generation)
+                    return
             if track is None:
                 await self.stop()
             else:
