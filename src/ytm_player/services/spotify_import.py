@@ -226,7 +226,7 @@ def _fuzzy_score(spotify_track: dict, ytm_track: dict) -> int:
     """Compute a fuzzy match score between a Spotify track and a YTM result."""
     if not _HAS_SPOTIFY_DEPS:
         raise ImportError(
-            "thefuzz is required for Spotify playlist import. Install with: pip install ytm-player[spotify]"
+            "thefuzz is required for Spotify playlist import. Install with: pip install 'muse-backend[spotify]'"
         )
 
     sp_title = spotify_track.get("name", "").lower()
@@ -292,7 +292,9 @@ def match_tracks(
 ) -> list[MatchResult]:
     """Search YTM for each Spotify track and categorize matches."""
     if not _HAS_SPOTIFY_DEPS:
-        click.echo("Spotify import requires extra dependencies: pip install ytm-player[spotify]")
+        click.echo(
+            "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
+        )
         return []
 
     # Pre-allocate results list so we can slot them back in order.
@@ -356,7 +358,9 @@ def _summarize_results(
 def run_import(spotify_url: str, auth_file: Path) -> None:
     """Orchestrate the full interactive Spotify → YTM import flow."""
     if not _HAS_SPOTIFY_DEPS:
-        click.echo("Spotify import requires extra dependencies: pip install ytm-player[spotify]")
+        click.echo(
+            "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
+        )
         return
     console = Console()  # type: ignore[possibly-unbound]
 
