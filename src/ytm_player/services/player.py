@@ -686,7 +686,7 @@ class Player:
         """Seek to an absolute position in seconds."""
         try:
             target = self._clamp_seek_target(seconds)
-            self._mpv.seek(seconds, reference="absolute")
+            self._mpv.seek(target, reference="absolute")
             self._dispatch(PlayerEvent.SEEK, target)
         except mpv.ShutdownError:
             pass

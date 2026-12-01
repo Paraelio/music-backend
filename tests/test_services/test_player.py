@@ -295,6 +295,11 @@ class TestSeekDispatch:
 
         assert received == [90.0]
 
+    async def test_seek_absolute_sends_clamped_target_to_mpv(self, player):
+        player._mpv.duration = 100.0
+        await player.seek_absolute(200.0)
+        player._mpv.seek.assert_called_once_with(100.0, reference="absolute")
+
     async def test_seek_on_dead_mpv_does_not_dispatch(self, player):
         from ytm_player.services.player import PlayerEvent
         from ytm_player.services.player import mpv as _mpv
@@ -421,6 +426,7 @@ class TestTransportOps:
         player._mpv.seek.assert_called_once_with(10.0, reference="relative")
 
     async def test_seek_absolute(self, player):
+        player._mpv.duration = None
         await player.seek_absolute(30.0)
         player._mpv.seek.assert_called_once_with(30.0, reference="absolute")
 
