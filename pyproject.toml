@@ -107,6 +107,8 @@ only-include = [
     "tests",
     "scripts",
     "README.md",
+    "API.md",
+    "AGENTS.md",
     "LICENSE",
 ]
 
