@@ -224,6 +224,15 @@ Configuration edits are persisted to disk for the next process start. A config
 update rewrites the recognized settings, so TOML comments and unknown keys
 are not preserved.
 
+With `playback.autoplay` enabled (the default) and repeat off, the backend
+starts looking up YouTube Music recommendations when the last track in the
+current playback order starts. This includes shuffled queues. New tracks are
+appended as soon as they arrive, while the current track keeps playing.
+Clients waiting on `events` can then refresh the queue. At the end of the
+track, queued tracks take priority. If the queue still has no successor, the
+backend uses the ongoing lookup or tries once more if the early lookup already
+finished without adding recommendations.
+
 ```json
 {"command":"auth_setup","args":{"method":"browser","browser":"firefox","slot":0}}
 {"command":"config_update","args":{"settings":{"playback":{"autoplay":false}}}}
