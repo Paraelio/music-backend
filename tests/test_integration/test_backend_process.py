@@ -69,6 +69,16 @@ def _run_child(config: Path, runtime: Path) -> None:
                 "tracks": [{"video_id": "second", "title": "Second"}],
             },
         ) == {"ok": True}
+        assert _request(
+            socket_path,
+            "queue_extend",
+            {
+                "tracks": [{"video_id": "third", "title": "Third"}],
+            },
+        ) == {"ok": True}
+        assert [
+            track["video_id"] for track in _request(socket_path, "queue")["data"]["tracks"]
+        ] == ["second", "third"]
         metadata = subprocess.run(
             ["playerctl", "--player=muse_backend", "metadata", "title"],
             capture_output=True,
