@@ -63,7 +63,17 @@ class BackendMPRIS:
             return
         if self.backend._active_attempt is not None:
             return
+        if self.backend.staged and self.backend.queue.current_track:
+            await self.staged_track()
+            return
         await self.service.update_playback_status("Stopped")
+
+    async def staged_track(self) -> None:
+        track = self.backend.queue.current_track
+        if track is not None:
+            await self._metadata(track)
+            self.service.update_position(0)
+            await self.service.update_playback_status("Paused")
 
     def position_changed(self, position: float) -> None:
         self.service.update_position(int(position * 1_000_000))

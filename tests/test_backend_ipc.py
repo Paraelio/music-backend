@@ -108,6 +108,7 @@ async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
 
 async def test_queue_set_stages_collection_and_validates_before_stopping(tmp_path):
     commands = make_commands(tmp_path)
+    commands.mpris = MagicMock(staged_track=AsyncMock())
     commands.backend.player.stop = AsyncMock()
     commands.backend.queue.add({"video_id": "old"})
     invalid = await commands.handle("queue_set", {"tracks": [{"title": "Missing ID"}]})
@@ -123,6 +124,7 @@ async def test_queue_set_stages_collection_and_validates_before_stopping(tmp_pat
     assert commands.backend.queue.current_track["thumbnail_url"] == "art"
     assert (await commands.handle("status", {}))["data"]["is_paused"] is True
     commands.backend.player.stop.assert_awaited_once()
+    commands.mpris.staged_track.assert_awaited_once()
 
 
 async def test_queue_set_does_not_replace_a_newer_play_request(tmp_path):

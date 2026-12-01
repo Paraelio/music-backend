@@ -46,6 +46,7 @@ async def run_server(settings: Any) -> None:
     server: IPCServer | None = None
     server_started = False
     mpris: MPRISService | None = None
+    mpris_bridge: BackendMPRIS | None = None
     history: HistoryManager | None = None
     playback_history: PlaybackHistory | None = None
     integrations: PlaybackIntegrations | None = None
@@ -90,8 +91,11 @@ async def run_server(settings: Any) -> None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
         if sys.platform == "linux" and settings.mpris.enabled:
             mpris = MPRISService()
-            await BackendMPRIS(backend, mpris, stop).start()
-        server = IPCServer(BackendCommands(backend, music, StateChanges(player)).handle)
+            mpris_bridge = BackendMPRIS(backend, mpris, stop)
+            await mpris_bridge.start()
+        server = IPCServer(
+            BackendCommands(backend, music, StateChanges(player), mpris_bridge).handle
+        )
         await server.start()
         server_started = True
         for sig in (signal.SIGINT, signal.SIGTERM):

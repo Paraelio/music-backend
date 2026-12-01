@@ -11,10 +11,11 @@ from ytm_player.utils.formatting import normalize_tracks
 
 
 class BackendCommands:
-    def __init__(self, backend: Any, music: Any, changes: Any = None) -> None:
+    def __init__(self, backend: Any, music: Any, changes: Any = None, mpris: Any = None) -> None:
         self.backend = backend
         self.music = music
         self.changes = changes
+        self.mpris = mpris
 
     async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -152,6 +153,8 @@ class BackendCommands:
             queue.add_multiple(tracks)
             queue.jump_to_real(index)
             backend.staged = True
+            if self.mpris:
+                await self.mpris.staged_track()
         elif command == "queue_clear":
             queue.clear()
         elif command == "queue_remove":
