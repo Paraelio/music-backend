@@ -393,21 +393,15 @@ class TestCookiesFromRawHeader:
 
 def test_setup_manual_saves_stream_cookiejar_from_pasted_cookie_header(tmp_path, monkeypatch):
     auth = _make_auth(tmp_path)
-    responses = iter(["Host: music.youtube.com", "Cookie: SAPISID=abc123", ""])
+    responses = iter(["Cookie: __Secure-3PAPISID=synthetic", "X-Goog-AuthUser: 0", ""])
     monkeypatch.setattr("builtins.input", lambda: next(responses))
 
-    def _fake_setup(headers_raw=None, filepath=None):
-        return '{"cookie": "SAPISID=abc123", "x-goog-authuser": "0"}'
-
-    with (
-        patch("ytmusicapi.setup", side_effect=_fake_setup),
-        patch("muse_backend.services.auth.YTMusic", return_value=MagicMock()),
-    ):
+    with patch("muse_backend.services.auth.YTMusic", return_value=MagicMock()):
         result = auth.setup_interactive(manual=True)
 
     assert result is True
     assert auth._stream_cookies_file.exists()
-    assert _read_cookie_names(auth._stream_cookies_file) == {"SAPISID"}
+    assert _read_cookie_names(auth._stream_cookies_file) == {"__Secure-3PAPISID"}
 
 
 def test_paste_without_cookie_header_is_rejected_and_writes_nothing(tmp_path, monkeypatch):

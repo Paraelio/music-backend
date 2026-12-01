@@ -25,6 +25,7 @@ except ImportError:
 from pathlib import Path
 
 from muse_backend.config.paths import CONFIG_DIR, SECURE_FILE_MODE, SPOTIFY_CREDS_FILE
+from muse_backend.services.auth import AuthManager
 from muse_backend.utils.formatting import (
     VALID_VIDEO_ID,
     extract_artist,
@@ -397,7 +398,9 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
         from muse_backend.config.settings import get_settings
 
         brand_account = get_settings().general.brand_account_id or None
-        youtube_music = YTMusic(str(auth_file), user=brand_account)
+        youtube_music = AuthManager(auth_file=auth_file).create_youtube_music_client(
+            user=brand_account
+        )
     except Exception as exc:
         console.print(f"[red]Failed to initialize YouTube Music client:[/red] {exc}")
         return

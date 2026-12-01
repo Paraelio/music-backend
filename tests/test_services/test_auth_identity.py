@@ -18,9 +18,12 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from requests import Response, Session
+from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError
 
 from muse_backend.services.auth import AuthManager, _channel_id_from_account_menu
+from muse_backend.services.youtube_music import YouTubeMusicService
 from tests.conftest import make_youtube_music_service
 
 ME_ID = "UCa1b2c3d4e5f6g7h8i9j0k1"
@@ -569,7 +572,13 @@ class TestPendingCallAcrossAccountSwitch:
 
         _client, channel_id = auth.create_bound_client()
 
-        assert built_from == [json.loads(a_auth)]  # built from A's snapshot, not the path
+        assert built_from == [
+            {
+                **json.loads(a_auth),
+                "authorization": "SAPISIDHASH x",
+                "origin": "https://music.youtube.com",
+            }
+        ]
         assert channel_id == ME_ID
 
     def test_bound_client_without_record_has_no_identity(self, tmp_path, browser, monkeypatch):
@@ -579,6 +588,63 @@ class TestPendingCallAcrossAccountSwitch:
         _client, channel_id = auth.create_bound_client()
 
         assert channel_id is None
+
+    def test_saved_browser_headers_without_authorization_still_load(self, tmp_path, monkeypatch):
+        auth = _auth(tmp_path, "2")
+        payload = b'{"cookie":"__Secure-3PAPISID=synthetic","x-goog-authuser":"2","x-goog-visitor-id":"test"}'
+        auth.auth_file.write_bytes(payload)
+        _record(auth, "2", ME_ID, payload)
+        record = auth._account_file.read_bytes()
+        monkeypatch.setattr(YTMusic, "_send_request", lambda *_: ME[1])
+
+        service = YouTubeMusicService(auth.auth_file, auth_manager=auth)
+        assert service.client.headers["authorization"].startswith("SAPISIDHASH ")
+        assert service.client.headers["x-goog-authuser"] == "2"
+        assert service._client_identities[service.client] == ME_ID
+        assert auth.validate()
+        assert auth.auth_file.read_bytes() == payload
+        assert auth._account_file.read_bytes() == record
+
+    @pytest.mark.parametrize("bound", [False, True])
+    def test_search_sends_plain_json_with_existing_browser_headers(self, tmp_path, monkeypatch, bound):
+        auth = _auth(tmp_path, "2")
+        payload = json.dumps(
+            {
+                "accept-encoding": "gzip, deflate",
+                "authorization": "SAPISIDHASH synthetic",
+                "Content-Encoding": "gzip",
+                "cookie": "__Secure-3PAPISID=synthetic",
+                "origin": "https://music.youtube.com",
+                "x-goog-authuser": "2",
+                "x-goog-visitor-id": "test",
+            }
+        ).encode()
+        auth.auth_file.write_bytes(payload)
+        _record(auth, "2", ME_ID, payload)
+        record = auth._account_file.read_bytes()
+        prepared_requests = []
+
+        def send(_session, request, **_kwargs):
+            prepared_requests.append(request)
+            response = Response()
+            response.status_code = 200
+            response._content = b"{}"
+            return response
+
+        monkeypatch.setattr(Session, "send", send)
+        client = (
+            YouTubeMusicService(auth.auth_file, auth_manager=auth).client
+            if bound
+            else auth.create_youtube_music_client()
+        )
+        assert client.search("linkin park") == []
+        (request,) = prepared_requests
+        assert "Content-Encoding" not in request.headers
+        assert request.headers["Accept-Encoding"] == "gzip, deflate"
+        assert request.headers["Authorization"].startswith("SAPISIDHASH ")
+        assert json.loads(request.body)["query"] == "linkin park"
+        assert auth.auth_file.read_bytes() == payload
+        assert auth._account_file.read_bytes() == record
 
 
 # ── Setup paths record the identity ─────────────────────────────────────────
@@ -591,6 +657,7 @@ class TestSetupRecordsIdentity:
 
         assert auth._save_youtube_cookies([_cookie()], interactive=True) is True
         assert _saved_slot(auth) == "1"
+        assert "content-encoding" not in json.loads(auth.auth_file.read_bytes())
         recorded = auth._load_recorded_identity()
         assert recorded is not None and (recorded.slot, recorded.channel_id) == (1, ME_ID)
         assert not auth._account_file.read_text().startswith("\n")
@@ -661,18 +728,36 @@ class TestSetupRecordsIdentity:
 
     def test_manual_setup_replaces_previous_record(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "0", record=OTHER_ID)
-        responses = iter(["Host: music.youtube.com", "Cookie: SAPISID=abc123", ""])
+        responses = iter(
+            [
+                "Host: music.youtube.com",
+                "Cookie: __Secure-3PAPISID=synthetic",
+                "X-Goog-AuthUser: 0",
+                "X-Goog-Visitor-Id: test",
+                "",
+            ]
+        )
         monkeypatch.setattr("builtins.input", lambda: next(responses))
+        monkeypatch.setattr(YTMusic, "_send_request", lambda *_: ME[1])
 
-        def _fake_setup(headers_raw=None, filepath=None):
-            return '{"cookie": "SAPISID=abc123", "x-goog-authuser": "0"}'
+        assert auth.setup_interactive(manual=True) is True
 
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
-        with patch("ytmusicapi.setup", side_effect=_fake_setup):
-            assert auth.setup_interactive(manual=True) is True
-
+        headers = json.loads(auth.auth_file.read_bytes())
+        assert headers["authorization"].startswith("SAPISIDHASH ")
+        assert "content-encoding" not in headers
         recorded = auth._load_recorded_identity()
         assert recorded is not None and recorded.channel_id == ME_ID
+
+    def test_manual_setup_does_not_replace_session_without_signing_cookie(self, tmp_path):
+        auth = _auth(tmp_path, "0", record=OTHER_ID)
+        auth_bytes = auth.auth_file.read_bytes()
+        record_bytes = auth._account_file.read_bytes()
+
+        with pytest.raises(ValueError, match="__Secure-3PAPISID"):
+            auth.setup_from_headers("Cookie: SAPISID=synthetic\nX-Goog-AuthUser: 0")
+
+        assert auth.auth_file.read_bytes() == auth_bytes
+        assert auth._account_file.read_bytes() == record_bytes
 
     def test_manual_setup_probe_failure_records_an_unverified_session(
         self, tmp_path, browser, monkeypatch, capsys
@@ -681,11 +766,11 @@ class TestSetupRecordsIdentity:
         that carries no identity (`channel_id` null, `verified` false), so
         the jar association is recorded while renewal stays refused."""
         auth = _auth(tmp_path, "0", record=OTHER_ID)
-        responses = iter(["Host: music.youtube.com", "Cookie: SAPISID=abc123", ""])
+        responses = iter(["Host: music.youtube.com", "Cookie: __Secure-3PAPISID=synthetic", ""])
         monkeypatch.setattr("builtins.input", lambda: next(responses))
 
         def _fake_setup(headers_raw=None, filepath=None):
-            return '{"cookie": "SAPISID=abc123"}'
+            return '{"cookie": "__Secure-3PAPISID=synthetic"}'
 
         monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({}))
         with patch("ytmusicapi.setup", side_effect=_fake_setup):

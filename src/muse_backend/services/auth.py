@@ -25,10 +25,12 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from http.cookiejar import Cookie, MozillaCookieJar
+from http.cookies import CookieError
 from pathlib import Path
 from typing import IO, Any
 
 import requests.exceptions
+from requests.structures import CaseInsensitiveDict
 from ytmusicapi import YTMusic
 from ytmusicapi.helpers import get_authorization, initialize_headers, sapisid_from_cookie
 
@@ -42,6 +44,8 @@ from muse_backend.config.paths import (
 from muse_backend.services.yt_dlp_options import normalize_cookiefile
 
 logger = logging.getLogger(__name__)
+
+_YOUTUBE_MUSIC_ORIGIN = "https://music.youtube.com"
 
 # Browsers to try, in preference order.
 _BROWSERS = (
@@ -835,6 +839,33 @@ def _probe_account(auth_path: str, slot: int) -> _ProbedAccount | None:
     return _ProbedAccount(slot=slot, name=str(name), handle=str(handle), channel_id=channel_id)
 
 
+def _browser_authorization(cookie: str) -> str | None:
+    try:
+        sapisid = sapisid_from_cookie(cookie)
+    except (CookieError, KeyError):
+        return None
+    if not sapisid:
+        return None
+    return get_authorization(f"{sapisid} {_YOUTUBE_MUSIC_ORIGIN}")
+
+
+def _prepare_browser_headers(headers: Any) -> Any:
+    """Prepare browser headers without changing existing session files."""
+    if not isinstance(headers, dict):
+        return headers
+    browser_headers = CaseInsensitiveDict(headers)
+    # ytmusicapi posts plain JSON through requests, even with this header set.
+    browser_headers.pop("content-encoding", None)
+    cookie = browser_headers.get("cookie")
+    if not browser_headers.get("authorization") and isinstance(cookie, str):
+        authorization = _browser_authorization(cookie)
+        if authorization is not None:
+            # ytmusicapi uses this header to select browser auth.
+            browser_headers["authorization"] = authorization
+            browser_headers["origin"] = _YOUTUBE_MUSIC_ORIGIN
+    return dict(browser_headers)
+
+
 def _recovery_hint(slots: int) -> str:
     if slots < MAX_ACCOUNT_PROBE_SLOTS:
         return f"retry with `muse-backend setup --slots {min(slots + 5, MAX_ACCOUNT_PROBE_SLOTS)}`."
@@ -897,7 +928,8 @@ class AuthManager:
 
     def create_youtube_music_client(self, user: str | None = None) -> YTMusic:
         """Create a YTMusic client from the stored auth file."""
-        return YTMusic(str(self._auth_file), user=user)
+        headers = json.loads(self._auth_file.read_bytes())
+        return YTMusic(_prepare_browser_headers(headers), user=user)
 
     def create_bound_client(self, user: str | None = None) -> tuple[YTMusic, str | None]:
         """Create a client from ONE snapshot of auth.json, together with the
@@ -921,7 +953,8 @@ class AuthManager:
             # path reports that itself, as before.
             return YTMusic(str(self._auth_file), user=user), None
         identity = pair.identity
-        client = YTMusic(json.loads(pair.auth_bytes), user=user)
+        headers = json.loads(pair.auth_bytes)
+        client = YTMusic(_prepare_browser_headers(headers), user=user)
         return client, identity.channel_id if identity is not None else None
 
     def validate(self) -> bool:
@@ -1289,19 +1322,16 @@ class AuthManager:
         auth_cookies = [c for c in cookies if not c.name.startswith("ST-")]
         cookie_str = "; ".join(f"{c.name}={c.value}" for c in auth_cookies)
 
-        # Verify we have the critical SAPISID cookie.
-        try:
-            sapisid = sapisid_from_cookie(cookie_str)
-        except Exception:
-            logger.warning("SAPISID cookie not found in extracted cookies")
+        authorization = _browser_authorization(cookie_str)
+        if authorization is None:
+            logger.warning("__Secure-3PAPISID cookie not found in extracted cookies")
             return None
 
         # Build the base headers dict that ytmusicapi expects.
-        origin = "https://music.youtube.com"
         base_headers = dict(initialize_headers())
         base_headers["cookie"] = cookie_str
-        base_headers["authorization"] = get_authorization(sapisid + " " + origin)
-        return base_headers
+        base_headers["authorization"] = authorization
+        return _prepare_browser_headers(base_headers)
 
     # ── Account probing / selection ──────────────────────────────────
 
@@ -1750,11 +1780,17 @@ class AuthManager:
         except Exception:
             raise ValueError("Invalid browser request headers") from None
 
+        cookie = headers.get("cookie")
+        authorization = _browser_authorization(cookie) if isinstance(cookie, str) else None
+        if authorization is None:
+            raise ValueError("Browser request headers are missing the __Secure-3PAPISID cookie")
+
         self._config_dir.mkdir(parents=True, exist_ok=True)
+        if "SAPISIDHASH" not in headers.get("authorization", ""):
+            headers["authorization"] = authorization
         headers["x-goog-authuser"] = str(slot)
-        payload = _serialize_headers(headers)
-        cookie_value = headers.get("cookie")
-        jar = _cookies_from_raw_header(cookie_value) if cookie_value else None
+        payload = _serialize_headers(_prepare_browser_headers(headers))
+        jar = _cookies_from_raw_header(headers["cookie"])
         account = self._probe_payload(payload, slot)
         verified = account is not None
         if account is None:

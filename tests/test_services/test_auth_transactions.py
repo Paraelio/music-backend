@@ -46,8 +46,16 @@ A_ID = "UC" + "a" * 22
 B_ID = "UC" + "b" * 22
 A = _ProbedAccount(slot=0, name="Synthetic A", handle="", channel_id=A_ID)
 B = _ProbedAccount(slot=1, name="Synthetic B", handle="", channel_id=B_ID)
-HEADERS_A = {"cookie": "SAPISID=a; __Secure-3PAPISID=a", "x-goog-authuser": "0"}
-HEADERS_B = {"cookie": "SAPISID=b; __Secure-3PAPISID=b", "x-goog-authuser": "1"}
+HEADERS_A = {
+    "authorization": "SAPISIDHASH synthetic-a",
+    "cookie": "SAPISID=a; __Secure-3PAPISID=a",
+    "x-goog-authuser": "0",
+}
+HEADERS_B = {
+    "authorization": "SAPISIDHASH synthetic-b",
+    "cookie": "SAPISID=b; __Secure-3PAPISID=b",
+    "x-goog-authuser": "1",
+}
 EXPIRED = YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")
 
 
