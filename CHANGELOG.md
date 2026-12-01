@@ -1,0 +1,71 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Run `muse-backend serve` as a foreground YouTube Music service. The
+  [local IPC API](API.md) covers playback, queue editing, search, library and
+  playlist management, and notifications for playback and queue changes.
+- Play a zero-based queue position with `muse-backend play-index`. IPC
+  clients can replace the queue, append tracks in batches, and use entry IDs
+  to distinguish duplicate tracks and reject stale queue operations.
+- Control the foreground service with Linux MPRIS media controls. The
+  service records local listening history and supports optional Last.fm
+  scrobbling and Discord Rich Presence.
+- IPC clients can check sign-in, select and verify a browser account, update
+  configuration, and access history, statistics, cache controls, and
+  diagnostics. They can also preview matches for a public Spotify playlist
+  or album before importing the selected tracks into a private YouTube Music
+  playlist.
+- Setup can use a configured browser for cookie extraction and renewal.
+  It checks ten account slots by default and supports up to 30 with
+  `muse-backend setup --slots`.
+- Build a standalone Linux executable with `python scripts/build_binary.py`
+  after installing the `binary` extra. The executable is written to
+  `dist/muse-backend` and requires the system `libmpv` library.
+
+### Changed
+
+- The executable is now `muse-backend` and the Python package is `muse_backend`.
+  Configuration and cache use `muse-backend` directories under the XDG roots.
+  Transfer any data you want to reuse from the old `ytm-player` directories
+  manually. IPC clients must use `muse-backend.sock`.
+- Rename the former history sync setting to
+  `[playback] sync_history_to_youtube_music` when reusing an older
+  configuration. A configuration with only the old key leaves sync disabled.
+- Sessions restore paused with the saved position and shuffle order. A track
+  removed from the queue can keep playing, and the backend can save its
+  position for the next session.
+- With autoplay enabled and repeat off, recommendations are fetched
+  when the last track starts, including in shuffle mode. Suggestions are
+  added as they arrive, and queued tracks take priority at track end.
+
+### Fixed
+
+- Cancel pending radio lookups on pause, stop, or queue clear so late results
+  cannot repopulate the queue or start playback after those actions.
+- Report asynchronous load failures in playback status, preserve the current
+  track when a replacement fails to resolve, and report `Stopped` over MPRIS
+  when playback ends.
+- Honor requested search and library limits, and allow clients to request all
+  playlist tracks with `limit: null`.
+- Wait until a stream is available before passing its URL to mpv when
+  yt-dlp reports a future availability time.
+- Include the translation catalogs in the standalone binary so the YouTube
+  Music client can initialize from a packaged installation.
+- Improve browser sign-in on Linux through Chromium keyring retries and
+  Zen profile discovery. Prepare saved browser headers consistently for
+  account requests and Spotify imports, and reject incomplete manual sign-in
+  headers before replacing an existing session.
+
+### Removed
+
+- The previous terminal interface and its interface-only settings. Use the
+  CLI or a separate frontend.
+- Support for platforms other than Linux and the legacy AUR and Nix packaging.
+
+## Previous releases
+
+The original `ytm-player` notes for v2.1.0 and earlier are preserved in Git.
+To read them, run `git show v2.1.0:CHANGELOG.md`.
