@@ -25,12 +25,14 @@ class Backend:
         self._generation = 0
         self._play_lock = asyncio.Lock()
         self._closed = False
+        self.staged = False
         self.last_error: dict[str, Any] | None = None
         self.player.on(PlayerEvent.TRACK_END, self._on_track_end)
         self.player.on(PlayerEvent.ERROR, self._on_player_error)
 
     async def restore(self, default_volume: int) -> None:
         await self.session.restore(self.queue, self.player, default_volume)
+        self.staged = self.queue.current_track is not None
 
     async def play_track(self, track: dict[str, Any], *, resume: bool = False) -> None:
         video_id = track.get("video_id")
@@ -55,6 +57,7 @@ class Backend:
                 return
             if accepted is False:
                 raise RuntimeError(f"player could not load {video_id}")
+            self.staged = False
             if resume and self.session.resume and self.session.resume.get("video_id") == video_id:
                 try:
                     position = float(self.session.resume.get("position", 0))
@@ -89,6 +92,7 @@ class Backend:
 
     async def stop(self) -> None:
         self._generation += 1
+        self.staged = False
         self.session.resume = None
         async with self._play_lock:
             await self.player.stop()
@@ -107,6 +111,7 @@ class Backend:
     def _on_player_error(self, event: Any = None) -> None:
         if not isinstance(event, dict) or event.get("attempt") != self._generation:
             return
+        self.staged = False
         track = event.get("track")
         self.last_error = {
             "video_id": track.get("video_id") if isinstance(track, dict) else None,

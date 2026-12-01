@@ -139,8 +139,8 @@ class BackendCommands:
                 }
             }
         elif command in {"now", "status"}:
-            track = player.current_track or queue.current_track
-            staged = player.current_track is None and track is not None
+            track = player.current_track or (queue.current_track if backend.staged else None)
+            staged = player.current_track is None and backend.staged and track is not None
             position = 0.0
             if staged and backend.session.resume:
                 position = backend.session.resume.get("position", 0)
@@ -151,7 +151,7 @@ class BackendCommands:
                 "position": position,
                 "duration": player.duration,
                 "is_playing": player.is_playing,
-                "is_paused": staged or player.is_paused,
+                "is_paused": staged or bool(player.current_track and player.is_paused),
             }
             if command == "now":
                 return {"data": data if track else None}

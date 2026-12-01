@@ -31,7 +31,7 @@ async def test_play_id_replaces_queue_and_exposes_existing_formats(tmp_path):
     response = await commands.handle("queue", {})
     assert [t["video_id"] for t in response["data"]["tracks"]] == ["a"]
     assert response["data"]["current_index"] == 0
-    assert (await commands.handle("status", {}))["data"]["track"]["video_id"] == "a"
+    assert (await commands.handle("status", {}))["data"]["queue_length"] == 1
 
 
 async def test_invalid_controls_return_explicit_errors(tmp_path):
@@ -89,3 +89,17 @@ async def test_queue_remove_and_move_use_visible_order_with_shuffle(tmp_path):
     assert list(queue.tracks) == [before[2], before[0]]
     assert not (await commands.handle("queue_move", {"from_index": True, "to_index": 0}))["ok"]
     assert not (await commands.handle("queue_remove", {"index": 2}))["ok"]
+
+
+async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "a"})
+    commands.backend.queue.jump_to(0)
+    commands.backend.staged = True
+    assert (await commands.handle("status", {}))["data"]["is_paused"] is True
+    commands.backend.player.stop = AsyncMock()
+    await commands.backend.stop()
+    status = (await commands.handle("status", {}))["data"]
+    assert status["track"] is None
+    assert status["is_paused"] is False
+    assert status["queue_length"] == 1
