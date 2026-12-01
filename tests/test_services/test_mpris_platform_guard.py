@@ -134,5 +134,5 @@ def test_mpris_import_degrades_on_broken_dbus_fast_build():
     assert result.returncode == 0, f"child failed:\n{result.stdout}\n{result.stderr}"
     assert result.stdout.strip() == "OK"
     # The broken-build path must be loud: logger.exception → stderr via the
-    # last-resort handler in this bare interpreter (→ ytm.log in the app).
+    # last-resort handler in this bare interpreter (→ muse-backend.log in the app).
     assert "MPRIS D-Bus interfaces unavailable" in result.stderr

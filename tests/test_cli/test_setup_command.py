@@ -1,4 +1,4 @@
-"""`ytm setup` tells the user when a ytm instance is running."""
+"""`muse-backend setup` tells the user when a ytm instance is running."""
 
 from __future__ import annotations
 

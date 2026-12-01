@@ -1,4 +1,4 @@
-"""Tests for utils.doctor — diagnostic gathering for `ytm doctor`."""
+"""Tests for utils.doctor — diagnostic gathering for `muse-backend doctor`."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ class TestDiagnosticUrlRedaction:
         url = "https://media.invalid/play?ip=192.0.2.42&sig=fake-signature&pot=fake-token"
         payload = f"[WARNING] mpv[file]: HTTP 403 opening '{url}' failed\n"
         paths.LOG_FILE.write_text(payload, encoding="utf-8")
-        crash = crash_dir / "ytm-crash-20260908-000000-000000.log"
+        crash = crash_dir / "muse-backend-crash-20260908-000000-000000.log"
         crash.write_text(f"=== Crash ===\nversion: 2.0.0\n\n{payload}", encoding="utf-8")
         fault = crash_dir / "faulthandler.log"
         fault.write_text(f"Fatal Python error: synthetic\n{payload}", encoding="utf-8")
@@ -174,7 +174,7 @@ class TestGatherDiagnosticsV2:
         from muse_backend.config import paths
         from muse_backend.utils.doctor import gather_diagnostics
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text("2026-04-30 [WARNING] foo: Authorization: Bearer abc123secret\n")
         monkeypatch.setattr(paths, "LOG_FILE", log)
 
@@ -186,7 +186,7 @@ class TestGatherDiagnosticsV2:
         from muse_backend.config import paths
         from muse_backend.utils.doctor import gather_diagnostics
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text("2026-04-30 [WARNING] foo: Cookie: SAPISID=secret\n")
         monkeypatch.setattr(paths, "LOG_FILE", log)
 
@@ -197,7 +197,7 @@ class TestGatherDiagnosticsV2:
         from muse_backend.config import paths
         from muse_backend.utils.doctor import gather_diagnostics
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 [WARNING] muse_backend: regular warning\n"
             "2026-04-30 [WARNING] muse_backend.services.player: mpv[ao]: format mismatch\n"
@@ -364,7 +364,7 @@ class TestMprisStatus:
 
         crash_dir = tmp_path / "crashes"
         crash_dir.mkdir()
-        (crash_dir / "ytm-crash-20200101-000000-000000.log").write_text(
+        (crash_dir / "muse-backend-crash-20200101-000000-000000.log").write_text(
             "=== Crash ===\nversion: 0.0.1\nsome traceback", encoding="utf-8"
         )
         monkeypatch.setattr(paths, "CRASH_DIR", crash_dir)
@@ -380,33 +380,33 @@ class TestArgvIsYtm:
     def test_console_script_launch(self):
         # Console scripts run as `python /…/bin/ytm`: interpreter in argv[0],
         # script path in argv[1]. This is the shape every pip/AUR install has.
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert _argv_is_ytm(
+        assert _argv_is_backend(
             ["/home/u/.venv/bin/python3", "/home/u/.venv/bin/muse-backend", "serve"]
         )
 
     def test_bare_ytm(self):
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert _argv_is_ytm(["/usr/bin/muse-backend", "serve"])
+        assert _argv_is_backend(["/usr/bin/muse-backend", "serve"])
 
     def test_python_dash_m(self):
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert _argv_is_ytm(["/usr/bin/python3", "-m", "muse_backend", "serve"])
+        assert _argv_is_backend(["/usr/bin/python3", "-m", "muse_backend", "serve"])
 
     def test_short_lived_command_is_not_server(self):
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert not _argv_is_ytm(["/usr/bin/muse-backend", "status"])
+        assert not _argv_is_backend(["/usr/bin/muse-backend", "status"])
 
     def test_editor_on_repo_is_not_ytm(self):
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert not _argv_is_ytm(["nvim", "/home/u/AI/ytm-player/src/muse_backend/cli.py"])
+        assert not _argv_is_backend(["nvim", "/home/u/AI/muse-backend/src/muse_backend/cli.py"])
 
     def test_unrelated_process(self):
-        from muse_backend.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_backend
 
-        assert not _argv_is_ytm(["/usr/bin/firefox", "--new-window"])
+        assert not _argv_is_backend(["/usr/bin/firefox", "--new-window"])

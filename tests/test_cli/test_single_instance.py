@@ -14,7 +14,7 @@ def test_second_instance_is_refused(monkeypatch):
     result = CliRunner().invoke(main, ["serve"])
     assert result.exit_code == 1
     assert "already running (PID 12345;" in result.stderr
-    initialize.assert_not_called()
+    initialize.assert_called_once()
 
 
 def test_launch_releases_pid_on_exit(monkeypatch):

@@ -1,4 +1,4 @@
-"""Discord Rich Presence integration for ytm-player.
+"""Discord Rich Presence integration for muse-backend.
 
 Shows the currently playing track in the user's Discord status.
 Requires the optional `pypresence` package.
@@ -128,10 +128,12 @@ class DiscordRPC:
             "activity_type": activity_type,
             "details": (title or "Unknown Track")[:128],
             "state": (artist or "Unknown Artist")[:128],
-            "large_image": thumbnail_url or "ytm_icon",
             "large_text": (album or "YouTube Music")[:128],
             "start": int(self._start_time),
         }
+
+        if thumbnail_url:
+            kwargs["large_image"] = thumbnail_url
 
         if duration > 0:
             kwargs["end"] = int(self._start_time + duration)

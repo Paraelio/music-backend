@@ -60,7 +60,7 @@ _EXPECTED_MUTATION_EXCEPTIONS = (
 # so callers can show a per-cause toast instead of a generic failure message.
 #
 # - "success":       server accepted the mutation
-# - "auth_required": user has no auth set up at all (run `ytm setup`)
+# - "auth_required": user has no auth set up at all (run `muse-backend setup`)
 # - "auth_expired":  HTTP 401/403 from the server (cookies/session stale)
 # - "network":       requests.RequestException other than a read timeout
 # - "timeout":       no confirmation in time (asyncio.TimeoutError from wait_for,
@@ -133,8 +133,8 @@ def _classify_mutation_failure(exc: BaseException) -> MutationResult:
 # their own action-specific prefix (e.g. "Couldn't like — <suffix>").
 _MUTATION_TOAST_SUFFIX: dict[MutationResult, str] = {
     "success": "",
-    "auth_required": "sign in first (run `ytm setup`)",
-    "auth_expired": "session expired, run `ytm setup` to sign in again",
+    "auth_required": "sign in first (run `muse-backend setup`)",
+    "auth_expired": "session expired, run `muse-backend setup` to sign in again",
     "network": "check your connection",
     "timeout": (
         "No confirmation in time; the change may have gone through. "
@@ -284,7 +284,7 @@ class YTMusicService:
         """Renew the expired session of *failed_client*; return the client to retry on.
 
         The retry is bound to the account of the client the call failed on.
-        A replacement client for any other account — `ytm setup` switching
+        A replacement client for any other account — `muse-backend setup` switching
         accounts while the call was pending, or between the renewal check
         and the rebuild below — must not have the call replayed on it.
         Raises *error* when renewal is refused, fails, or a recent attempt
@@ -297,7 +297,7 @@ class YTMusicService:
         if identity is None:
             logger.warning(
                 "YouTube Music session expired and this client has no recorded account "
-                "identity; not renewing automatically. Run `ytm setup`."
+                "identity; not renewing automatically. Run `muse-backend setup`."
             )
             raise error
         async with self._auth_refresh_lock:

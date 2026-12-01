@@ -1,5 +1,5 @@
 """
-Purpose: Keep the ytm-player process out of the macOS Dock and app switcher.
+Purpose: Keep the muse-backend process out of the macOS Dock and app switcher.
 Interface: hide_dock_icon().
 Invariants: No-op off macOS, when AppKit is unavailable, and off the main thread;
 never raises.

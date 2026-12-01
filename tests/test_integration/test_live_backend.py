@@ -44,7 +44,7 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
 def test_live_authenticated_lookup_and_public_playback(tmp_path):
     auth = Path(_AUTH_FILE)
     original_digest = hashlib.sha256(auth.read_bytes()).digest()
-    config = tmp_path / "config" / "ytm-player"
+    config = tmp_path / "config" / "muse-backend"
     config.mkdir(parents=True)
     (config / "auth.json").symlink_to(auth)
     (config / "config.toml").write_text(
@@ -58,7 +58,7 @@ def test_live_authenticated_lookup_and_public_playback(tmp_path):
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
         "XDG_RUNTIME_DIR": str(runtime),
     }
-    path = runtime / "ytm-player.sock"
+    path = runtime / "muse-backend.sock"
     process = subprocess.Popen([sys.executable, "-c", _ENTRY, "serve"], env=env)
     try:
         deadline = time.monotonic() + 15

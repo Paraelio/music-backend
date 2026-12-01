@@ -10,18 +10,20 @@ graphical interface. Linux is the primary validated platform.
 Authenticate once with `muse-backend setup`, then start `muse-backend serve` in
 the foreground. Only one server instance can run for the same configuration.
 `Ctrl+C` and `SIGTERM` request a clean shutdown. Configuration and authentication
-use the legacy `ytm-player` directory. A restored session is staged in the paused
-state; it plays only after a command.
+use the `muse-backend` directory. Existing data from the former application is
+copied on first use when the new directory does not exist; the originals remain.
+Stop any previous backend before migration. A restored session is staged in the
+paused state; it plays only after a command.
 
 On Linux and macOS connect to the Unix domain socket:
 
-- `$XDG_RUNTIME_DIR/ytm-player.sock` when `XDG_RUNTIME_DIR` is set.
-- Otherwise `$XDG_CONFIG_HOME/ytm-player/ytm.sock`, or
-  `~/.config/ytm-player/ytm.sock` when `XDG_CONFIG_HOME` is unset.
+- `$XDG_RUNTIME_DIR/muse-backend.sock` when `XDG_RUNTIME_DIR` is set.
+- Otherwise `$XDG_CONFIG_HOME/muse-backend/muse-backend.sock`, or
+  `~/.config/muse-backend/muse-backend.sock` when `XDG_CONFIG_HOME` is unset.
 
 The socket is restricted to the current user. On Windows connect to
-`127.0.0.1` using the decimal port in `%APPDATA%/ytm-player/ipc_port` and add
-the string in `%APPDATA%/ytm-player/ipc_token` as the top-level `token` in
+`127.0.0.1` using the decimal port in `%APPDATA%/muse-backend/ipc_port` and add
+the string in `%APPDATA%/muse-backend/ipc_token` as the top-level `token` in
 every request. If `APPDATA` is unset, the configuration base is
 `~/AppData/Roaming`. Treat the token and authentication files as secrets. The
 Windows transport exists but has not received the same real-process validation

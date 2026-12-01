@@ -91,7 +91,6 @@ binary = [
 ]
 
 [project.scripts]
-ytm = "muse_backend.cli:main"
 muse-backend = "muse_backend.cli:main"
 
 [tool.hatch.build]

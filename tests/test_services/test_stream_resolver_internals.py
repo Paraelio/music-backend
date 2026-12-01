@@ -323,7 +323,7 @@ class TestStreamCookiejarLoading:
     ``[yt_dlp] use_session_cookies`` is on (streaming is anonymous by
     default), and then INTO the YoutubeDL instance, never as ``cookiefile``:
     YoutubeDL.close() writes ``cookiefile`` back from memory, so a discarded
-    instance closing later would overwrite a jar that ``ytm setup`` or an
+    instance closing later would overwrite a jar that ``muse-backend setup`` or an
     auto-refresh had just replaced."""
 
     def _jar(self, tmp_path, content="# Netscape HTTP Cookie File\n"):
@@ -411,7 +411,7 @@ class TestStreamCookiejarLoading:
         assert resolver._ydl_cookiejar_sig is None
 
     def test_rewritten_jar_rebuilds_instance_when_opted_in(self, tmp_path, monkeypatch):
-        """ytm setup / auto-refresh writing a new jar mid-session must reach
+        """muse-backend setup / auto-refresh writing a new jar mid-session must reach
         the next resolve instead of the cached instance keeping stale cookies."""
         self._settings(monkeypatch, session=True)
         jar = self._jar(tmp_path)

@@ -148,7 +148,7 @@ def _cmdline_of(pid: int) -> list[str] | None:
 
     try:
         # -ww: never truncate the command line to terminal width — a
-        # truncated `.../bin/ytm` path would misclassify a live TUI as
+        # truncated executable path would misclassify a live backend as
         # not-ours and get its PID file deleted.
         out = subprocess.run(
             ["ps", "-ww", "-p", str(pid), "-o", "command="],
@@ -165,23 +165,19 @@ def _cmdline_of(pid: int) -> list[str] | None:
     return argv or None
 
 
-def _looks_like_ytm(argv: list[str]) -> bool:
-    """Heuristic: does *argv* look like a ytm-player entry point?
+def _looks_like_backend(argv: list[str]) -> bool:
+    """Heuristic: does *argv* look like a muse-backend entry point?
 
     Errs on the side of True — a false "ours" merely preserves the
     always-block behavior, while a false "not ours" would let a second
-    instance steal a live TUI's PID file. Only positive evidence that the
+    instance steal a live backend's PID file. Only positive evidence that the
     process is something else entirely may return False.
     """
     for arg in argv:
         # Separator-agnostic basename: Windows image paths must also parse
         # when this rule is exercised off-Windows (tests, ps output quirks).
         name = arg.replace("\\", "/").rsplit("/", 1)[-1].lower()
-        if (
-            name in {"ytm", "muse-backend", "muse-backend.exe"}
-            or name.startswith("ytm.")
-            or "muse_backend" in arg
-        ):
+        if name in {"muse-backend", "muse-backend.exe"} or "muse_backend" in arg:
             return True
     if len(argv) == 1:
         # Windows image-name-only probe: a bare interpreter path cannot
@@ -192,15 +188,15 @@ def _looks_like_ytm(argv: list[str]) -> bool:
     return False
 
 
-def _is_ytm_process(pid: int) -> bool:
-    """Whether the live *pid* actually looks like a ytm-player process.
+def _is_backend_process(pid: int) -> bool:
+    """Whether the live *pid* actually looks like a muse-backend process.
 
-    Unknown (cmdline unavailable) counts as ours — see ``_looks_like_ytm``.
+    Unknown (cmdline unavailable) counts as ours — see ``_looks_like_backend``.
     """
     argv = _cmdline_of(pid)
     if argv is None:
         return True
-    return _looks_like_ytm(argv)
+    return _looks_like_backend(argv)
 
 
 def _unlink_pid_if_still(expected_raw: str) -> bool:
@@ -229,7 +225,7 @@ def _unlink_pid_if_still(expected_raw: str) -> bool:
 
 
 def get_running_pid() -> int | None:
-    """Return the PID of the live ytm-player TUI process, or None.
+    """Return the PID of the live muse-backend TUI process, or None.
 
     Cleans up the stale PID file (and IPC port file on Windows) when the
     recorded process is dead — or when its PID was recycled by an unrelated
@@ -250,7 +246,7 @@ def get_running_pid() -> int | None:
     except ValueError:
         _unlink_pid_if_still(raw)
         return None
-    if _is_pid_alive(pid) and _is_ytm_process(pid):
+    if _is_pid_alive(pid) and _is_backend_process(pid):
         return pid
     # Process is dead (or the PID now belongs to an unrelated process) —
     # clean up stale PID file and IPC port/token files (Windows). The
@@ -277,7 +273,7 @@ def try_claim_pid() -> int | None:
 
     Returns None when the claim succeeded (this process is now the
     recorded instance). Returns the other instance's PID when a live
-    ytm-player already holds the file. Stale files are cleaned up and
+    muse-backend already holds the file. Stale files are cleaned up and
     re-claimed.
 
     The claim publishes the file with its PID content in one atomic step

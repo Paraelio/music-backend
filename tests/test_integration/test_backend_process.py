@@ -48,7 +48,7 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
 
 
 def _run_child(config: Path, runtime: Path, detached: bool) -> None:
-    socket_path = runtime / "ytm-player.sock"
+    socket_path = runtime / "muse-backend.sock"
     executable = os.environ.get("MUSE_TEST_BINARY")
     command = [executable] if executable else [sys.executable, "-m", "muse_backend"]
     process = subprocess.Popen([*command, "serve"])
@@ -156,12 +156,12 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
         )
         process.send_signal(signal.SIGTERM)
         assert process.wait(timeout=10) == 0
-        state = json.loads((config / "ytm-player" / "session.json").read_text())
+        state = json.loads((config / "muse-backend" / "session.json").read_text())
         assert state["volume"] == 37
         assert state["resume"] is None
         assert state["queue_tracks"][0]["video_id"] == "third"
         assert not socket_path.exists()
-        assert not (config / "ytm-player" / "ytm.pid").exists()
+        assert not (config / "muse-backend" / "muse-backend.pid").exists()
     finally:
         if process.poll() is None:
             process.kill()
@@ -176,13 +176,14 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
     reason="requires Linux, libmpv, dbus-run-session and playerctl",
 )
 @pytest.mark.parametrize("detached", [False, True])
-def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached, legacy):
     config = tmp_path / "config"
     cache = tmp_path / "cache"
     # Keep the Unix socket below the OS path-length limit.
     runtime = Path.cwd() / ".test-tmp" / f"runtime-{os.getpid()}"
     runtime.mkdir(parents=True, exist_ok=True)
-    app_config = config / "ytm-player"
+    app_config = config / ("ytm-player" if legacy else "muse-backend")
     app_config.mkdir(parents=True)
     (app_config / "auth.json").write_text('{"cookie":"test"}')
     track = {"video_id": "video-id", "title": "Song", "duration": 90}
@@ -220,6 +221,9 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
         timeout=30,
         check=True,
     )
+    if legacy:
+        assert (app_config / "auth.json").read_text() == '{"cookie":"test"}'
+        assert json.loads((app_config / "session.json").read_text())["resume"]["position"] == 12
 
 
 if __name__ == "__main__" and sys.argv[1] == "--child":

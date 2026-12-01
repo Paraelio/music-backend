@@ -188,7 +188,7 @@ def test_commit_refuses_when_another_process_holds_the_lock_for_the_whole_wait(
             assert _commit(mgr, HEADERS_B, B) is False
         _release(child)
 
-    assert "Another ytm process is updating the sign-in" in caplog.text
+    assert "Another backend process is updating the sign-in" in caplog.text
     assert (mgr.auth_file.read_bytes(), mgr._account_file.read_bytes()) == before
 
 

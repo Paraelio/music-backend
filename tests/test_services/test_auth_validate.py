@@ -158,7 +158,7 @@ class TestValidate:
 
 
 class TestSetupCLI:
-    """Test the `ytm setup` CLI command's error handling paths.
+    """Test the `muse-backend setup` CLI command's error handling paths.
 
     These reproduce the exact user-reported scenarios.
     """
@@ -168,7 +168,7 @@ class TestSetupCLI:
         return CliRunner()
 
     def _invoke_setup(self, runner, monkeypatch, validate_side_effect):
-        """Run `ytm setup` with mocked auth, returning the CLI result."""
+        """Run `muse-backend setup` with mocked auth, returning the CLI result."""
         from muse_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)

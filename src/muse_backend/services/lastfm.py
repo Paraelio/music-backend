@@ -1,4 +1,4 @@
-"""Last.fm scrobbling integration for ytm-player.
+"""Last.fm scrobbling integration for muse-backend.
 
 Scrobbles tracks after 50% playback or 4 minutes (whichever comes first),
 per the Last.fm scrobbling spec. Sends "Now Playing" on track start.

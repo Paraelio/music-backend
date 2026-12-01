@@ -1,4 +1,4 @@
-"""Diagnostic gathering for the `ytm doctor` command.
+"""Diagnostic gathering for the `muse-backend doctor` command.
 
 Produces a single-string report users can paste directly into a GitHub
 issue. It covers every failure class: version, paths, process status,
@@ -95,25 +95,23 @@ def _mpris_status() -> str:
     return (
         "MPRIS: UNAVAILABLE — dbus-fast is missing or failed to load (it's a "
         "Linux core dependency, so this install is broken/partial; an "
-        "incompatible dbus-fast build logs the failure to ytm.log — see the "
+        "incompatible dbus-fast build logs the failure to muse-backend.log — see the "
         "recent-errors section below). Fix: reinstall muse-backend "
         "(pip install --force-reinstall muse-backend), or pip install dbus-fast."
     )
 
 
-def _argv_is_ytm(argv: list[str]) -> bool:
+def _argv_is_backend(argv: list[str]) -> bool:
     """True when *argv* starts the foreground backend.
 
-    Matches the `ytm` console script (which the kernel launches as
-    ``python /…/bin/ytm`` — interpreter in argv[0], script path in argv[1])
+    Matches the `muse-backend` console script (which the kernel launches as
+    ``python /…/bin/muse-backend`` — interpreter in argv[0], script path in argv[1])
     and ``python -m muse_backend``. Deliberately does NOT match unrelated
-    processes whose cmdline merely contains a path like /ytm-player or
+    processes whose cmdline merely contains a path like /muse-backend or
     …/muse_backend/… (e.g. an editor with the repo open).
     """
     head_names = [Path(a).name for a in argv[:2]]
-    return (
-        any(name in {"ytm", "muse-backend"} for name in head_names) or "muse_backend" in argv
-    ) and "serve" in argv
+    return ("muse-backend" in head_names or "muse_backend" in argv) and "serve" in argv
 
 
 def _running_status() -> str:
@@ -138,7 +136,7 @@ def _running_status() -> str:
         argv = cmdline.split()
         if not argv:
             continue
-        if _argv_is_ytm(argv):
+        if _argv_is_backend(argv):
             try:
                 status = (entry / "status").read_text(encoding="utf-8", errors="replace")
             except OSError:

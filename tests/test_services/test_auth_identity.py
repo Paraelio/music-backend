@@ -1,6 +1,6 @@
 """Automatic session renewal is tied to the account recorded at setup.
 
-`ytm setup` records the chosen account's channel ID in account.json, bound to
+`muse-backend setup` records the chosen account's channel ID in account.json, bound to
 the exact auth.json it describes. Automatic renewal (try_auto_refresh, and the
 non-interactive cookies-file path) may only replace the session with the SAME
 channel ID — found in the saved browser slot or, after a browser re-order, in
@@ -252,7 +252,7 @@ def _service_for(auth: AuthManager, channel_id: str | None):
 
 
 def _switch_session_to(auth: AuthManager, slot: str, channel_id: str) -> None:
-    """What `ytm setup` in another process does: new auth.json + matching record."""
+    """What `muse-backend setup` in another process does: new auth.json + matching record."""
     auth.auth_file.write_bytes(
         json.dumps({"cookie": "SAPISID=new", "x-goog-authuser": slot}).encode()
     )
@@ -362,7 +362,7 @@ class TestSilentRenewal:
             assert auth.try_auto_refresh() is False
         assert calls == {}
         assert _saved_slot(auth) == "2"
-        assert "Run `ytm setup` once" in caplog.text
+        assert "Run `muse-backend setup` once" in caplog.text
 
     def test_reordered_slot_recovers_by_exact_identity(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
@@ -476,7 +476,7 @@ class TestPendingCallAcrossAccountSwitch:
     ):
         auth = _auth(tmp_path, "0")  # session + record: account A
         service = _service_for(auth, ME_ID)  # the client the like is sent from
-        # `ytm setup` for account B lands while A's call is still pending.
+        # `muse-backend setup` for account B lands while A's call is still pending.
         _switch_session_to(auth, "1", OTHER_ID)
         calls: dict[int, MagicMock] = {}
         monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({1: OTHER}, calls))
@@ -549,7 +549,7 @@ class TestPendingCallAcrossAccountSwitch:
     def test_rollback_during_construction_cannot_tag_b_client_with_a_identity(
         self, tmp_path, browser, monkeypatch
     ):
-        """A -> B -> A while the client is being built: `ytm setup` for B
+        """A -> B -> A while the client is being built: `muse-backend setup` for B
         lands, then a failed setup rolls the files back to A. The client's
         credentials and the returned identity must both come from the same
         snapshot, whatever the files do in between."""
@@ -612,7 +612,7 @@ class TestSetupRecordsIdentity:
     ):
         """The record is the last file written. When only that write fails the
         new auth.json is already in place: the session works, but without a
-        record describing it renewal is refused until `ytm setup`."""
+        record describing it renewal is refused until `muse-backend setup`."""
         auth = _auth(tmp_path, "0")
         _make_record_strict(auth)
         monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({0: ME}))

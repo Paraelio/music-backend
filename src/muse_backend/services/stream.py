@@ -42,7 +42,7 @@ def _detect_stream_cookies() -> str | None:
     """Return the AuthManager-written stream cookiejar path if present, else None.
 
     AuthManager (services/auth.py) is the only component that ever decrypts
-    browser cookies — during `ytm setup` or a validate()-triggered
+    browser cookies — during `muse-backend setup` or a validate()-triggered
     try_auto_refresh(). This function never triggers extraction itself; if
     the file doesn't exist (e.g. extraction failed, or extraction hasn't
     happened yet), resolution proceeds without cookies rather than
@@ -73,7 +73,7 @@ def _session_cookiejar_signature() -> tuple[Any, ...] | None:
     by default) and no explicit ``[yt_dlp] cookies_file`` is configured (that
     file is the user's own and goes through yt-dlp's ``cookiefile``), or when
     the jar file doesn't exist. Compared on every _get_ydl() call so a change
-    to ANY of the three files — a jar rewritten by ``ytm setup`` or a
+    to ANY of the three files — a jar rewritten by ``muse-backend setup`` or a
     mid-session auto-refresh, but also an auth.json or account.json replaced
     on its own — rebuilds the instance and reruns the vouching check instead
     of the cached YoutubeDL instance keeping cookies it may no longer use.
@@ -98,7 +98,7 @@ class _YtDlpLogger:
     warnings and errors entirely (report_warning/to_stderr only check
     params['logger'] before checking no_warnings/quiet) — so failures like
     "Signature solving failed" or "Skipping client ... since it does not
-    support cookies" never reached ytm.log. Mirrors the log_handler pattern
+    support cookies" never reached muse-backend.log. Mirrors the log_handler pattern
     already used for mpv in player.py.
     """
 
@@ -110,7 +110,7 @@ class _YtDlpLogger:
     def info(self, message: str) -> None:
         # A default logger doesn't implement to_screen(), so without this
         # method, yt-dlp's own info-level messages during extract_info()
-        # would be silently dropped rather than surfacing in ytm.log.
+        # would be silently dropped rather than surfacing in muse-backend.log.
         logger.info("yt-dlp: %s", message)
 
     def warning(self, message: str, **_kwargs: object) -> None:
@@ -232,7 +232,7 @@ class StreamResolver:
         The jar is loaded into the instance's cookiejar rather than passed as
         ``cookiefile``: YoutubeDL.close() writes ``cookiefile`` back to disk
         from memory, so a discarded instance closing later (quality change,
-        failure reset) would overwrite a jar that ``ytm setup`` or a session
+        failure reset) would overwrite a jar that ``muse-backend setup`` or a session
         refresh had just replaced. Loaded this way the file is read-only to
         yt-dlp. A user-configured ``[yt_dlp] cookies_file`` still goes
         through ``cookiefile`` — that file is theirs, and write-back is
@@ -297,7 +297,7 @@ class StreamResolver:
                         self._active_resolves += 1
                         return self._ydl
                     # The jar file changed since this instance loaded it
-                    # (ytm setup / auto-refresh wrote a new one): drop the
+                    # (muse-backend setup / auto-refresh wrote a new one): drop the
                     # instance so the rebuild below loads the new cookies.
                     self._discard_ydl_locked()
                 generation = self._ydl_generation
@@ -428,7 +428,7 @@ class StreamResolver:
             if _session_cookiejar_signature() is not None and re.search(
                 r"sign in|login_required|confirm you", str(exc), re.I
             ):
-                hint = " (stream cookiejar may be stale/revoked — try `ytm setup` to refresh it)"
+                hint = " (stream cookiejar may be stale/revoked — try `muse-backend setup` to refresh it)"
             logger.warning(
                 "yt-dlp download error for video_id=%s (attempt %d): %s%s",
                 video_id,

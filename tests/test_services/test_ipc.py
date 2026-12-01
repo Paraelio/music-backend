@@ -52,7 +52,7 @@ class TestGetRunningPid:
 
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
-        pid_file = tmp_path / "ytm.pid"
+        pid_file = tmp_path / "muse-backend.pid"
         monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
@@ -64,7 +64,7 @@ class TestGetRunningPid:
         monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
         # Identity pinned to "ours" — this test covers liveness resolution;
         # TestPidIdentityCheck covers the recycled-PID paths.
-        monkeypatch.setattr("muse_backend.ipc._is_ytm_process", lambda pid: True)
+        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
         assert get_running_pid() == 12345
         assert pid_file.exists()
 
@@ -82,7 +82,7 @@ class TestGetRunningPid:
     def test_is_backend_running_delegates(self, pid_file, monkeypatch):
         pid_file.write_text("777", encoding="utf-8")
         monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
-        monkeypatch.setattr("muse_backend.ipc._is_ytm_process", lambda pid: True)
+        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
         assert is_backend_running() is True
 
 
@@ -91,7 +91,7 @@ class TestTryClaimPid:
 
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
-        pid_file = tmp_path / "ytm.pid"
+        pid_file = tmp_path / "muse-backend.pid"
         monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
@@ -110,7 +110,7 @@ class TestTryClaimPid:
         """
         import os
 
-        monkeypatch.setattr("muse_backend.ipc._is_ytm_process", lambda pid: True)
+        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
         assert try_claim_pid() is None
         assert try_claim_pid() == os.getpid()
 
@@ -167,14 +167,14 @@ class TestTryClaimPid:
 class TestPidIdentityCheck:
     """Recycled-PID handling: a live PID that is not a ytm process is stale.
 
-    After a crash leaves ytm.pid behind, the OS may hand the recorded PID to
+    After a crash leaves muse-backend.pid behind, the OS may hand the recorded PID to
     an unrelated process; the guard must not block launch forever on it
-    (previously the user had to delete ytm.pid by hand).
+    (previously the user had to delete muse-backend.pid by hand).
     """
 
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
-        pid_file = tmp_path / "ytm.pid"
+        pid_file = tmp_path / "muse-backend.pid"
         monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
         monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
         return pid_file
@@ -230,7 +230,7 @@ class TestStaleEvictionSafety:
 
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
-        pid_file = tmp_path / "ytm.pid"
+        pid_file = tmp_path / "muse-backend.pid"
         monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
@@ -286,9 +286,9 @@ class TestLooksLikeYtm:
         ("argv", "expected"),
         [
             # Real entry points.
-            (["/home/u/.venv/bin/python", "/home/u/.venv/bin/ytm"], True),
+            (["/home/u/.venv/bin/python", "/home/u/.venv/bin/muse-backend"], True),
             (["/usr/bin/python3", "-m", "muse_backend"], True),
-            (["C:\\Users\\u\\venv\\Scripts\\ytm.exe"], True),
+            (["C:\\Users\\u\\venv\\Scripts\\muse-backend.exe"], True),
             (["/usr/local/bin/muse-backend", "serve"], True),
             (["C:\\Apps\\muse-backend.exe"], True),
             # Windows image-name-only probe: a bare interpreter path cannot
@@ -306,7 +306,7 @@ class TestLooksLikeYtm:
     def test_match(self, argv, expected):
         import muse_backend.ipc as ipc_mod
 
-        assert ipc_mod._looks_like_ytm(argv) is expected
+        assert ipc_mod._looks_like_backend(argv) is expected
 
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc probe is Linux-only")
     def test_cmdline_of_reads_own_process(self):

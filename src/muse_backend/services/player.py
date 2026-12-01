@@ -49,7 +49,7 @@ if sys.platform == "win32":
 # dyld fallback path, and /home/linuxbrew/.linuxbrew/lib isn't in
 # ldconfig's cache. Pythons not installed via brew (uv tool, pipx,
 # distro python) therefore can't find libmpv even though `mpv` the CLI
-# is on PATH — `ytm doctor` says mpv exists while Player() fails
+# is on PATH — `muse-backend doctor` says mpv exists while Player() fails
 # (#90, #101, #104). Locate the library in known brew prefixes and, if
 # found, point find_library at it for the duration of the mpv import.
 _BREW_LIB_DIRS = (
@@ -84,7 +84,7 @@ def _find_brew_libmpv() -> str | None:
 # isn't discoverable (no system mpv, or a CI-runner environment quirk),
 # that raises OSError before any of OUR code runs — meaning the module
 # can't even be imported for test discovery, IPC subcommands, or the
-# `ytm doctor` command. We keep the import soft: substitute a stub when
+# `muse-backend doctor` command. We keep the import soft: substitute a stub when
 # it fails so the module loads, and surface the real install instructions
 # only when something actually tries to construct a Player.
 class _MpvUnavailableError(RuntimeError):

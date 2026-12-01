@@ -15,7 +15,7 @@ class TestSetupLogging:
     def test_creates_rotating_file_handler(self, tmp_path: Path):
         from muse_backend.utils.logging import setup_logging
 
-        log_file = tmp_path / "ytm.log"
+        log_file = tmp_path / "muse-backend.log"
         setup_logging(level="INFO", log_file=log_file, max_bytes=1024, backup_count=2)
 
         root = logging.getLogger()
@@ -29,14 +29,14 @@ class TestSetupLogging:
     def test_respects_level(self, tmp_path: Path):
         from muse_backend.utils.logging import setup_logging
 
-        setup_logging(level="DEBUG", log_file=tmp_path / "ytm.log")
+        setup_logging(level="DEBUG", log_file=tmp_path / "muse-backend.log")
         assert logging.getLogger().getEffectiveLevel() == logging.DEBUG
 
     def test_idempotent(self, tmp_path: Path):
         """Calling setup_logging twice must not duplicate handlers."""
         from muse_backend.utils.logging import setup_logging
 
-        log_file = tmp_path / "ytm.log"
+        log_file = tmp_path / "muse-backend.log"
         setup_logging(level="INFO", log_file=log_file)
         setup_logging(level="INFO", log_file=log_file)
         rotating = [h for h in logging.getLogger().handlers if isinstance(h, RotatingFileHandler)]
@@ -45,7 +45,7 @@ class TestSetupLogging:
     def test_writes_to_file(self, tmp_path: Path):
         from muse_backend.utils.logging import setup_logging
 
-        log_file = tmp_path / "ytm.log"
+        log_file = tmp_path / "muse-backend.log"
         setup_logging(level="DEBUG", log_file=log_file)
         logging.getLogger("test").error("hello world")
         # Force flush.
@@ -82,7 +82,7 @@ class TestInstallExcepthooks:
             assert exc_type is not None and exc_value is not None and exc_tb is not None
             sys.excepthook(exc_type, exc_value, exc_tb)
 
-        files = sorted(crash_dir.glob("ytm-crash-*.log"))
+        files = sorted(crash_dir.glob("muse-backend-crash-*.log"))
         assert len(files) == 1
         text = files[0].read_text()
         assert "RuntimeError: boom" in text
@@ -104,7 +104,7 @@ class TestInstallExcepthooks:
             )
             threading.excepthook(args)
 
-        files = sorted(crash_dir.glob("ytm-crash-*.log"))
+        files = sorted(crash_dir.glob("muse-backend-crash-*.log"))
         assert len(files) == 1
         assert "thread boom" in files[0].read_text()
 
@@ -115,7 +115,7 @@ class TestInstallExcepthooks:
         crash_dir.mkdir()
         # Pre-populate with 5 fake old crash files.
         for i in range(5):
-            f = crash_dir / f"ytm-crash-2025010{i}-000000.log"
+            f = crash_dir / f"muse-backend-crash-2025010{i}-000000.log"
             f.write_text(f"old crash {i}")
 
         install_excepthooks(crash_dir=crash_dir, keep=3)
@@ -128,7 +128,7 @@ class TestInstallExcepthooks:
             assert exc_type is not None and exc_value is not None and exc_tb is not None
             sys.excepthook(exc_type, exc_value, exc_tb)
 
-        files = sorted(crash_dir.glob("ytm-crash-*.log"))
+        files = sorted(crash_dir.glob("muse-backend-crash-*.log"))
         assert len(files) == 3, f"expected 3, got {len(files)}: {files}"
 
     def test_keyboard_interrupt_does_not_create_crash_file(self, tmp_path: Path):
@@ -144,7 +144,7 @@ class TestInstallExcepthooks:
             assert exc_type is not None and exc_value is not None and exc_tb is not None
             sys.excepthook(exc_type, exc_value, exc_tb)
 
-        files = list(crash_dir.glob("ytm-crash-*.log"))
+        files = list(crash_dir.glob("muse-backend-crash-*.log"))
         assert files == []
 
     def test_thread_hook_chains_to_default(self, tmp_path: Path, capsys):
@@ -164,7 +164,7 @@ class TestInstallExcepthooks:
             threading.excepthook(args)
 
         # File written.
-        files = list(crash_dir.glob("ytm-crash-*.log"))
+        files = list(crash_dir.glob("muse-backend-crash-*.log"))
         assert len(files) == 1
         # Default thread excepthook writes traceback to stderr.
         captured = capsys.readouterr()
@@ -213,7 +213,7 @@ class TestWriteCrashFileFallback:
 
     def test_crash_file_records_app_version_and_metadata(self, tmp_path: Path, monkeypatch):
         """Crash files self-identify so a stale log isn't mistaken for a live
-        bug, and `ytm doctor` can compare the recorded version to the install.
+        bug, and `muse-backend doctor` can compare the recorded version to the install.
         """
         import re
 
@@ -327,7 +327,7 @@ class TestUnraisableHook:
             )
             sys.unraisablehook(hook_args)  # pyright: ignore[reportArgumentType]
 
-        files = list(crash_dir.glob("ytm-crash-*.log"))
+        files = list(crash_dir.glob("muse-backend-crash-*.log"))
         assert len(files) == 1
         body = files[0].read_text()
         assert "Unraisable" in body
@@ -374,7 +374,7 @@ class TestGetRecentLogLinesFilter:
     def test_no_filter_returns_all_recent(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [DEBUG] [MainThread] foo: trace 1\n"
             "2026-04-30 01:00:01 [INFO] [MainThread] foo: info 1\n"
@@ -390,7 +390,7 @@ class TestGetRecentLogLinesFilter:
     def test_min_level_warning_filters_below(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [DEBUG] [MainThread] foo: trace 1\n"
             "2026-04-30 01:00:01 [INFO] [MainThread] foo: info 1\n"
@@ -408,7 +408,7 @@ class TestGetRecentLogLinesFilter:
     def test_min_level_error_filters_warning(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:02 [WARNING] [MainThread] foo: warn 1\n"
             "2026-04-30 01:00:03 [ERROR] [MainThread] foo: err 1\n"
@@ -420,7 +420,7 @@ class TestGetRecentLogLinesFilter:
     def test_unknown_level_returns_all(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text("2026-04-30 [DEBUG] foo\n")
         out = get_recent_log_lines(log, n=10, min_level="BOGUS")
         assert "DEBUG" in out
@@ -429,7 +429,7 @@ class TestGetRecentLogLinesFilter:
         """min_level should be case-insensitive."""
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text("2026-04-30 [INFO] foo: info 1\n2026-04-30 [WARNING] foo: warn 1\n")
         out = get_recent_log_lines(log, n=10, min_level="warning")
         assert "info 1" not in out
@@ -439,7 +439,7 @@ class TestGetRecentLogLinesFilter:
         """#181: doctor dropped the traceback of a logger.exception call."""
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [ERROR] [MainThread] muse_backend.app._app: Failed to initialize services\n"
             "Traceback (most recent call last):\n"
@@ -460,7 +460,7 @@ class TestGetRecentLogLinesFilter:
     def test_drops_the_traceback_under_a_filtered_record(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [DEBUG] [MainThread] foo: debug with exc_info\n"
             "Traceback (most recent call last):\n"
@@ -474,7 +474,7 @@ class TestGetRecentLogLinesFilter:
         from muse_backend.utils.logging import _MAX_CONTINUATION_LINES, get_recent_log_lines
 
         frames = [f'  File "f{i}.py", line {i}, in f{i}\n' for i in range(100)]
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [ERROR] [MainThread] foo: boom\n"
             "Traceback (most recent call last):\n" + "".join(frames) + "RuntimeError: the end\n"
@@ -488,7 +488,7 @@ class TestGetRecentLogLinesFilter:
     def test_n_counts_records_when_filtering(self, tmp_path: Path):
         from muse_backend.utils.logging import get_recent_log_lines
 
-        log = tmp_path / "ytm.log"
+        log = tmp_path / "muse-backend.log"
         log.write_text(
             "2026-04-30 01:00:00 [ERROR] [MainThread] foo: err 1\nValueError: one\n"
             "2026-04-30 01:00:01 [ERROR] [MainThread] foo: err 2\nValueError: two\n"

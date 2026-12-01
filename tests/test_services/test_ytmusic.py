@@ -699,7 +699,7 @@ class TestMutationFailureSuffix:
         assert len(set(suffixes)) == len(kinds), "suffixes must be distinct"
 
     def test_auth_suffixes_mention_setup(self):
-        """Auth failures must point users at `ytm setup` so they know how
+        """Auth failures must point users at `muse-backend setup` so they know how
         to fix it.
         """
         from muse_backend.services.ytmusic import mutation_failure_suffix

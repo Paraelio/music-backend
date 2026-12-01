@@ -117,7 +117,7 @@ def _parse_spotipy_item(item: dict) -> dict:
 def extract_spotify_tracks_spotipy(url: str) -> tuple[str, list[dict]]:
     """Extract ALL tracks using the Spotify Web API (with pagination).
 
-    Uses stored client credentials from ``~/.config/ytm-player/spotify.json``.
+    Uses stored client credentials from ``~/.config/muse-backend/spotify.json``.
     Raises ``RuntimeError`` if credentials are missing or the request fails.
     """
     import spotipy  # type: ignore[reportMissingImports]

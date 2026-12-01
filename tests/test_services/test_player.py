@@ -185,7 +185,7 @@ class TestPlayerMpvLogHandler:
 
     Without these kwargs, libmpv's internal warnings and errors vanish
     silently. Routing them through our Python logger puts them in
-    ytm.log so ytm doctor's 'Recent mpv warnings/errors' section can
+    muse-backend.log so muse-backend doctor's 'Recent mpv warnings/errors' section can
     surface them.
     """
 

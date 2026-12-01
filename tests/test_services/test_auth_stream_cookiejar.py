@@ -13,7 +13,7 @@ _refresh_from_cookies_file's probe-before-write behaviour.
 Every test constructs AuthManager with config_dir, auth_file, AND
 stream_cookies_file all explicitly pointed at tmp_path — stream_cookies_file
 defaults to the real CONFIG_DIR at import time, so omitting it here would
-write to the developer's/CI's actual ~/.config/ytm-player/.
+write to the developer's/CI's actual ~/.config/muse-backend/.
 """
 
 from __future__ import annotations

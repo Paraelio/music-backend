@@ -149,7 +149,7 @@ class TestSortedPlaylistRenewal:
         switched = _Client()
 
         def swap_then_fail(*args, **kwargs):
-            # `ytm setup` for another account landed while the sorted load was in flight.
+            # `muse-backend setup` for another account landed while the sorted load was in flight.
             svc._ytm = switched
             svc._client_identities[switched] = OTHER
             raise EXPIRED

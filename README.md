@@ -13,9 +13,10 @@ muse-backend setup
 muse-backend serve
 ```
 
-The service runs in the foreground and exits on Ctrl+C or SIGTERM. Existing
-configuration, credentials and session data are retained in the previous
-`ytm-player` configuration and cache directories.
+The service runs in the foreground and exits on Ctrl+C or SIGTERM. On first use,
+existing configuration and cache data are copied from the previous application
+directories when the new directories do not yet exist. The originals are kept.
+Stop any previous backend before starting the migration.
 When `[playback] autoplay` is enabled (the default), reaching the end of the
 queue fetches radio recommendations. Set it to `false` in `config.toml` to
 stop at the end of the queue.
@@ -29,8 +30,8 @@ muse-backend status
 muse-backend request library_albums '{"limit": 25}'
 ```
 
-On Unix, clients connect to `ytm-player.sock` in `XDG_RUNTIME_DIR`, or to
-`ytm.sock` in the configuration directory when `XDG_RUNTIME_DIR` is unset.
+On Unix, clients connect to `muse-backend.sock` in `XDG_RUNTIME_DIR`, or to
+`muse-backend.sock` in the configuration directory when `XDG_RUNTIME_DIR` is unset.
 Send one UTF-8 JSON object per connection followed by a newline, for example
 `{"command":"status","args":{}}`. The response is one JSON object with an
 `ok` boolean and either `data` or `error`, followed by a newline. The socket
@@ -109,5 +110,5 @@ The live integration test is opt-in. It reads an existing auth file, uses an
 isolated configuration and null audio output, and disables account history sync:
 
 ```sh
-MUSE_LIVE_AUTH_FILE="$HOME/.config/ytm-player/auth.json" python -m pytest tests/test_integration/test_live_backend.py
+MUSE_LIVE_AUTH_FILE="$HOME/.config/muse-backend/auth.json" python -m pytest tests/test_integration/test_live_backend.py
 ```

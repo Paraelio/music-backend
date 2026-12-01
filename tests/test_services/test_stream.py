@@ -22,7 +22,7 @@ def _no_real_cookie_detection(monkeypatch, tmp_path):
     resolve() through the real _build_ydl_opts() path with only
     yt_dlp.YoutubeDL mocked, so without stubbing this out, a routine test
     run could pick up a real cookiejar file from the developer's actual
-    ~/.config/ytm-player/ — the side effect this project's test suite is
+    ~/.config/muse-backend/ — the side effect this project's test suite is
     built to avoid. The sign-in files a jar would be checked against are
     pointed at a scratch pair for the same reason.
     """

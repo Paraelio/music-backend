@@ -1,4 +1,4 @@
-"""Shared test fixtures for ytm-player."""
+"""Shared test fixtures for muse-backend."""
 
 import asyncio
 import threading

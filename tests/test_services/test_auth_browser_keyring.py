@@ -2,7 +2,7 @@
 
 yt-dlp infers the Chromium cookie keyring from the desktop environment. On
 desktops it reports as unknown (Hyprland/omarchy, Sway/i3, ...) it picks
-BASICTEXT and silently decrypts nothing, so ytm-player retries the concrete
+BASICTEXT and silently decrypts nothing, so muse-backend retries the concrete
 keyring backends. These tests pin that behaviour without touching a real
 browser profile.
 """

@@ -293,7 +293,7 @@ class SessionBusyError(SessionError):
 
 
 class SessionLockTimeoutError(SessionError):
-    """Another ytm thread or process held the sign-in lock for the whole wait."""
+    """Another backend thread or process held the sign-in lock for the whole wait."""
 
 
 class SessionUnreadableError(SessionError):
@@ -534,7 +534,7 @@ _CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 
 _NO_RENEWAL_NOTE = (
     "  Note: automatic session renewal is not available for this account; "
-    "re-run `ytm setup` when the session expires."
+    "re-run `muse-backend setup` when the session expires."
 )
 
 
@@ -565,7 +565,7 @@ class _RecordedIdentity:
 class _SessionOwner:
     """What a renewal attempt saw on disk when it started: the auth.json
     hash and the record's revision. A commit guarded by an owner refuses
-    when either differs — a newer ``ytm setup``, even one that wrote
+    when either differs — a newer ``muse-backend setup``, even one that wrote
     byte-identical headers, is never overwritten."""
 
     auth_sha256: str
@@ -784,7 +784,7 @@ def read_vouched_stream_jar(jar_path: str, session: tuple[str, str] | None) -> V
             return VouchedJar(jar.data, signature)
         logger.warning(
             "Stream cookie file %s is not used: %s. Streaming without session cookies; "
-            "run `ytm setup` to refresh it.",
+            "run `muse-backend setup` to refresh it.",
             jar_path,
             reason,
         )
@@ -871,8 +871,8 @@ def _probe_account(auth_path: str, slot: int) -> _ProbedAccount | None:
 
 def _recovery_hint(slots: int) -> str:
     if slots < MAX_ACCOUNT_PROBE_SLOTS:
-        return f"retry with `ytm setup --slots {min(slots + 5, MAX_ACCOUNT_PROBE_SLOTS)}`."
-    return "retry with `ytm setup --manual`."
+        return f"retry with `muse-backend setup --slots {min(slots + 5, MAX_ACCOUNT_PROBE_SLOTS)}`."
+    return "retry with `muse-backend setup --manual`."
 
 
 class AuthManager:
@@ -941,7 +941,7 @@ class AuthManager:
         The client is built from the snapshot's parsed headers, never from
         the path: a constructor re-reading the file could load a different
         session than the one the record was checked against (another
-        process's ``ytm setup`` landing in between), and a client tagged
+        process's ``muse-backend setup`` landing in between), and a client tagged
         with the wrong identity would defeat the retry guard in
         YTMusicService.
 
@@ -984,7 +984,7 @@ class AuthManager:
 
         Called when the app detects an auth failure at runtime. Returns
         True if fresh cookies were extracted, probed and committed. Only the
-        account recorded by the last ``ytm setup`` is accepted; when the
+        account recorded by the last ``muse-backend setup`` is accepted; when the
         caller knows which account its failed client belonged to, pass it
         as *expected_channel_id* and the recorded account must be that one.
 
@@ -996,7 +996,7 @@ class AuthManager:
             pair = self._read_session_pair()
         except SessionBusyError:
             logger.warning(
-                "Automatic session renewal refused: another ytm process is updating the sign-in"
+                "Automatic session renewal refused: another backend process is updating the sign-in"
             )
             return False
         except SessionUnreadableError as exc:
@@ -1242,7 +1242,7 @@ class AuthManager:
     ) -> bool:
         """Persist YouTube cookie headers into auth.json and record the account.
 
-        Interactive (``ytm setup``): probe every browser slot, let the user
+        Interactive (``muse-backend setup``): probe every browser slot, let the user
         pick, and record the chosen account's identity in account.json.
 
         Silent (automatic renewal): only replace the session with the SAME
@@ -1251,7 +1251,7 @@ class AuthManager:
         slot or — if the browser re-ordered its accounts — in exactly one
         other slot. No recorded identity, no channel ID, no match, or an
         ambiguous match refuses the renewal; the caller then treats the
-        session as expired and the user runs ``ytm setup`` once. The commit
+        session as expired and the user runs ``muse-backend setup`` once. The commit
         itself refuses when the files no longer match *owner*.
         """
         # The multi-KB ST-* tracking cookies can push the header past the
@@ -1311,7 +1311,7 @@ class AuthManager:
     def _select_account_interactively(
         self, base_headers: dict, slots: int = DEFAULT_ACCOUNT_PROBE_SLOTS
     ) -> _ProbedAccount | None:
-        """``ytm setup``: list every account the browser is signed in to and pick one."""
+        """``muse-backend setup``: list every account the browser is signed in to and pick one."""
         valid_accounts = [
             account
             for slot in range(slots)
@@ -1379,14 +1379,14 @@ class AuthManager:
         started from (never re-read here, so the check and the ownership
         guard in _commit_session see the same pair). With
         *expected_channel_id* (the account of the client whose call
-        failed), the recorded account must be that one: a ``ytm setup`` for
+        failed), the recorded account must be that one: a ``muse-backend setup`` for
         another account that landed in the meantime must not renew on its
         behalf.
         """
         if recorded is None:
             logger.warning(
                 "Automatic session renewal refused: no account identity is recorded for "
-                "this session. Run `ytm setup` once to enable it."
+                "this session. Run `muse-backend setup` once to enable it."
             )
             return None
         if expected_channel_id is not None and recorded.channel_id != expected_channel_id:
@@ -1401,7 +1401,7 @@ class AuthManager:
         if probed is not None and probed.channel_id == recorded.channel_id:
             return probed
 
-        # An account set up past the default range (`ytm setup --slots N`) may
+        # An account set up past the default range (`muse-backend setup --slots N`) may
         # have moved anywhere within the maximum; renewal does not know N.
         probe_limit = (
             DEFAULT_ACCOUNT_PROBE_SLOTS
@@ -1426,7 +1426,7 @@ class AuthManager:
 
         logger.warning(
             "Automatic session renewal refused: the browser's accounts %s the one this "
-            "session was set up with. Run `ytm setup` to sign in again.",
+            "session was set up with. Run `muse-backend setup` to sign in again.",
             "no longer include" if not matches else "ambiguously match",
         )
         return None
@@ -1564,7 +1564,7 @@ class AuthManager:
 
         0. With *owner* (an automatic renewal), refuse unless the pair on
            disk is still the one the attempt started from — a newer
-           ``ytm setup`` is never overwritten. Setup passes no owner.
+           ``muse-backend setup`` is never overwritten. Setup passes no owner.
         0b. A legacy pair (no record, or a record without ``stream_sha256``)
            first gets a strict record for the *current* files, so the jar
            published next can never be accepted under the legacy rule.
@@ -1577,14 +1577,14 @@ class AuthManager:
         whole: after step 1 the record still describes the old auth.json (the
         new jar is unvouched and refused by the resolver); after step 2 the
         record describes nothing (the session works unbound, renewal is
-        refused until ``ytm setup``). No rollback, no repair, no cleanup.
+        refused until ``muse-backend setup``). No rollback, no repair, no cleanup.
         """
         lock = _SessionLock(self._lock_path)
         try:
             self._config_dir.mkdir(parents=True, exist_ok=True)
             lock.acquire(timeout=_LOCK_TIMEOUT_SECONDS)
         except SessionLockTimeoutError as exc:
-            logger.warning("Another ytm process is updating the sign-in; not saving (%s)", exc)
+            logger.warning("Another backend process is updating the sign-in; not saving (%s)", exc)
             return False
         except OSError as exc:
             logger.warning("Cannot lock the sign-in files: %s: %s", self._lock_path, exc)
@@ -1621,7 +1621,7 @@ class AuthManager:
         if account.channel_id is None or not verified:
             logger.warning(
                 "No verified account identity for this session; automatic session renewal "
-                "is disabled until the next `ytm setup`"
+                "is disabled until the next `muse-backend setup`"
             )
         return True
 

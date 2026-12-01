@@ -135,7 +135,7 @@ def _apply_ca_bundle(settings: Any) -> None:
     "--debug",
     is_flag=True,
     default=False,
-    help="Enable verbose DEBUG logging to ~/.config/ytm-player/logs/ytm.log",
+    help="Enable verbose DEBUG logging to ~/.config/muse-backend/logs/muse-backend.log",
 )
 @click.pass_context
 def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
@@ -175,11 +175,11 @@ def serve(ctx: click.Context) -> None:
     from muse_backend.ipc import remove_pid
     from muse_backend.server import run_server
 
+    ensure_dirs()
     existing_pid = try_claim_pid()
     if existing_pid is not None:
         _error(f"muse-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
     try:
-        ensure_dirs()
         settings = get_settings()
         _apply_ca_bundle(settings)
         setup_logging(

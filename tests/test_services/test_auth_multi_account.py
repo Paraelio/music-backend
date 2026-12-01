@@ -1,4 +1,4 @@
-"""Tests for _save_youtube_cookies multi-account selection during `ytm setup`.
+"""Tests for _save_youtube_cookies multi-account selection during `muse-backend setup`.
 
 Silent (non-interactive) renewal is covered in test_auth_identity.py."""
 
@@ -474,7 +474,7 @@ def test_recovery_hint_zero_accounts_below_max_slots(tmp_path, capsys):
     assert result is False
     out = capsys.readouterr().out
     assert "No valid YouTube Music account found in slots 0-9." in out
-    assert "retry with `ytm setup --slots 15`" in out
+    assert "retry with `muse-backend setup --slots 15`" in out
 
 
 def test_recovery_hint_zero_accounts_singular_slot(tmp_path, capsys):
@@ -494,7 +494,7 @@ def test_recovery_hint_zero_accounts_singular_slot(tmp_path, capsys):
     assert result is False
     out = capsys.readouterr().out
     assert "No valid YouTube Music account found in slot 0." in out
-    assert "retry with `ytm setup --slots 6`" in out
+    assert "retry with `muse-backend setup --slots 6`" in out
 
 
 def test_recovery_hint_zero_accounts_boundary_slots(tmp_path, capsys):
@@ -513,7 +513,7 @@ def test_recovery_hint_zero_accounts_boundary_slots(tmp_path, capsys):
 
     assert result is False
     out = capsys.readouterr().out
-    assert "retry with `ytm setup --slots 30`" in out
+    assert "retry with `muse-backend setup --slots 30`" in out
 
 
 def test_recovery_hint_zero_accounts_at_max_slots(tmp_path, capsys):
@@ -532,7 +532,7 @@ def test_recovery_hint_zero_accounts_at_max_slots(tmp_path, capsys):
 
     assert result is False
     out = capsys.readouterr().out
-    assert "retry with `ytm setup --manual`" in out
+    assert "retry with `muse-backend setup --manual`" in out
 
 
 def test_recovery_hint_multiple_accounts_step_consistency(tmp_path, monkeypatch, capsys):
@@ -561,7 +561,7 @@ def test_recovery_hint_multiple_accounts_step_consistency(tmp_path, monkeypatch,
 
     assert result is True
     out = capsys.readouterr().out
-    assert "retry with `ytm setup --slots 10`" in out
+    assert "retry with `muse-backend setup --slots 10`" in out
 
 
 def test_recovery_hint_multiple_accounts_at_max_slots(tmp_path, monkeypatch, capsys):
@@ -588,4 +588,4 @@ def test_recovery_hint_multiple_accounts_at_max_slots(tmp_path, monkeypatch, cap
 
     assert result is True
     out = capsys.readouterr().out
-    assert "retry with `ytm setup --manual`" in out
+    assert "retry with `muse-backend setup --manual`" in out

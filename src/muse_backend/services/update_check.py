@@ -1,4 +1,4 @@
-"""Check PyPI for a newer ytm-player release.
+"""Check PyPI for a newer muse-backend release.
 
 The check runs in a background worker on app startup. Results are
 cached for 24 hours in CONFIG_DIR/update_check.json so we don't hit
@@ -18,7 +18,7 @@ from packaging.version import InvalidVersion, Version
 
 logger = logging.getLogger(__name__)
 
-_PYPI_URL = "https://pypi.org/pypi/ytm-player/json"
+_PYPI_URL = "https://pypi.org/pypi/muse-backend/json"
 _CHECK_INTERVAL_SECONDS = 24 * 60 * 60  # 24h
 _REQUEST_TIMEOUT = 5.0
 
@@ -32,11 +32,11 @@ def _is_newer(latest: str, current: str) -> bool:
 
 
 def _fetch_latest_from_pypi() -> str | None:
-    """Hit PyPI for the latest ytm-player version. None on any failure."""
+    """Hit PyPI for the latest muse-backend version. None on any failure."""
     try:
         resp = requests.get(
             _PYPI_URL,
-            headers={"User-Agent": "ytm-player update-check"},
+            headers={"User-Agent": "muse-backend update-check"},
             timeout=_REQUEST_TIMEOUT,
         )
         resp.raise_for_status()

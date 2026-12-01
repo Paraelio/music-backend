@@ -4,10 +4,9 @@
 
 - This repository is a local, interface-independent YouTube Music backend. Keep
   playback and account logic independent of any particular frontend or toolkit.
-- The public process and executable are named `muse-backend`. The Python package
-  is currently `muse_backend`. Existing configuration, cache, session, and IPC
-  paths retain their legacy names for compatibility; do not change them without
-  an explicit migration plan that preserves existing data.
+- The public process and executable are named `muse-backend`; the Python package
+  is `muse_backend`. Preserve the migration of existing configuration and cache
+  data when changing their paths, and never overwrite the previous data.
 - Linux is the primary validated platform. Preserve platform-specific behavior
   on Windows and macOS unless a change is explicitly requested.
 - Keep the original license. Do not restore the removed TUI, its dependencies,

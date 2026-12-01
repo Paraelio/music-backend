@@ -1,5 +1,5 @@
 """
-Purpose: Integrate ytm-player with macOS media keys and Now Playing center.
+Purpose: Integrate muse-backend with macOS media keys and Now Playing center.
 Interface: MacOSMediaService.start/stop/update_metadata/update_playback_status/update_position.
 Invariants: Missing MediaPlayer bindings degrade to no-op behavior without crashing the app.
 Decisions: Keep metadata updates local (no artwork download), dispatch callbacks on the app loop,

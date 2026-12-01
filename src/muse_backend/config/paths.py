@@ -1,4 +1,4 @@
-"""Centralized path definitions for ytm-player.
+"""Centralized path definitions for muse-backend.
 
 Single source of truth for all filesystem paths used across the application.
 Respects $XDG_CONFIG_HOME and $XDG_CACHE_HOME when set.
@@ -8,7 +8,9 @@ On Windows, uses %APPDATA% for config and %LOCALAPPDATA% for cache.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 SECURE_FILE_MODE = 0o600
@@ -19,26 +21,26 @@ SECURE_DIR_MODE = 0o700
 if sys.platform == "win32":
     _app_data = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
     _local_data = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
-    CONFIG_DIR = Path(_app_data) / "ytm-player"
-    CACHE_DIR = Path(_local_data) / "ytm-player" / "audio"
-    CACHE_DB = Path(_local_data) / "ytm-player" / "cache.db"
+    CONFIG_DIR = Path(_app_data) / "muse-backend"
+    CACHE_DIR = Path(_local_data) / "muse-backend" / "audio"
+    CACHE_DB = Path(_local_data) / "muse-backend" / "cache.db"
 else:
     _xdg_config = os.environ.get("XDG_CONFIG_HOME")
     _xdg_cache = os.environ.get("XDG_CACHE_HOME")
     CONFIG_DIR = (
-        (Path(_xdg_config) / "ytm-player")
+        (Path(_xdg_config) / "muse-backend")
         if _xdg_config
-        else (Path.home() / ".config" / "ytm-player")
+        else (Path.home() / ".config" / "muse-backend")
     )
     CACHE_DIR = (
-        (Path(_xdg_cache) / "ytm-player" / "audio")
+        (Path(_xdg_cache) / "muse-backend" / "audio")
         if _xdg_cache
-        else (Path.home() / ".cache" / "ytm-player" / "audio")
+        else (Path.home() / ".cache" / "muse-backend" / "audio")
     )
     CACHE_DB = (
-        (Path(_xdg_cache) / "ytm-player" / "cache.db")
+        (Path(_xdg_cache) / "muse-backend" / "cache.db")
         if _xdg_cache
-        else (Path.home() / ".cache" / "ytm-player" / "cache.db")
+        else (Path.home() / ".cache" / "muse-backend" / "cache.db")
     )
 
 CONFIG_FILE = CONFIG_DIR / "config.toml"
@@ -48,7 +50,7 @@ STREAM_COOKIES_FILE = CONFIG_DIR / "stream_cookies.txt"
 OAUTH_FILE = CONFIG_DIR / "oauth.json"
 OAUTH_CREDS_FILE = CONFIG_DIR / "oauth_creds.json"
 SPOTIFY_CREDS_FILE = CONFIG_DIR / "spotify.json"
-PID_FILE = CONFIG_DIR / "ytm.pid"
+PID_FILE = CONFIG_DIR / "muse-backend.pid"
 
 # IPC: Unix sockets on Linux/macOS, TCP localhost on Windows (see ipc.py).
 # Unix sockets have a ~108 byte path limit. Use XDG_RUNTIME_DIR (short,
@@ -60,7 +62,9 @@ if sys.platform == "win32":
 else:
     _xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
     SOCKET_PATH = (
-        (Path(_xdg_runtime) / "ytm-player.sock") if _xdg_runtime else (CONFIG_DIR / "ytm.sock")
+        (Path(_xdg_runtime) / "muse-backend.sock")
+        if _xdg_runtime
+        else (CONFIG_DIR / "muse-backend.sock")
     )
     IPC_PORT_FILE = None  # Not used on Unix.
 
@@ -74,15 +78,15 @@ HISTORY_DB = CONFIG_DIR / "history.db"
 
 # Log files (rotated by RotatingFileHandler).
 LOG_DIR = CONFIG_DIR / "logs"
-LOG_FILE = LOG_DIR / "ytm.log"
+LOG_FILE = LOG_DIR / "muse-backend.log"
 
 # Crash tracebacks (kept indefinitely; pruned to last 10 by setup_logging).
 CRASH_DIR = CONFIG_DIR / "crashes"
 
 # CRASH_LOG kept for backwards-compatibility with anything that imports it,
-# but new crash files are written to CRASH_DIR/ytm-crash-<timestamp>.log
+# but new crash files are written to CRASH_DIR/muse-backend-crash-<timestamp>.log
 # via install_excepthooks().  Do not append to this file in new code.
-CRASH_LOG = CRASH_DIR / "ytm-crash.log"
+CRASH_LOG = CRASH_DIR / "muse-backend-crash.log"
 
 _dirs_ensured = False
 
@@ -91,6 +95,26 @@ def secure_chmod(path: Path | str, mode: int) -> None:
     """Set file permissions — no-op on Windows where Unix modes are meaningless."""
     if sys.platform != "win32":
         os.chmod(path, mode)
+
+
+def _migrate_legacy(source: Path, target: Path) -> None:
+    """Copy old data once, without deleting it or replacing existing data."""
+    if target.exists() or not source.is_dir():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".muse-migration-", dir=target.parent) as tmp:
+        staged = Path(tmp) / "data"
+        shutil.copytree(
+            source,
+            staged,
+            symlinks=True,
+            ignore=shutil.ignore_patterns("ytm.pid", "ytm.sock", "ipc_port", "ipc_token"),
+        )
+        try:
+            os.rename(staged, target)
+        except OSError:
+            if not target.exists():
+                raise
 
 
 def ensure_dirs() -> None:
@@ -103,6 +127,19 @@ def ensure_dirs() -> None:
     global _dirs_ensured
     if _dirs_ensured:
         return
+    legacy_config = CONFIG_DIR.with_name("ytm-player")
+    if not CONFIG_DIR.exists() and (legacy_config / "ytm.pid").exists():
+        from muse_backend.ipc import _is_pid_alive
+
+        try:
+            pid = int((legacy_config / "ytm.pid").read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            pid = 0
+        if pid > 0 and _is_pid_alive(pid):
+            raise RuntimeError("Stop the previous backend before migrating its data")
+    _migrate_legacy(legacy_config, CONFIG_DIR)
+    cache_root = CACHE_DIR.parent
+    _migrate_legacy(cache_root.with_name("ytm-player"), cache_root)
     for _dir in (CONFIG_DIR, CACHE_DIR, LOG_DIR, CRASH_DIR):
         _dir.mkdir(parents=True, exist_ok=True)
         secure_chmod(_dir, SECURE_DIR_MODE)

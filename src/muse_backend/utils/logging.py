@@ -1,12 +1,12 @@
-"""File-based logging setup for ytm-player.
+"""File-based logging setup for muse-backend.
 
-Why this exists: ytm-player runs inside Textual's alt-screen, which hides
+Why this exists: muse-backend runs inside Textual's alt-screen, which hides
 stderr.  Calling logging.basicConfig() (which targets stderr by default)
 means every logger.* call is silently lost — making bug reports
 unactionable.  This module routes logs to a rotating file under
-~/.config/ytm-player/logs/ytm.log and installs sys.excepthook /
+~/.config/muse-backend/logs/muse-backend.log and installs sys.excepthook /
 threading.excepthook so unhandled crashes leave a paper trail under
-~/.config/ytm-player/crashes/.
+~/.config/muse-backend/crashes/.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ def _crash_metadata_header(label: str) -> str:
     """Build the self-identifying header prepended to every crash file.
 
     Records the app version, time, Python, and platform so a crash file is
-    interpretable on its own and ``ytm doctor`` can tell whether a crash
+    interpretable on its own and ``muse-backend doctor`` can tell whether a crash
     predates the running build — otherwise a stale, already-fixed crash log
     reads as a live bug (the #89 ANSI-theme crash log did exactly that).
     """
@@ -105,7 +105,7 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
     Module-level so any code path that catches an exception that would
     otherwise be silently swallowed (notably ``App._handle_exception`` —
     Textual's worker/render error path which bypasses ``sys.excepthook``)
-    can persist it for later inspection via ``ytm doctor``.
+    can persist it for later inspection via ``muse-backend doctor``.
 
     Returns the written path, or None if writing failed.
 
@@ -127,7 +127,7 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
             )
             return None
     ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    path = _crash_dir / f"ytm-crash-{ts}.log"
+    path = _crash_dir / f"muse-backend-crash-{ts}.log"
     flags = os.O_CREAT | os.O_WRONLY | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(str(path), flags, 0o600)
@@ -147,7 +147,7 @@ def _prune_crash_dir() -> None:
     if _crash_dir is None:
         return
     try:
-        files = sorted(_crash_dir.glob("ytm-crash-*.log"))
+        files = sorted(_crash_dir.glob("muse-backend-crash-*.log"))
         excess = len(files) - _crash_keep
         for old in files[:excess] if excess > 0 else []:
             try:
@@ -161,7 +161,7 @@ def _prune_crash_dir() -> None:
 def install_excepthooks(*, crash_dir: Path, keep: int = 10) -> None:
     """Install sys.excepthook and threading.excepthook to persist crashes.
 
-    Each unhandled exception is written to crash_dir/ytm-crash-<TS>.log
+    Each unhandled exception is written to crash_dir/muse-backend-crash-<TS>.log
     using O_NOFOLLOW so a pre-existing symlink can't redirect the write
     (defends against /tmp-style symlink attacks even though crash_dir
     should be in CONFIG_DIR with mode 0700).
@@ -269,7 +269,7 @@ def get_recent_crash(crash_dir: Path) -> tuple[Path, str] | None:
     """Return (path, content) of the most recent crash file, or None."""
     if not crash_dir.exists():
         return None
-    files = sorted(crash_dir.glob("ytm-crash-*.log"))
+    files = sorted(crash_dir.glob("muse-backend-crash-*.log"))
     if not files:
         return None
     latest = files[-1]
@@ -282,7 +282,7 @@ def get_recent_crash(crash_dir: Path) -> tuple[Path, str] | None:
 def list_active_hooks() -> str:
     """Return a human-readable summary of which crash hooks are installed.
 
-    Used by ytm doctor's 'Active hooks' section as a sanity check —
+    Used by muse-backend doctor's 'Active hooks' section as a sanity check —
     if any hook reports 'default (unhooked)' when ytm is running, the
     diagnostic story is broken and finalisation/fatal-signal failures
     will be invisible.

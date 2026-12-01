@@ -1,8 +1,8 @@
 """
-Purpose: Capture macOS hardware media keys for terminal ytm-player sessions.
+Purpose: Capture macOS hardware media keys for terminal muse-backend sessions.
 Interface: MacOSEventTapService.start/stop registers and tears down a global event tap.
 Invariants: Only media-key key-down events are intercepted; all other events pass through.
-Decisions: Swallow handled media keys so Apple Music does not auto-launch while ytm-player is active.
+Decisions: Swallow handled media keys so Apple Music does not auto-launch while muse-backend is active.
 """
 # pyright: reportAttributeAccessIssue=false, reportOptionalMemberAccess=false
 

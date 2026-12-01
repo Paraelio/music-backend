@@ -224,7 +224,7 @@ class TestSetupBindsItsOwnBytes:
 
         def probe(payload, slot):
             probed.append(payload)
-            assert _commit(mgr, HEADERS_B, B)  # `ytm setup` for B lands now
+            assert _commit(mgr, HEADERS_B, B)  # `muse-backend setup` for B lands now
             return A
 
         monkeypatch.setattr(mgr, "_probe_payload", probe)
@@ -346,7 +346,7 @@ class TestRenewalOwnership:
         with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert mgr.try_auto_refresh(A_ID) is False
         probe.assert_not_called()
-        assert "another ytm process is updating the sign-in" in caplog.text
+        assert "another backend process is updating the sign-in" in caplog.text
 
 
 # ── Atomic writes and symlinks ──────────────────────────────────────────────
@@ -706,7 +706,7 @@ class TestRecoveryThroughTheService:
         assert "does not describe the current auth.json" in caplog.text
         assert "no recorded account identity" in caplog.text
 
-        # `ytm setup` is the recovery: the next client carries the identity.
+        # `muse-backend setup` is the recovery: the next client carries the identity.
         monkeypatch.setattr(fresh, "_probe_payload", lambda payload, slot: B)
         _paste(monkeypatch, HEADERS_B)
         assert fresh._setup_manual() is True

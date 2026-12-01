@@ -59,7 +59,7 @@ class PlaybackSettings:
 class YtDlpSettings:
     cookies_file: str = ""
     use_session_cookies: bool = False
-    # Browser to read YouTube cookies from for `ytm setup` and automatic
+    # Browser to read YouTube cookies from for `muse-backend setup` and automatic
     # session renewal (chrome, chromium, brave, firefox, zen, helium, ...).
     # Empty = auto-detect the first browser that has a signed-in session.
     cookie_browser: str = ""

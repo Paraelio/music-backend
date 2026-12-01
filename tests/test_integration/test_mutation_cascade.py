@@ -49,7 +49,7 @@ async def test_rate_song_returns_network_on_connection_failure(monkeypatch):
 
 async def test_rate_song_returns_auth_expired_on_http_401(monkeypatch):
     """Auth-expired must map to the dedicated Literal, not "server_error",
-    so cascade sites can prompt the user to re-run `ytm setup`.
+    so cascade sites can prompt the user to re-run `muse-backend setup`.
     """
     svc = make_ytmusic_service()
 
