@@ -692,6 +692,7 @@ class YTMusicService:
         limit: int = 25,
         *,
         radio: bool = False,
+        raise_errors: bool = False,
     ) -> list[dict[str, Any]]:
         """Return the "Up Next" queue for a song or the tracks of a playlist.
 
@@ -724,6 +725,8 @@ class YTMusicService:
             result = await self._call(self.client.get_watch_playlist, **kwargs)
             return result.get("tracks", []) if isinstance(result, dict) else []
         except Exception:
+            if raise_errors:
+                raise
             logger.exception(
                 "get_watch_playlist failed for video=%r playlist=%r",
                 video_id,

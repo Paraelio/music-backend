@@ -52,3 +52,25 @@ async def test_rating_error_is_returned(tmp_path):
     commands.backend.queue.jump_to(0)
     commands.music.rate_song.return_value = "auth_expired"
     assert await commands.handle("like", {}) == {"ok": False, "error": "auth_expired"}
+
+
+async def test_track_lookup_reports_network_error_without_replacing_queue(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "old"})
+    commands.music.get_watch_playlist.side_effect = RuntimeError("network unavailable")
+    assert await commands.handle("play", {"video_id": "a"}) == {
+        "ok": False,
+        "error": "network unavailable",
+    }
+    assert commands.backend.queue.tracks[0]["video_id"] == "old"
+    commands.music.get_watch_playlist.assert_awaited_once_with("a", raise_errors=True)
+
+
+async def test_music_service_strict_lookup_propagates_failure(ytmusic_service):
+    ytmusic_service._call = AsyncMock(side_effect=RuntimeError("network unavailable"))
+    try:
+        await ytmusic_service.get_watch_playlist("a", raise_errors=True)
+    except RuntimeError as exc:
+        assert str(exc) == "network unavailable"
+    else:
+        raise AssertionError("strict lookup must propagate failures")

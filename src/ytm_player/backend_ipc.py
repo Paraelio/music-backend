@@ -41,7 +41,7 @@ class BackendCommands:
     async def _resolve_track(self, video_id: Any) -> dict[str, Any]:
         if not isinstance(video_id, str) or not video_id.strip():
             raise ValueError("video_id must be a non-empty string")
-        tracks = normalize_tracks(await self.music.get_watch_playlist(video_id))
+        tracks = normalize_tracks(await self.music.get_watch_playlist(video_id, raise_errors=True))
         track = next((track for track in tracks if track["video_id"] == video_id), None)
         if track is None:
             raise ValueError(f"track not found: {video_id}")
