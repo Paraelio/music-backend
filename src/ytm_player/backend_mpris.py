@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 from typing import Any
 
 from ytm_player.services.player import PlayerEvent
@@ -14,6 +15,7 @@ class BackendMPRIS:
         self.service = service
         self.stop = stop
         self.changes = changes
+        self._instance_token = secrets.token_hex(8)
 
     async def start(self) -> None:
         player = self.backend.player
@@ -50,7 +52,7 @@ class BackendMPRIS:
         attempt = self.backend.player.current_attempt
         if type(attempt) is not int:
             attempt = self.backend._generation
-        track_id = f"/org/mpris/MediaPlayer2/TrackList/t{attempt}_{digest}"
+        track_id = f"/org/mpris/MediaPlayer2/TrackList/t{attempt}_{self._instance_token}_{digest}"
         await self.service.update_metadata(
             track.get("title") or "",
             track.get("artist") or "",

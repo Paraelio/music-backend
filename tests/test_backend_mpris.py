@@ -57,3 +57,20 @@ async def test_mpris_staged_seek_notifies_clients():
     backend.seek.assert_awaited_once_with(42.0)
     service.emit_seeked.assert_called_once_with(42_000_000)
     changes.publish.assert_called_once()
+
+
+async def test_mpris_track_ids_change_on_new_attempt_and_server_instance():
+    player = MagicMock(current_attempt=1)
+    backend = SimpleNamespace(player=player, _generation=1)
+    first_service = MagicMock(update_metadata=AsyncMock())
+    bridge = BackendMPRIS(backend, first_service, asyncio.Event())
+    track = {"video_id": "same"}
+    await bridge._metadata(track)
+    first_id = first_service.update_metadata.await_args.args[5]
+    player.current_attempt = 2
+    await bridge._metadata(track)
+    assert first_service.update_metadata.await_args.args[5] != first_id
+    player.current_attempt = 1
+    second_service = MagicMock(update_metadata=AsyncMock())
+    await BackendMPRIS(backend, second_service, asyncio.Event())._metadata(track)
+    assert second_service.update_metadata.await_args.args[5] != first_id
