@@ -59,7 +59,8 @@ top-level `token` field in every request.
 | `queue_remove`, `queue_move` | `index` for remove; `from_index`, `to_index` for move | Remove or move a zero-based position in the displayed queue |
 | `like`, `dislike`, `unlike` | none | Rate the current track |
 | `library_songs`, `library_albums`, `library_artists`, `library_playlists` | optional positive `limit` or `null` | Return library entries; default limit is 25 |
-| `album`, `artist`, `playlist` | string `id` | Return the selected item and its details |
+| `album`, `artist` | string `id` | Return the selected item and its details |
+| `playlist` | string `id`; optional positive `limit` or `null` | Return playlist details; default limit is 100, `null` requests all tracks |
 | `search` | string `query`; optional `filter` and positive `limit` | Return search results; filter is `songs`, `videos`, `albums`, `artists`, or `playlists` |
 | `playlist_create` | `title`; optional `description`, `privacy` | Return the new `playlist_id` |
 | `playlist_edit` | `playlist_id`; one or more of `title`, `description`, `privacy_status` | Change playlist metadata |

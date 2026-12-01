@@ -35,3 +35,14 @@ async def test_playlist_remove_requires_occurrence_id():
     args["videos"][0]["setVideoId"] = "occurrence"
     assert await dispatch_library(music, "playlist_remove", args) == {"result": "success"}
     music.remove_playlist_items.assert_awaited_once_with("PL", args["videos"])
+
+
+async def test_playlist_limit_can_request_all_tracks():
+    music = MagicMock()
+    music._call = AsyncMock(return_value={"tracks": []})
+    assert await dispatch_library(music, "playlist", {"id": "PL", "limit": None}) == {
+        "tracks": []
+    }
+    music._call.assert_awaited_once_with(music.client.get_playlist, "PL", limit=None, timeout=110)
+    with pytest.raises(ValueError, match="limit"):
+        await dispatch_library(music, "playlist", {"id": "PL", "limit": True})
