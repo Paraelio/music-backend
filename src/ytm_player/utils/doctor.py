@@ -82,11 +82,9 @@ def _mpris_status() -> str:
     """Report whether MPRIS (playerctl / media keys) can run on this install.
 
     MPRIS needs dbus-fast, a Linux core dependency. If it's missing — or its
-    build is incompatible and blew up while our interfaces were defined (#113) —
-    the install is broken/partial, the TUI runs without D-Bus controls, and
-    playerctl finds no player (#110) — so surface the gap and the fix here.
-    doctor runs in its own process, so this reflects dependency availability —
-    not whether the live TUI currently holds the bus name.
+    build is incompatible, the backend runs without D-Bus controls.
+    Doctor runs in its own process, so this reflects dependency availability,
+    not whether the running backend currently holds the bus name.
     """
     if sys.platform != "linux":
         return f"MPRIS: n/a ({platform.system()} uses its native media integration)"
@@ -156,9 +154,9 @@ def _running_status() -> str:
             pids.append((int(entry.name), rss_kb))
     pids = [(pid, rss) for pid, rss in pids if pid != os.getpid()]
     if not pids:
-        return "ytm not running"
+        return "muse-backend not running"
     parts = [f"PID {pid} (RSS {rss // 1024} MB)" for pid, rss in pids]
-    return "ytm running: " + ", ".join(parts)
+    return "muse-backend running: " + ", ".join(parts)
 
 
 def _recent_mpv_lines(log_file: Path, n: int = 20) -> str:
@@ -256,7 +254,6 @@ def gather_diagnostics() -> str:
         CRASH_DIR,
         LOG_FILE,
         SESSION_STATE_FILE,
-        THEME_FILE,
     )
     from ytm_player.utils.logging import (
         get_recent_crash,
@@ -279,7 +276,6 @@ def gather_diagnostics() -> str:
     sections.append("")
     sections.append("=== Paths ===")
     sections.append(f"config:   {CONFIG_FILE}")
-    sections.append(f"theme:    {THEME_FILE}")
     sections.append(f"session:  {SESSION_STATE_FILE}")
     sections.append(f"log:      {LOG_FILE}")
     sections.append(f"crashes:  {CRASH_DIR}")
@@ -321,16 +317,11 @@ def gather_diagnostics() -> str:
     sections.append("")
     sections.append("=== Active hooks ===")
     sections.append(list_active_hooks())
-    # `ytm doctor` is a short-lived subcommand running in its own Python
-    # process — it doesn't go through the TUI startup path in cli.py, so
-    # the hooks above always read as default/disabled here. The TUI process
-    # has them installed; the proof is the artifacts above (faulthandler.log
-    # gets created on TUI startup, crashes/ contains files when hooks fired).
     sections.append("")
     sections.append(
         "Note: this section reflects the doctor subcommand's own process. "
-        "Hooks are installed inside the long-running ytm TUI process — "
-        "their effect is visible above (crashes/, faulthandler.log)."
+        "The backend installs its own exception hooks when it starts; "
+        "saved crash files are shown above."
     )
 
     return _redact("\n".join(sections))
