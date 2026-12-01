@@ -112,7 +112,7 @@ class BackendCommands:
             queue.set_repeat(RepeatMode(args.get("mode")))
         elif command == "queue_add":
             queue.add(await self._resolve_track(args.get("video_id")))
-        elif command == "queue_set":
+        elif command in {"queue_set", "queue_extend"}:
             raw_tracks = args.get("tracks")
             if not isinstance(raw_tracks, list) or not raw_tracks:
                 raise ValueError("tracks must be a non-empty array")
@@ -142,6 +142,9 @@ class BackendCommands:
                 ):
                     raise ValueError("track duration must be a non-negative number or null")
                 tracks.append(track)
+            if command == "queue_extend":
+                queue.add_multiple(tracks)
+                return {}
             index = args.get("index", 0)
             if type(index) is not int or not 0 <= index < len(tracks):
                 raise ValueError("invalid queue index")

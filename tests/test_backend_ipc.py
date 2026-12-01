@@ -145,3 +145,27 @@ async def test_queue_set_does_not_replace_a_newer_play_request(tmp_path):
     await newer
     assert response == {"ok": False, "error": "queue replacement was superseded"}
     assert commands.backend.queue.is_empty
+
+
+async def test_queue_extend_appends_without_interrupting_and_validates_batch(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.player.stop = AsyncMock()
+    commands.backend.queue.add({"video_id": "first"})
+    commands.backend.queue.jump_to(0)
+    invalid = await commands.handle("queue_extend", {"tracks": [{"video_id": "second"}, {}]})
+    assert invalid["ok"] is False
+    assert commands.backend.queue.length == 1
+    result = await commands.handle(
+        "queue_extend",
+        {
+            "tracks": [{"videoId": "second", "title": "Second"}, {"video_id": "third"}],
+        },
+    )
+    assert result == {"ok": True}
+    assert [track["video_id"] for track in commands.backend.queue.tracks] == [
+        "first",
+        "second",
+        "third",
+    ]
+    assert commands.backend.queue.current_index == 0
+    commands.backend.player.stop.assert_not_awaited()

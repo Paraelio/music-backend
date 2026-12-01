@@ -52,6 +52,7 @@ top-level `token` field in every request.
 | `repeat` | `mode`: `off`, `one`, or `all` | Set repeat mode |
 | `queue_add`, `queue_clear` | `video_id` for add | Append a track or clear the queue |
 | `queue_set` | non-empty `tracks` array; optional zero-based `index` | Stop playback and replace the queue, staging the selected track without playing it |
+| `queue_extend` | non-empty `tracks` array | Append a batch without interrupting playback |
 | `queue_remove`, `queue_move` | `index` for remove; `from_index`, `to_index` for move | Remove or move a zero-based position in the displayed queue |
 | `like`, `dislike`, `unlike` | none | Rate the current track |
 | `library_songs`, `library_albums`, `library_artists`, `library_playlists` | optional positive `limit` or `null` | Return library entries; default limit is 25 |
@@ -70,6 +71,8 @@ includes `last_error` when a playback attempt fails asynchronously.
 `queue_set` accepts track objects returned by album or playlist queries, or
 objects already returned by `queue`. Each needs `videoId` or `video_id`.
 Use `play` without arguments to start the selected track.
+For large collections, send a first batch with `queue_set` and further batches
+with `queue_extend`, keeping each request below the 64 KiB limit.
 
 Graphical clients can request `events` with `after`, `instance`, and an
 optional `timeout` (up to 30 seconds). The response contains the current

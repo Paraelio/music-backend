@@ -45,6 +45,7 @@ _VALID_COMMANDS = frozenset(
         "queue",
         "queue_add",
         "queue_set",
+        "queue_extend",
         "queue_clear",
         "queue_remove",
         "queue_move",
