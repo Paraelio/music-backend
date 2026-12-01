@@ -47,7 +47,6 @@ dependencies = [
     "aiosqlite>=0.20.0",
     "click>=8.1.0",
     "packaging>=21.0",
-    "Pillow>=10.0",
     "pynput>=1.7.6; sys_platform == 'win32'",
     "pyobjc-framework-MediaPlayer>=11.0; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz>=11.0; sys_platform == 'darwin'",
@@ -68,7 +67,6 @@ spotify = [
     "thefuzz>=0.22.0",
 ]
 mpris = []  # dbus-fast is now a Linux core dependency; kept for backwards compat.
-images = []  # Pillow is now a default dependency; kept for backwards compat.
 discord = [
     "pypresence>=4.3.0",
 ]
