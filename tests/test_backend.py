@@ -70,3 +70,14 @@ async def test_load_failure_is_reported_and_preserves_resume(tmp_path):
         await backend.play_track({"video_id": "a"}, resume=True)
     assert backend.session.resume["position"] == 15
     backend.player.seek_absolute.assert_not_awaited()
+
+
+async def test_only_current_player_error_is_exposed(tmp_path):
+    backend = make_backend(tmp_path)
+    await backend.play_track({"video_id": "a"})
+    backend._on_player_error({"attempt": 0, "error": "old"})
+    assert backend.last_error is None
+    backend._on_player_error(
+        {"attempt": 1, "reason": "load", "error": OSError("broken"), "track": {"video_id": "a"}}
+    )
+    assert backend.last_error == {"video_id": "a", "reason": "load", "message": "broken"}

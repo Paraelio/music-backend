@@ -147,6 +147,7 @@ class BackendCommands:
                     "repeat": queue.repeat_mode.value,
                     "shuffle": queue.shuffle_enabled,
                     "queue_length": queue.length,
+                    "last_error": backend.last_error,
                 }
             }
         elif command in {"like", "dislike", "unlike"}:

@@ -25,7 +25,9 @@ class Backend:
         self._generation = 0
         self._play_lock = asyncio.Lock()
         self._closed = False
+        self.last_error: dict[str, Any] | None = None
         self.player.on(PlayerEvent.TRACK_END, self._on_track_end)
+        self.player.on(PlayerEvent.ERROR, self._on_player_error)
 
     async def restore(self, default_volume: int) -> None:
         await self.session.restore(self.queue, self.player, default_volume)
@@ -36,6 +38,7 @@ class Backend:
             raise ValueError("track has no video ID")
         self._generation += 1
         generation = self._generation
+        self.last_error = None
         cached = await self.cache.get(video_id) if self.cache else None
         if cached:
             url = str(cached)
@@ -100,6 +103,16 @@ class Backend:
             await self.next()
         except Exception:
             logger.exception("Failed to advance queue")
+
+    def _on_player_error(self, event: Any = None) -> None:
+        if not isinstance(event, dict) or event.get("attempt") != self._generation:
+            return
+        track = event.get("track")
+        self.last_error = {
+            "video_id": track.get("video_id") if isinstance(track, dict) else None,
+            "reason": str(event.get("reason") or "playback"),
+            "message": str(event.get("error") or "Playback failed"),
+        }
 
     async def close(self) -> None:
         self._closed = True
