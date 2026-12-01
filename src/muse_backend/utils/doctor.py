@@ -64,7 +64,7 @@ def _libmpv_status() -> str:
     """Report whether the libmpv shared library is loadable.
 
     The mpv CLI being on PATH does not imply libmpv is discoverable —
-    Homebrew installs (macOS and Linux) put the library where
+    Linuxbrew installs put the library where
     ctypes.util.find_library can't see it from a non-brew Python
     (#90, #101, #104). Importing our player module exercises the full
     discovery chain including the brew-prefix fallback.
@@ -86,8 +86,6 @@ def _mpris_status() -> str:
     Doctor runs in its own process, so this reflects dependency availability,
     not whether the running backend currently holds the bus name.
     """
-    if sys.platform != "linux":
-        return f"MPRIS: n/a ({platform.system()} uses its native media integration)"
     from muse_backend.services.mpris import BUS_NAME, DBUS_AVAILABLE
 
     if DBUS_AVAILABLE:

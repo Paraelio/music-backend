@@ -2,8 +2,8 @@
 
 This document describes the current local protocol implemented by
 `muse-backend`. It is usable from Qt or any language with Unix domain sockets
-or TCP sockets and JSON. The backend has no HTTP endpoint and does not provide a
-graphical interface. Linux is the primary validated platform.
+and JSON. The backend has no HTTP endpoint and does not provide a
+graphical interface. The supported platform is Linux.
 
 ## Lifecycle and connection
 
@@ -13,19 +13,13 @@ the foreground. Only one server instance can run for the same configuration.
 use the `muse-backend` directory. A restored session is staged in the paused
 state; it plays only after a command.
 
-On Linux and macOS connect to the Unix domain socket:
+On Linux connect to the Unix domain socket:
 
 - `$XDG_RUNTIME_DIR/muse-backend.sock` when `XDG_RUNTIME_DIR` is set.
 - Otherwise `$XDG_CONFIG_HOME/muse-backend/muse-backend.sock`, or
   `~/.config/muse-backend/muse-backend.sock` when `XDG_CONFIG_HOME` is unset.
 
-The socket is restricted to the current user. On Windows connect to
-`127.0.0.1` using the decimal port in `%APPDATA%/muse-backend/ipc_port` and add
-the string in `%APPDATA%/muse-backend/ipc_token` as the top-level `token` in
-every request. If `APPDATA` is unset, the configuration base is
-`~/AppData/Roaming`. Treat the token and authentication files as secrets. The
-Windows transport exists but has not received the same real-process validation
-as Linux.
+The socket is restricted to the current user.
 
 Each connection carries **one request and one response**. Encode one JSON
 object as UTF-8 and append a newline (`\n`). Read until the response newline;
@@ -226,8 +220,7 @@ revision tells clients to refresh; it does not make several snapshots atomic.
 Playback commands can be superseded by newer commands, and notifications can
 arrive before the originating request completes.
 
-In Qt, `QLocalSocket` can connect to the Unix socket path; use `QTcpSocket` on
-Windows. Accumulate bytes until the newline, then parse one JSON response and
+In Qt, use `QLocalSocket` to connect to the Unix socket path. Accumulate bytes until the newline, then parse one JSON response and
 close that socket. Give each concurrent request its own socket, keep long polls
 off the GUI thread, and deliver updates to UI objects on their owning thread.
 Do not assume a single `readyRead` signal contains the entire response. Handle

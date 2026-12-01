@@ -318,12 +318,6 @@ class TestMprisStatus:
         assert "available" in status
         assert mpris_mod.BUS_NAME in status
 
-    @pytest.mark.skipif(sys.platform == "linux", reason="non-Linux native-integration path")
-    def test_non_linux_is_not_applicable(self):
-        from muse_backend.utils.doctor import _mpris_status
-
-        assert "n/a" in _mpris_status()
-
     def test_no_note_for_invalid_version_string(self):
         from muse_backend.utils.doctor import _crash_staleness_note
 

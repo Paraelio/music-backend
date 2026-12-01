@@ -9,7 +9,9 @@ from muse_backend.ipc import IPCServer
 async def test_stop_cancels_inflight_request(tmp_path, monkeypatch):
     import muse_backend.config.paths as paths
 
-    monkeypatch.setattr(paths, "IPC_PORT_FILE", tmp_path / "port")
+    # Linux Unix socket paths are limited to about 108 bytes.
+    sock = tmp_path.parent / f"{tmp_path.name[-4:]}-shutdown.sock"
+    monkeypatch.setattr(paths, "SOCKET_PATH", sock)
     entered = asyncio.Event()
     finished = asyncio.Event()
 
@@ -21,10 +23,9 @@ async def test_stop_cancels_inflight_request(tmp_path, monkeypatch):
             finished.set()
 
     server = IPCServer(handler)
-    await server._start_tcp()
-    port = server._server.sockets[0].getsockname()[1]
-    reader, writer = await asyncio.open_connection("127.0.0.1", port)
-    writer.write((json.dumps({"command": "events", "token": server._token}) + "\n").encode())
+    await server.start()
+    reader, writer = await asyncio.open_unix_connection(str(sock))
+    writer.write((json.dumps({"command": "events"}) + "\n").encode())
     await writer.drain()
     await asyncio.wait_for(entered.wait(), 2)
     await asyncio.wait_for(server.stop(), 2)

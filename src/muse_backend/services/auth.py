@@ -19,7 +19,6 @@ import logging
 import os
 import re
 import stat
-import sys
 import tempfile
 import threading
 import time
@@ -73,20 +72,7 @@ _yt_dlp_patched = False
 
 def _zen_profile_roots() -> list[Path]:
     """Return candidate Zen profile roots for the current platform."""
-    if sys.platform == "win32":
-        roots: list[Path] = []
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            roots.append(Path(appdata) / "zen")
-        local_appdata = os.environ.get("LOCALAPPDATA")
-        if local_appdata:
-            roots.append(Path(local_appdata) / "zen")
-        return roots
-
     home = Path.home()
-    if sys.platform == "darwin":
-        return [home / "Library" / "Application Support" / "zen"]
-
     xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
     xdg_root = Path(xdg_config_home) if xdg_config_home else home / ".config"
     candidates = [home / ".zen", xdg_root / "zen"]
@@ -167,7 +153,7 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
     # Retry with the concrete keyring backends instead of giving up. Only
     # Chromium-based browsers use a keyring (Helium joins the set through
     # _patch_yt_dlp_browsers).
-    if sys.platform.startswith("linux") and browser in CHROMIUM_BASED_BROWSERS:
+    if browser in CHROMIUM_BASED_BROWSERS:
         for keyring in ("GNOMEKEYRING", "KWALLET6", "KWALLET5", "KWALLET", "BASICTEXT"):
             try:
                 retried = extract_cookies_from_browser(
@@ -235,8 +221,7 @@ def _atomic_write(
     """Replace *path* atomically through a temp file this call created.
 
     The temp file is opened O_CREAT | O_EXCL (plus O_NOFOLLOW where the
-    platform has it) under a random name, so on every platform — Windows
-    included — it is a file of our own: never an existing entry, never a
+    platform has it) under a random name, so it is a file of our own: never an existing entry, never a
     planted symlink written through. *write* fills it via the fd opened in
     *mode* (and *encoding*, for text mode); it is chmod'ed to
     SECURE_FILE_MODE and then os.replace()d into place.
@@ -273,7 +258,7 @@ def _atomic_write(
 
 
 def _is_symlink(path: Path) -> bool:
-    """lstat-based check; on Windows this also reports reparse-point links."""
+    """Check the path with lstat without following symlinks."""
     try:
         return stat.S_ISLNK(os.lstat(path).st_mode)
     except FileNotFoundError:
@@ -326,10 +311,7 @@ def _path_lock(lock_path: Path) -> _PathLock:
 
 
 def _open_lock_file(lock_path: Path) -> int:
-    """Open the lock file (creating it 0600 if needed), refusing a symlink or
-    reparse point at its path on every platform. O_NOFOLLOW closes the
-    check→open gap where the platform has it; on Windows that gap remains
-    and the worst case is a one-byte range lock on the link's target."""
+    """Open the owner-only lock file without following symlinks."""
     if _is_symlink(lock_path):
         raise OSError(errno.ELOOP, "refusing to lock through a symlink", str(lock_path))
     fd = os.open(
@@ -338,8 +320,7 @@ def _open_lock_file(lock_path: Path) -> int:
         SECURE_FILE_MODE,
     )
     try:
-        if sys.platform != "win32":
-            os.fchmod(fd, SECURE_FILE_MODE)
+        os.fchmod(fd, SECURE_FILE_MODE)
     except OSError:
         os.close(fd)
         raise
@@ -348,15 +329,6 @@ def _open_lock_file(lock_path: Path) -> int:
 
 def _try_os_lock(fd: int) -> bool:
     """One non-blocking attempt at the OS-level exclusive lock on *fd*."""
-    if sys.platform == "win32":
-        import msvcrt
-
-        try:
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            return True
-        except OSError:
-            return False
     import fcntl
 
     try:
@@ -367,16 +339,10 @@ def _try_os_lock(fd: int) -> bool:
 
 
 def _release_os_lock(fd: int) -> None:
+    import fcntl
+
     try:
-        if sys.platform == "win32":
-            import msvcrt
-
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(fd, fcntl.LOCK_UN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
     except OSError:
         logger.debug("Could not release the sign-in lock cleanly", exc_info=True)
     finally:
@@ -386,7 +352,7 @@ def _release_os_lock(fd: int) -> None:
 class _SessionLock:
     """Exclusive lock on the sign-in files: across threads (one _PathLock per
     lock path, shared by every AuthManager in the process) and across
-    processes (flock / msvcrt.locking on ``<auth_file>.lock``).
+    processes (flock on ``<auth_file>.lock``).
 
     Not re-entrant: acquiring it again from the holding thread is a
     programming error and raises RuntimeError at once. The lock file is
@@ -1166,19 +1132,18 @@ class AuthManager:
             logger.warning("Failed to load cookies file %s: %s", cookies_file, exc)
             return False
 
-        if sys.platform != "win32":
-            try:
-                mode = cookies_file.stat().st_mode
-                if mode & 0o077:
-                    logger.warning(
-                        "Cookies file has broad permissions (%o): %s",
-                        mode & 0o777,
-                        cookies_file,
-                    )
-            except OSError:
-                logger.debug(
-                    "Could not stat cookies file permissions: %s", cookies_file, exc_info=True
+        try:
+            mode = cookies_file.stat().st_mode
+            if mode & 0o077:
+                logger.warning(
+                    "Cookies file has broad permissions (%o): %s",
+                    mode & 0o777,
+                    cookies_file,
                 )
+        except OSError:
+            logger.debug(
+                "Could not stat cookies file permissions: %s", cookies_file, exc_info=True
+            )
         yt_cookies = [
             c for c in jar if c.domain == ".youtube.com" or c.domain.endswith(".youtube.com")
         ]

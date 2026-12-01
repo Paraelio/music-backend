@@ -18,13 +18,6 @@ class TestFindBrewLibmpv:
         monkeypatch.setattr(player, "_BREW_LIB_DIRS", (tmp_path,))
         assert player._find_brew_libmpv() == str(lib)
 
-    def test_finds_macos_dylib(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(sys, "platform", "darwin")
-        lib = tmp_path / "libmpv.2.dylib"
-        lib.touch()
-        monkeypatch.setattr(player, "_BREW_LIB_DIRS", (tmp_path,))
-        assert player._find_brew_libmpv() == str(lib)
-
     def test_prefers_unversioned_name(self, monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "platform", "linux")
         (tmp_path / "libmpv.so.2").touch()

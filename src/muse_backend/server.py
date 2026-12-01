@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
-import sys
 from typing import Any
 
 from muse_backend.backend import Backend
@@ -98,7 +97,7 @@ async def run_server(settings: Any) -> None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
         changes = StateChanges(player)
         backend.on_change = changes.publish
-        if sys.platform == "linux" and settings.mpris.enabled:
+        if settings.mpris.enabled:
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()

@@ -2,13 +2,11 @@
 
 Single source of truth for all filesystem paths used across the application.
 Respects $XDG_CONFIG_HOME and $XDG_CACHE_HOME when set.
-On Windows, uses %APPDATA% for config and %LOCALAPPDATA% for cache.
 """
 
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 SECURE_FILE_MODE = 0o600
@@ -16,30 +14,12 @@ SECURE_DIR_MODE = 0o700
 
 # --- Platform-aware base directories ---
 
-if sys.platform == "win32":
-    _app_data = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
-    _local_data = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))
-    CONFIG_DIR = Path(_app_data) / "muse-backend"
-    CACHE_DIR = Path(_local_data) / "muse-backend" / "audio"
-    CACHE_DB = Path(_local_data) / "muse-backend" / "cache.db"
-else:
-    _xdg_config = os.environ.get("XDG_CONFIG_HOME")
-    _xdg_cache = os.environ.get("XDG_CACHE_HOME")
-    CONFIG_DIR = (
-        (Path(_xdg_config) / "muse-backend")
-        if _xdg_config
-        else (Path.home() / ".config" / "muse-backend")
-    )
-    CACHE_DIR = (
-        (Path(_xdg_cache) / "muse-backend" / "audio")
-        if _xdg_cache
-        else (Path.home() / ".cache" / "muse-backend" / "audio")
-    )
-    CACHE_DB = (
-        (Path(_xdg_cache) / "muse-backend" / "cache.db")
-        if _xdg_cache
-        else (Path.home() / ".cache" / "muse-backend" / "cache.db")
-    )
+_xdg_config = os.environ.get("XDG_CONFIG_HOME")
+_xdg_cache = os.environ.get("XDG_CACHE_HOME")
+CONFIG_DIR = (Path(_xdg_config) if _xdg_config else Path.home() / ".config") / "muse-backend"
+_cache_root = (Path(_xdg_cache) if _xdg_cache else Path.home() / ".cache") / "muse-backend"
+CACHE_DIR = _cache_root / "audio"
+CACHE_DB = _cache_root / "cache.db"
 
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 AUTH_FILE = CONFIG_DIR / "auth.json"
@@ -50,21 +30,9 @@ OAUTH_CREDS_FILE = CONFIG_DIR / "oauth_creds.json"
 SPOTIFY_CREDS_FILE = CONFIG_DIR / "spotify.json"
 PID_FILE = CONFIG_DIR / "muse-backend.pid"
 
-# IPC: Unix sockets on Linux/macOS, TCP localhost on Windows (see ipc.py).
-# Unix sockets have a ~108 byte path limit. Use XDG_RUNTIME_DIR (short,
-# per-user, tmpfs) when available, fall back to CONFIG_DIR.
-if sys.platform == "win32":
-    # Windows uses TCP; port is stored in this file by the server.
-    IPC_PORT_FILE = CONFIG_DIR / "ipc_port"
-    SOCKET_PATH = None  # Not used on Windows.
-else:
-    _xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
-    SOCKET_PATH = (
-        (Path(_xdg_runtime) / "muse-backend.sock")
-        if _xdg_runtime
-        else (CONFIG_DIR / "muse-backend.sock")
-    )
-    IPC_PORT_FILE = None  # Not used on Unix.
+# Prefer the short, per-user runtime directory for the Unix socket.
+_xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
+SOCKET_PATH = (Path(_xdg_runtime) if _xdg_runtime else CONFIG_DIR) / "muse-backend.sock"
 
 KEYMAP_FILE = CONFIG_DIR / "keymap.toml"
 THEME_FILE = CONFIG_DIR / "theme.toml"
@@ -90,9 +58,8 @@ _dirs_ensured = False
 
 
 def secure_chmod(path: Path | str, mode: int) -> None:
-    """Set file permissions — no-op on Windows where Unix modes are meaningless."""
-    if sys.platform != "win32":
-        os.chmod(path, mode)
+    """Set file permissions."""
+    os.chmod(path, mode)
 
 
 def ensure_dirs() -> None:

@@ -678,9 +678,6 @@ def config() -> None:
     editor = os.environ.get("EDITOR")
     if editor:
         target = str(CONFIG_FILE)
-    elif sys.platform == "win32":
-        os.startfile(str(CONFIG_FILE))
-        return
     else:
         editor = shutil.which("xdg-open")
         target = str(CONFIG_DIR)

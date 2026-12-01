@@ -1,7 +1,7 @@
 # muse-backend
 
 Local YouTube Music playback service controlled through a command line or a
-newline-delimited JSON protocol. Linux is the primary supported platform.
+newline-delimited JSON protocol. Linux is the supported platform.
 See [API.md](API.md) for the complete frontend protocol reference and
 [DEVELOPMENT.md](DEVELOPMENT.md) for architecture and operations. Agent
 instructions are in [AGENTS.md](AGENTS.md).
@@ -46,9 +46,6 @@ to 64 KiB; an omitted `args` defaults to an empty object. Successful commands
 return `{"ok":true}` and queries add `data`; failures return
 `{"ok":false,"error":"..."}`. Playback and network operations can take time,
 so clients should perform requests asynchronously and allow up to 120 seconds.
-On Windows, connect to `127.0.0.1` using the port in `ipc_port` under the
-configuration directory and include the string from `ipc_token` as the
-top-level `token` field in every request.
 
 | Command | Arguments | Result or effect |
 | --- | --- | --- |
@@ -107,8 +104,7 @@ python -m pip install '.[binary]'
 python scripts/build_binary.py
 ```
 
-The executable is written to `dist/muse-backend` (with an `.exe` suffix on
-Windows). Linux MPRIS is enabled through the existing configuration.
+The executable is written to `dist/muse-backend`. Linux MPRIS is enabled through the existing configuration.
 
 The live integration test is opt-in. It reads an existing auth file, uses an
 isolated configuration and null audio output, and disables account history sync:

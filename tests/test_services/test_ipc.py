@@ -12,7 +12,6 @@ from muse_backend.ipc import (
     _MAX_MSG,
     _VALID_COMMANDS,
     IPCServer,
-    _ipc_request_tcp,
     _ipc_request_unix,
     _try_create_pid_file,
     get_running_pid,
@@ -21,30 +20,6 @@ from muse_backend.ipc import (
     reply_now,
     try_claim_pid,
 )
-
-
-async def _tcp_roundtrip(port: int, obj: dict, *, split: bool = False) -> dict:
-    """Send *obj* as a newline-framed line to the TCP server and read one reply.
-
-    When *split* is set, the line is written in two flushes with a delay
-    between them to exercise the server's reassembly of fragmented messages.
-    """
-    reader, writer = await asyncio.open_connection("127.0.0.1", port)
-    data = (json.dumps(obj) + "\n").encode()
-    if split and len(data) > 4:
-        mid = len(data) // 2
-        writer.write(data[:mid])
-        await writer.drain()
-        await asyncio.sleep(0.1)
-        writer.write(data[mid:])
-        await writer.drain()
-    else:
-        writer.write(data)
-        await writer.drain()
-    resp = json.loads(await asyncio.wait_for(reader.readline(), timeout=5))
-    writer.close()
-    await writer.wait_closed()
-    return resp
 
 
 class TestGetRunningPid:
@@ -288,14 +263,8 @@ class TestLooksLikeYtm:
             # Real entry points.
             (["/home/u/.venv/bin/python", "/home/u/.venv/bin/muse-backend"], True),
             (["/usr/bin/python3", "-m", "muse_backend"], True),
-            (["C:\\Users\\u\\venv\\Scripts\\muse-backend.exe"], True),
             (["/usr/local/bin/muse-backend", "serve"], True),
-            (["C:\\Apps\\muse-backend.exe"], True),
-            # Windows image-name-only probe: a bare interpreter path cannot
-            # rule out `python -m muse_backend`.
-            (["C:\\Python312\\python.exe"], True),
             # Positive not-ours evidence unblocks.
-            (["C:\\Windows\\System32\\svchost.exe"], False),
             (["/usr/lib/systemd/systemd-oomd"], False),
             (["/usr/bin/python3", "/home/u/scripts/backup.py"], False),
             # An editor with a muse_backend file open blocks (conservative)
@@ -408,17 +377,13 @@ class TestIPCPayloadValidation:
         assert len(payload.encode()) > 65536
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="IPCServerHandler tests use AF_UNIX which Windows doesn't support",
-)
 class TestIPCServerHandler:
     """Exercise the real IPCServer._client_connected handler via a Unix socket."""
 
     @pytest.fixture
     async def ipc_env(self, monkeypatch):
         """Start an IPCServer on a temp socket and yield a helper to send messages."""
-        # AF_UNIX sun_path is capped at 104 bytes on macOS / 108 on Linux.
+        # AF_UNIX sun_path is capped at 108 bytes on Linux.
         # pytest's tmp_path on CI runners (e.g. /Users/runner/work/_temp/...
         # plus pytest-of-runner/pytest-N/test_xxx0/) blows past that. Use the
         # system tempdir with a short basename so the socket path stays small
@@ -501,16 +466,12 @@ class TestIPCServerHandler:
         assert "unknown command" in resp["error"]
 
 
-@pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="Unix-socket framing tests use AF_UNIX which Windows doesn't support",
-)
 class TestIPCUnixFraming:
     """Newline framing over the Unix-socket transport (fragmentation, oversize)."""
 
     @pytest.fixture
     async def unix_env(self, monkeypatch):
-        # Short socket path (AF_UNIX sun_path is capped at 104 bytes on macOS).
+        # Short socket path (AF_UNIX sun_path is capped at 108 bytes on Linux).
         tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         socket_path = tmp_dir / "s"
         calls: list[str] = []
@@ -611,150 +572,13 @@ class TestIPCUnixFraming:
                 pass
 
 
-class TestIPCTcpAuth:
-    """Auth-token gating + framing over the TCP transport (all platforms)."""
-
-    @pytest.fixture
-    async def tcp_env(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
-        port_file = tmp_dir / "ipc_port"
-        calls: list[str] = []
-
-        async def handler(command: str, args: dict) -> dict:
-            calls.append(command)
-            return {"ok": True, "command": command, "args": args}
-
-        server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
-
-        monkeypatch.setattr(paths_mod, "IPC_PORT_FILE", port_file)
-        await server._start_tcp()
-        port = int(port_file.read_text(encoding="utf-8").strip())
-        token = port_file.with_name("ipc_token").read_text(encoding="utf-8").strip()
-        try:
-            yield port, token, calls
-        finally:
-            if server._server is not None:
-                server._server.close()
-                await server._server.wait_closed()
-            port_file.unlink(missing_ok=True)
-            port_file.with_name("ipc_token").unlink(missing_ok=True)
-            try:
-                tmp_dir.rmdir()
-            except OSError:
-                pass
-
-    async def test_valid_token_is_dispatched(self, tcp_env):
-        port, token, calls = tcp_env
-        resp = await _tcp_roundtrip(port, {"command": "play", "args": {}, "token": token})
-        assert resp["ok"] is True
-        assert resp["command"] == "play"
-        assert calls == ["play"]
-
-    async def test_wrong_token_rejected_and_not_dispatched(self, tcp_env):
-        port, _token, calls = tcp_env
-        resp = await _tcp_roundtrip(port, {"command": "play", "args": {}, "token": "deadbeef"})
-        assert resp["ok"] is False
-        assert "auth" in resp["error"].lower()
-        assert calls == []
-
-    async def test_missing_token_rejected_and_not_dispatched(self, tcp_env):
-        port, _token, calls = tcp_env
-        resp = await _tcp_roundtrip(port, {"command": "play", "args": {}})
-        assert resp["ok"] is False
-        assert "auth" in resp["error"].lower()
-        assert calls == []
-
-    async def test_fragmented_message_is_reassembled(self, tcp_env):
-        port, token, calls = tcp_env
-        resp = await _tcp_roundtrip(
-            port, {"command": "play", "args": {}, "token": token}, split=True
-        )
-        assert resp["ok"] is True
-        assert calls == ["play"]
-
-    async def test_tcp_client_roundtrip_reads_token(self, monkeypatch):
-        """The real blocking TCP client reads the token file and authenticates."""
-        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
-        port_file = tmp_dir / "ipc_port"
-
-        async def handler(command: str, args: dict) -> dict:
-            return {"ok": True, "command": command}
-
-        server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
-
-        monkeypatch.setattr(paths_mod, "IPC_PORT_FILE", port_file)
-        await server._start_tcp()
-        try:
-            resp = await asyncio.to_thread(_ipc_request_tcp, "status", {}, 5.0)
-            assert resp == {"ok": True, "command": "status"}
-        finally:
-            if server._server is not None:
-                server._server.close()
-                await server._server.wait_closed()
-            port_file.unlink(missing_ok=True)
-            port_file.with_name("ipc_token").unlink(missing_ok=True)
-            try:
-                tmp_dir.rmdir()
-            except OSError:
-                pass
-
-    async def test_start_tcp_writes_files_and_stop_removes_them(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
-        port_file = tmp_dir / "ipc_port"
-        token_file = port_file.with_name("ipc_token")
-
-        async def handler(command: str, args: dict) -> dict:
-            return {"ok": True}
-
-        server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
-
-        monkeypatch.setattr(paths_mod, "IPC_PORT_FILE", port_file)
-        await server._start_tcp()
-        assert port_file.exists()
-        assert token_file.exists()
-        assert len(token_file.read_text(encoding="utf-8").strip()) >= 32
-        await server.stop()
-        assert not port_file.exists()
-        assert not token_file.exists()
-        try:
-            tmp_dir.rmdir()
-        except OSError:
-            pass
-
-    @pytest.mark.skipif(sys.platform == "win32", reason="NTFS ignores POSIX mode bits")
-    async def test_token_file_is_owner_only(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
-        port_file = tmp_dir / "ipc_port"
-
-        async def handler(command: str, args: dict) -> dict:
-            return {"ok": True}
-
-        server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
-
-        monkeypatch.setattr(paths_mod, "IPC_PORT_FILE", port_file)
-        await server._start_tcp()
-        try:
-            token_file = port_file.with_name("ipc_token")
-            assert (token_file.stat().st_mode & 0o777) == 0o600
-        finally:
-            await server.stop()
-            try:
-                tmp_dir.rmdir()
-            except OSError:
-                pass
-
-
 class TestIPCEarlyReply:
-    """A handler can reply before its work finishes (#201); all platforms via TCP."""
+    """A handler can reply before its work finishes (#201); over a Unix socket."""
 
     @pytest.fixture
-    async def tcp_server(self, monkeypatch):
+    async def unix_server(self, monkeypatch):
         tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
-        port_file = tmp_dir / "ipc_port"
+        sock = tmp_dir / "s"
         release = asyncio.Event()
         finished: list[str] = []
 
@@ -767,28 +591,22 @@ class TestIPCEarlyReply:
         server = IPCServer(handler)
         import muse_backend.config.paths as paths_mod
 
-        monkeypatch.setattr(paths_mod, "IPC_PORT_FILE", port_file)
-        await server._start_tcp()
-        port = int(port_file.read_text(encoding="utf-8").strip())
-        token = port_file.with_name("ipc_token").read_text(encoding="utf-8").strip()
+        monkeypatch.setattr(paths_mod, "SOCKET_PATH", sock)
+        await server.start()
         try:
-            yield port, token, release, finished
+            yield sock, release, finished
         finally:
             release.set()
-            if server._server is not None:
-                server._server.close()
-                await server._server.wait_closed()
-            port_file.unlink(missing_ok=True)
-            port_file.with_name("ipc_token").unlink(missing_ok=True)
+            await server.stop()
             try:
                 tmp_dir.rmdir()
             except OSError:
                 pass
 
-    async def test_reply_arrives_while_the_handler_is_still_working(self, tcp_server):
-        port, token, release, finished = tcp_server
-        reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        writer.write((json.dumps({"command": "next", "args": {}, "token": token}) + "\n").encode())
+    async def test_reply_arrives_while_the_handler_is_still_working(self, unix_server):
+        sock, release, finished = unix_server
+        reader, writer = await asyncio.open_unix_connection(str(sock))
+        writer.write((json.dumps({"command": "next", "args": {}}) + "\n").encode())
         await writer.drain()
 
         first = json.loads(await asyncio.wait_for(reader.readline(), timeout=5))

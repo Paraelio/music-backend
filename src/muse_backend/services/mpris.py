@@ -7,44 +7,27 @@ daemons can control playback.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import sys
+from collections.abc import Callable
 from typing import Any
 
-from muse_backend.services._dispatch import PlayerCallback
+PlayerCallback = Callable[..., Any]
 
 logger = logging.getLogger(__name__)
 
-# dbus-fast is Linux-only: it calls socket.CMSG_LEN at import time, which
-# raises AttributeError on Windows (and dbus is meaningless on macOS, which
-# uses the native Now Playing integration). It's a Linux-only core dependency
-# (sys_platform marker keeps it off other OSes), but gate the import on the
-# platform anyway so a stray off-Linux install — e.g. a manual
-# `pip install dbus-fast` or a resolver that ignores markers — degrades
-# gracefully instead of crashing the whole app at startup (#106). Linux import
-# failures still surface via the except.
-if sys.platform == "linux":
-    # Inside the gate: importing asyncio under a faked win32 sys.platform
-    # (platform-guard test) pulls asyncio's Windows branch, which needs the
-    # _overlapped extension module. Only the Linux-only interface classes
-    # below use it anyway.
-    import asyncio
-
-    try:
-        from dbus_fast import Variant  # type: ignore[reportMissingImports]
-        from dbus_fast.aio import MessageBus  # type: ignore[reportMissingImports]
-        from dbus_fast.constants import PropertyAccess  # type: ignore[reportMissingImports]
-        from dbus_fast.service import (  # type: ignore[reportMissingImports]
-            ServiceInterface,
-            dbus_property,
-            method,
-            signal,
-        )
-
-        _DBUS_AVAILABLE = True
-    except (ImportError, ValueError):
-        _DBUS_AVAILABLE = False
-else:
+try:
+    from dbus_fast import Variant  # type: ignore[reportMissingImports]
+    from dbus_fast.aio import MessageBus  # type: ignore[reportMissingImports]
+    from dbus_fast.constants import PropertyAccess  # type: ignore[reportMissingImports]
+    from dbus_fast.service import (  # type: ignore[reportMissingImports]
+        ServiceInterface,
+        dbus_property,
+        method,
+        signal,
+    )
+    _DBUS_AVAILABLE = True
+except (ImportError, ValueError):
     _DBUS_AVAILABLE = False
 
 BUS_NAME = "org.mpris.MediaPlayer2.muse_backend"

@@ -8,8 +8,7 @@ of any graphical toolkit. A separate frontend, including a Qt application,
 communicates through the local JSON IPC protocol in [API.md](API.md). The
 project does not provide an HTTP server or a graphical frontend.
 
-Linux is the primary validated platform. Windows and macOS have platform-specific
-code, but Linux test results do not establish equivalent coverage there. Python
+Linux is the supported platform. Python
 3.10 or newer and the system `libmpv` shared library are required. The
 `ytmusicapi` and `yt-dlp` names refer to external dependencies and their APIs,
 not to the name of this application.
@@ -101,8 +100,7 @@ to the recorded account identity and can fail, in which case setup is needed.
 
 On Unix, the configuration root is `$XDG_CONFIG_HOME/muse-backend`, or
 `~/.config/muse-backend` by default. The cache root is
-`$XDG_CACHE_HOME/muse-backend`, or `~/.cache/muse-backend`. On Windows the
-corresponding roots are under `%APPDATA%` and `%LOCALAPPDATA%`. Notable files:
+`$XDG_CACHE_HOME/muse-backend`, or `~/.cache/muse-backend`. Notable files:
 
 | File or directory | Purpose |
 | --- | --- |

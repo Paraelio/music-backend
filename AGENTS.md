@@ -7,8 +7,7 @@
 - The public process and executable are named `muse-backend`; the Python package
   is `muse_backend`. Preserve existing configuration and cache data when changing
   their paths, and never overwrite user data.
-- Linux is the primary validated platform. Preserve platform-specific behavior
-  on Windows and macOS unless a change is explicitly requested.
+- Linux is the supported platform.
 - Keep the original license. Do not restore the removed TUI, its dependencies,
   public distribution infrastructure, or obsolete documentation by default.
 

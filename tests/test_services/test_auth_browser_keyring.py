@@ -111,17 +111,6 @@ def test_returns_default_jar_when_no_keyring_works(monkeypatch):
     assert jar is default
 
 
-def test_no_keyring_retry_outside_linux(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
-    extractor = MagicMock(return_value=[])
-    monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", extractor)
-
-    jar = _extract_browser_jar("brave")
-
-    assert jar == []
-    extractor.assert_called_once_with("brave")
-
-
 def test_no_keyring_retry_for_firefox(monkeypatch):
     # Firefox does not encrypt cookies with a keyring, so a retry cannot help.
     monkeypatch.setattr(sys, "platform", "linux")

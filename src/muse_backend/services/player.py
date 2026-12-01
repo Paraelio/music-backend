@@ -4,57 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import ctypes.util as _ctypes_util
 import locale
 import logging
-import os
-import sys
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from muse_backend.services.macos_app import hide_dock_icon
 from muse_backend.utils.compat import StrEnum, auto
 
-if sys.platform == "win32":
-    # python-mpv uses ctypes to find mpv DLLs on PATH.  Package managers like
-    # scoop/chocolatey install mpv to an app directory that isn't directly on
-    # PATH (only shims are), so we locate the DLL and add its directory.
-    _MPV_DLL_NAMES = ("libmpv-2.dll", "mpv-2.dll", "mpv-1.dll")
-
-    def _dll_on_path() -> bool:
-        for d in os.environ.get("PATH", "").split(os.pathsep):
-            if d and any((Path(d) / n).exists() for n in _MPV_DLL_NAMES):
-                return True
-        return False
-
-    if not _dll_on_path():
-        _home = Path.home()
-        _scoop = Path(os.environ.get("SCOOP", str(_home / "scoop")))
-        _candidates = [
-            _scoop / "apps" / "mpv" / "current",
-            _scoop / "apps" / "mpv-git" / "current",
-            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "mpv",
-            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "mpv",
-        ]
-        for _d in _candidates:
-            if _d.is_dir() and any((_d / n).exists() for n in _MPV_DLL_NAMES):
-                os.environ["PATH"] = str(_d) + os.pathsep + os.environ.get("PATH", "")
-                break
-
-
-# Homebrew installs libmpv outside ctypes.util.find_library's search
-# scope: /opt/homebrew/lib on Apple Silicon macOS isn't in the default
-# dyld fallback path, and /home/linuxbrew/.linuxbrew/lib isn't in
-# ldconfig's cache. Pythons not installed via brew (uv tool, pipx,
-# distro python) therefore can't find libmpv even though `mpv` the CLI
-# is on PATH — `muse-backend doctor` says mpv exists while Player() fails
-# (#90, #101, #104). Locate the library in known brew prefixes and, if
-# found, point find_library at it for the duration of the mpv import.
+# Linuxbrew can install libmpv outside the system linker search path.
 _BREW_LIB_DIRS = (
-    Path("/opt/homebrew/lib"),  # macOS Apple Silicon
-    Path("/usr/local/lib"),  # macOS Intel
     Path("/home/linuxbrew/.linuxbrew/lib"),  # Linuxbrew (Bazzite etc.)
     Path.home() / ".linuxbrew" / "lib",
 )
@@ -62,11 +24,7 @@ _BREW_LIB_DIRS = (
 
 def _find_brew_libmpv() -> str | None:
     """Return a libmpv path from a known Homebrew prefix, or None."""
-    patterns = (
-        ("libmpv.dylib", "libmpv.*.dylib")
-        if sys.platform == "darwin"
-        else ("libmpv.so", "libmpv.so.*")
-    )
+    patterns = ("libmpv.so", "libmpv.so.*")
     for lib_dir in _BREW_LIB_DIRS:
         try:
             if not lib_dir.is_dir():
@@ -91,12 +49,7 @@ class _MpvUnavailableError(RuntimeError):
     """Raised when python-mpv tried to load libmpv at module import and failed."""
 
 
-_brew_libmpv: str | None = None
-if sys.platform != "win32":
-    import ctypes.util as _ctypes_util
-
-    if _ctypes_util.find_library("mpv") is None:
-        _brew_libmpv = _find_brew_libmpv()
+_brew_libmpv = _find_brew_libmpv() if _ctypes_util.find_library("mpv") is None else None
 
 try:
     if _brew_libmpv is not None:
@@ -119,10 +72,6 @@ except OSError as _exc:
     _IMPORT_ERROR_MSG = (
         "Cannot load libmpv. Install mpv:\n"
         "  Linux:   sudo apt install mpv libmpv-dev   (or your distro equivalent)\n"
-        "  macOS:   brew install mpv\n"
-        "  Windows: scoop install mpv  (or download libmpv-2.dll from\n"
-        "           https://sourceforge.net/projects/mpv-player-windows/files/libmpv/\n"
-        "           and place it on PATH)\n\n"
         f"Original ctypes error: {_exc}"
     )
 
@@ -181,7 +130,6 @@ class Player:
                 event: [] for event in PlayerEvent
             }
             self._loop: asyncio.AbstractEventLoop | None = None
-            self._loop_thread: threading.Thread | None = None
             self._dispatch_context: contextvars.Context | None = None
             self._skip_lock = threading.Lock()
             # The gate belongs to the native worker, not its cancellable awaiter.
@@ -205,26 +153,14 @@ class Player:
         Prerequisites: ``_end_file_skip``, ``_skip_lock``, and ``_callbacks``
         must already be initialised on *self* before calling this method.
         """
-        # mpv segfaults if LC_NUMERIC is not C.  Textual's async runtime
-        # resets locale, so we must force it immediately before mpv init.
-        # On Windows, Python (3.5+) links ucrtbase.dll — calling setlocale on
-        # the legacy msvcrt.dll does nothing.  locale.setlocale() targets the
-        # correct CRT on every platform, but on Linux it can interact badly
-        # with thread-local locale, so we use ctypes there.
+        # libmpv requires the C numeric locale.
         import ctypes
         import ctypes.util
 
-        if sys.platform == "win32":
-            locale.setlocale(locale.LC_NUMERIC, "C")
-        else:
-            if sys.platform == "darwin":
-                _libc_name = "libSystem.B.dylib"
-            else:
-                _libc_name = ctypes.util.find_library("c") or "libc.so.6"
-            _libc = ctypes.CDLL(_libc_name)
-            _libc.setlocale.restype = ctypes.c_char_p
-            _libc.setlocale.argtypes = [ctypes.c_int, ctypes.c_char_p]
-            _libc.setlocale(locale.LC_NUMERIC, b"C")
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+        libc.setlocale.restype = ctypes.c_char_p
+        libc.setlocale.argtypes = [ctypes.c_int, ctypes.c_char_p]
+        libc.setlocale(locale.LC_NUMERIC, b"C")
 
         from muse_backend.config.settings import get_settings
 
@@ -254,13 +190,6 @@ class Player:
             log_handler=_on_mpv_log,
             loglevel="warn",
         )
-
-        # Creating the mpv handle initialises Cocoa in-process, which promotes
-        # this process to a foreground GUI app: macOS then shows a generic
-        # "Python" Dock tile that bounces indefinitely, because nothing ever
-        # signals that app launch finished.  Demote it now that mpv is up —
-        # doing this earlier is useless, since libmpv re-promotes it.
-        self._apply_dock_policy()
 
         # Enable gapless playback if configured.
         if settings.playback.gapless:
@@ -339,32 +268,10 @@ class Player:
         even though the event originates on mpv's callback thread.
         """
         self._loop = loop
-        self._loop_thread = threading.current_thread()
         try:
             self._dispatch_context = contextvars.copy_context()
         except Exception:
             self._dispatch_context = None
-
-    def _apply_dock_policy(self) -> None:
-        """Run hide_dock_icon() on the main thread, or not at all.
-
-        AppKit is main-thread-only. The startup call from __init__ is
-        already on the main thread; the one after an mpv recovery comes
-        from the worker thread running _play_sync and is handed to the
-        app's event loop, which runs on the main thread. Without such a
-        route the policy is skipped rather than applied from the worker.
-        """
-        if threading.current_thread() is threading.main_thread():
-            hide_dock_icon()
-            return
-        loop = self._get_loop()
-        if loop is not None and self._loop_thread is threading.main_thread():
-            try:
-                loop.call_soon_threadsafe(hide_dock_icon)
-                return
-            except RuntimeError:
-                pass  # loop closed between the check and the call
-        logger.debug("No main-thread route for the macOS Dock policy; leaving it")
 
     # ── Callback registration ───────────────────────────────────────
 
