@@ -82,7 +82,6 @@ dev = [
     "pytest-cov",
     "ruff",
     "anyascii>=0.3.0",
-    "pre-commit>=4.6",
     "pyright>=1.1",
     "hatchling>=1.14",  # tests/test_packaging inspects and builds distributions
 ]
