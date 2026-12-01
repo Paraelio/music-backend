@@ -77,6 +77,14 @@ Use `play` without arguments to start the selected track.
 For large collections, send a first batch with `queue_set` and further batches
 with `queue_extend`, keeping each request below the 64 KiB limit.
 
+For concurrent clients, `queue` returns `entry_ids` parallel to `tracks` and an
+`instance` identifier. An entry ID identifies one occurrence, even when a
+track appears more than once. To avoid acting on an outdated row, `play_index`
+and `queue_remove` accept `entry_id` and `instance` instead of `index`.
+`queue_move` can additionally include `from_entry_id`, `to_entry_id`, and
+`instance`; the move is rejected if either index now refers to another entry.
+IDs are valid only for the returned server instance and are not persisted.
+
 Graphical clients can request `events` with `after`, `instance`, and an
 optional `timeout` (up to 30 seconds). The response contains the current
 `instance` identifier and `revision`. When either differs from the client's

@@ -17,6 +17,10 @@ class BackendCommands:
         self.changes = changes
         self.mpris = mpris
 
+    def _require_instance(self, args: dict[str, Any]) -> None:
+        if self.changes is None or args.get("instance") != self.changes.instance:
+            raise ValueError("backend instance changed; refresh the queue")
+
     async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         read_only = {
             "events",
@@ -86,9 +90,15 @@ class BackendCommands:
         elif command == "prev":
             await backend.previous()
         elif command == "play_index":
-            index = args.get("index")
-            if type(index) is not int or (track := queue.jump_to(index)) is None:
-                raise ValueError(f"invalid index: {index}")
+            if "entry_id" in args:
+                self._require_instance(args)
+                entry_id = args["entry_id"]
+                if type(entry_id) is not int or (track := queue.jump_to_entry(entry_id)) is None:
+                    raise ValueError("queue entry no longer exists")
+            else:
+                index = args.get("index")
+                if type(index) is not int or (track := queue.jump_to(index)) is None:
+                    raise ValueError(f"invalid index: {index}")
             await backend.play_track(track)
         elif command == "seek":
             offset = args.get("offset")
@@ -176,10 +186,16 @@ class BackendCommands:
             backend.cancel_pending()
             queue.clear()
         elif command == "queue_remove":
-            index = args.get("index")
-            if type(index) is not int or not 0 <= index < queue.length:
-                raise ValueError("invalid queue index")
-            queue.remove(index)
+            if "entry_id" in args:
+                self._require_instance(args)
+                entry_id = args["entry_id"]
+                if type(entry_id) is not int or not queue.remove_entry(entry_id):
+                    raise ValueError("queue entry no longer exists")
+            else:
+                index = args.get("index")
+                if type(index) is not int or not 0 <= index < queue.length:
+                    raise ValueError("invalid queue index")
+                queue.remove(index)
         elif command == "queue_move":
             source, destination = args.get("from_index"), args.get("to_index")
             if (
@@ -189,11 +205,26 @@ class BackendCommands:
                 or not 0 <= destination < queue.length
             ):
                 raise ValueError("invalid queue index")
+            if "from_entry_id" in args or "to_entry_id" in args:
+                self._require_instance(args)
+                entries = queue.entries
+                if (
+                    type(args.get("from_entry_id")) is not int
+                    or type(args.get("to_entry_id")) is not int
+                    or source >= len(entries)
+                    or destination >= len(entries)
+                    or entries[source][0] != args["from_entry_id"]
+                    or entries[destination][0] != args["to_entry_id"]
+                ):
+                    raise ValueError("queue changed; refresh the queue")
             queue.move(source, destination)
         elif command == "queue":
+            entries = queue.entries
             return {
                 "data": {
-                    "tracks": list(queue.tracks),
+                    "tracks": [track for _, track in entries],
+                    "entry_ids": [entry_id for entry_id, _ in entries],
+                    "instance": self.changes.instance if self.changes else None,
                     "current_index": queue.current_index,
                     "length": queue.length,
                     "repeat": queue.repeat_mode.value,

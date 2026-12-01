@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 from ytm_player.backend import Backend
 from ytm_player.backend_ipc import BackendCommands
 from ytm_player.session import Session
+from ytm_player.state_changes import StateChanges
 
 
 def make_commands(tmp_path):
@@ -236,3 +237,46 @@ async def test_failed_play_notifies_observers_if_queue_changed(tmp_path):
     assert response["ok"] is False
     assert commands.backend.queue.tracks[0]["video_id"] == "a"
     commands.changes.publish.assert_called_once()
+
+
+async def test_occurrence_id_survives_reordering_and_rejects_stale_instance(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.changes = StateChanges(commands.backend.player)
+    queue = commands.backend.queue
+    queue.add_multiple([{"video_id": "same"}, {"video_id": "same"}, {"video_id": "other"}])
+    snapshot = (await commands.handle("queue", {}))["data"]
+    first_id, second_id, _ = snapshot["entry_ids"]
+    assert first_id != second_id
+    queue.move(1, 2)
+    args = {"entry_id": second_id, "instance": snapshot["instance"]}
+    assert (await commands.handle("queue_remove", args))["ok"]
+    assert [entry_id for entry_id, _ in queue.entries] == [first_id, snapshot["entry_ids"][2]]
+    assert not (await commands.handle("queue_remove", args))["ok"]
+    assert not (await commands.handle("play_index", {"entry_id": first_id, "instance": "old"}))[
+        "ok"
+    ]
+    assert (
+        await commands.handle(
+            "play_index", {"entry_id": first_id, "instance": snapshot["instance"]}
+        )
+    )["ok"]
+
+
+async def test_guarded_move_detects_queue_change(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.changes = StateChanges(commands.backend.player)
+    commands.backend.queue.add_multiple([{"video_id": "a"}, {"video_id": "b"}, {"video_id": "c"}])
+    snapshot = (await commands.handle("queue", {}))["data"]
+    commands.backend.queue.remove(0)
+    response = await commands.handle(
+        "queue_move",
+        {
+            "from_index": 0,
+            "to_index": 1,
+            "from_entry_id": snapshot["entry_ids"][0],
+            "to_entry_id": snapshot["entry_ids"][1],
+            "instance": snapshot["instance"],
+        },
+    )
+    assert response == {"ok": False, "error": "queue changed; refresh the queue"}
+    assert [track["video_id"] for track in commands.backend.queue.tracks] == ["b", "c"]
