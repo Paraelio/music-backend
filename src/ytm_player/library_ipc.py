@@ -24,7 +24,8 @@ async def dispatch_library(music: Any, command: str, args: dict[str, Any]) -> An
         limit = args.get("limit", 25)
         if limit is not None and (type(limit) is not int or limit < 1):
             raise ValueError("limit must be a positive integer or null")
-        return await music._call(getattr(music.client, queries[command]), limit=limit)
+        results = await music._call(getattr(music.client, queries[command]), limit=limit)
+        return results[:limit] if limit is not None else results
     if command == "playlist":
         item_id = _required(args, "id")
         limit = args.get("limit", 100)
@@ -42,7 +43,8 @@ async def dispatch_library(music: Any, command: str, args: dict[str, Any]) -> An
         limit = args.get("limit", 20)
         if type(limit) is not int or limit < 1:
             raise ValueError("limit must be a positive integer")
-        return await music._call(music.client.search, query, filter=category, limit=limit)
+        results = await music._call(music.client.search, query, filter=category, limit=limit)
+        return results[:limit]
     if command == "playlist_create":
         title = _required(args, "title")
         description = args.get("description", "")

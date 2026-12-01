@@ -15,6 +15,14 @@ async def test_library_query_propagates_service_errors():
     music._call.assert_awaited_once_with(music.client.get_library_albums, limit=10)
 
 
+async def test_query_limit_caps_oversized_first_page():
+    music = MagicMock()
+    music._call = AsyncMock(return_value=[{"id": 1}, {"id": 2}])
+    assert await dispatch_library(music, "search", {"query": "song", "limit": 1}) == [{"id": 1}]
+    assert await dispatch_library(music, "library_albums", {"limit": 1}) == [{"id": 1}]
+    assert len(await dispatch_library(music, "library_albums", {"limit": None})) == 2
+
+
 async def test_playlist_creation_returns_id_and_checks_errors():
     music = MagicMock()
     music.create_playlist = AsyncMock(return_value=("success", "PL123"))
@@ -40,9 +48,7 @@ async def test_playlist_remove_requires_occurrence_id():
 async def test_playlist_limit_can_request_all_tracks():
     music = MagicMock()
     music._call = AsyncMock(return_value={"tracks": []})
-    assert await dispatch_library(music, "playlist", {"id": "PL", "limit": None}) == {
-        "tracks": []
-    }
+    assert await dispatch_library(music, "playlist", {"id": "PL", "limit": None}) == {"tracks": []}
     music._call.assert_awaited_once_with(music.client.get_playlist, "PL", limit=None, timeout=110)
     with pytest.raises(ValueError, match="limit"):
         await dispatch_library(music, "playlist", {"id": "PL", "limit": True})
