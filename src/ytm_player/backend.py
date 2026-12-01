@@ -103,6 +103,8 @@ class Backend:
         self._closed = True
         self._generation += 1
         async with self._play_lock:
-            self.session.save(self.queue, self.player)
-            self.player.clear_callbacks()
-            self.player.shutdown()
+            try:
+                self.session.save(self.queue, self.player)
+            finally:
+                self.player.clear_callbacks()
+                self.player.shutdown()

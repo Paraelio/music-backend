@@ -63,9 +63,9 @@ def _error(msg: str) -> NoReturn:
 
 
 def _require_tui() -> None:
-    """Exit with an error if the TUI is not currently running."""
+    """Exit with an error if the backend is not currently running."""
     if not is_tui_running():
-        _error("ytm-player is not running. Launch with `ytm` first.")
+        _error("muse-backend is not running. Launch with `muse-backend serve` first.")
 
 
 def _ipc(command: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -73,7 +73,7 @@ def _ipc(command: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     try:
         return ipc_request(command, args)
     except (ConnectionRefusedError, FileNotFoundError, OSError):
-        _error("TUI is not responding. Is ytm-player running?")
+        _error("Backend is not responding. Is muse-backend running?")
 
 
 def _ipc_action(command: str, success: str, args: dict[str, Any] | None = None) -> None:
@@ -118,7 +118,7 @@ def _require_auth() -> Path:
 
 
 @click.group(invoke_without_command=True)
-@click.version_option(version=__version__, prog_name="ytm-player")
+@click.version_option(version=__version__, prog_name="muse-backend")
 @click.option(
     "--json",
     "compact_json",
@@ -134,29 +134,10 @@ def _require_auth() -> Path:
 )
 @click.pass_context
 def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
-    """ytm-player -- a full-featured YouTube Music TUI client.
-
-    Launch without arguments to start the interactive TUI.
-    Use subcommands for headless / scripting control.
-    """
+    """muse-backend -- a YouTube Music player."""
     if ctx.invoked_subcommand is None:
-        # Single-instance guard, before ANY startup side effects (settings
-        # load can rewrite a corrupt config.toml; logging setup rotates
-        # files). A second TUI would unlink the live instance's IPC socket,
-        # overwrite its PID file, and fight over session.json (last writer
-        # wins). try_claim_pid() claims the PID file atomically, so two
-        # simultaneous launches can't both pass; a stale file (recorded
-        # process dead, or its PID recycled by an unrelated process) is
-        # cleaned up automatically. Residual manual case: a recycled PID
-        # whose new owner can't be told apart from ytm (e.g. a bare
-        # python.exe image name on Windows) still blocks — the error
-        # below names the file to delete.
-        existing_pid = try_claim_pid()
-        if existing_pid is not None:
-            _error(
-                f"ytm is already running (PID {existing_pid}). "
-                f"If no ytm instance is actually running, delete {PID_FILE} and retry."
-            )
+        click.echo(ctx.get_help())
+        return
 
     ensure_dirs()
     settings = get_settings()
@@ -182,35 +163,37 @@ def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
 
         _logging.basicConfig(level=_logging.DEBUG, format="%(levelname)s: %(message)s")
 
-    if ctx.invoked_subcommand is None:
-        # File logging + crash capture only for the long-lived TUI process.
-        # Subcommands (ytm play / pause / etc.) are short-lived IPC clients;
-        # giving them their own file handler would race the TUI's
-        # RotatingFileHandler (not multi-process safe).
-        log_level = "DEBUG" if debug else settings.logging.level
+
+@main.command()
+@click.pass_context
+def serve(ctx: click.Context) -> None:
+    """Run the backend in the foreground."""
+    import asyncio
+
+    from ytm_player.ipc import remove_pid
+    from ytm_player.server import run_server
+
+    existing_pid = try_claim_pid()
+    if existing_pid is not None:
+        _error(f"muse-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
+    try:
+        settings = get_settings()
         setup_logging(
-            level=log_level,
+            level="DEBUG"
+            if ctx.parent and ctx.parent.params.get("debug")
+            else settings.logging.level,
             log_file=LOG_FILE,
             max_bytes=settings.logging.max_bytes,
             backup_count=settings.logging.backup_count,
         )
         install_excepthooks(crash_dir=CRASH_DIR, keep=settings.logging.keep_crashes)
-
-        # Enable faulthandler so a SIGSEGV / SIGBUS / SIGFPE / SIGILL /
-        # SIGABRT from a C extension (e.g. python-mpv via libmpv) leaves
-        # a Python traceback for *every* thread under crashes/. Without
-        # this, fatal-signal exits are completely invisible to
-        # sys.excepthook and ytm doctor.
-        import faulthandler
-
-        CRASH_DIR.mkdir(parents=True, exist_ok=True)
-        _faulthandler_log = (CRASH_DIR / "faulthandler.log").open("ab", buffering=0)
-        faulthandler.enable(file=_faulthandler_log, all_threads=True)
-
-        from ytm_player.app import YTMPlayerApp
-
-        app = YTMPlayerApp()
-        app.run()
+        asyncio.run(run_server(settings))
+    except KeyboardInterrupt:
+        pass
+    except Exception as exc:
+        _error(f"Backend failed: {exc}")
+    finally:
+        remove_pid()
 
 
 # ---------------------------------------------------------------------------
@@ -280,9 +263,32 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
 
 
 @main.command()
-def play() -> None:
-    """Resume playback."""
-    _ipc_action("play", "Resumed.")
+@click.argument("video_id", required=False)
+def play(video_id: str | None) -> None:
+    """Resume playback, or replace the queue and play VIDEO_ID."""
+    args = {"video_id": video_id} if video_id is not None else None
+    _ipc_action("play", f"Playing {video_id}." if video_id else "Resumed.", args)
+
+
+@main.command()
+@click.argument("level", type=click.IntRange(0, 100))
+def volume(level: int) -> None:
+    """Set playback volume from 0 to 100."""
+    _ipc_action("volume", f"Volume set to {level}.", {"volume": level})
+
+
+@main.command()
+@click.argument("state", type=click.Choice(["on", "off"]))
+def shuffle(state: str) -> None:
+    """Enable or disable shuffle."""
+    _ipc_action("shuffle", f"Shuffle {state}.", {"enabled": state == "on"})
+
+
+@main.command()
+@click.argument("mode", type=click.Choice(["off", "one", "all"]))
+def repeat(mode: str) -> None:
+    """Set the repeat mode."""
+    _ipc_action("repeat", f"Repeat {mode}.", {"mode": mode})
 
 
 @main.command()
