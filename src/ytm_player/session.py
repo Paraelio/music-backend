@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import math
 import os
 from pathlib import Path
@@ -12,8 +11,6 @@ from typing import Any
 from ytm_player.config.paths import SECURE_FILE_MODE, SESSION_STATE_FILE, secure_chmod
 from ytm_player.services.queue import QueueManager, RepeatMode
 from ytm_player.utils.formatting import normalize_tracks
-
-logger = logging.getLogger(__name__)
 
 
 class Session:
@@ -30,12 +27,10 @@ class Session:
             state = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             state = {}
-        except (OSError, ValueError):
-            logger.warning("Could not read session state", exc_info=True)
-            state = {}
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"Could not read session state: {exc}") from exc
         if not isinstance(state, dict) or state.get("schema_version", 1) != 1:
-            logger.warning("Ignoring unsupported session state")
-            state = {}
+            raise RuntimeError("Unsupported session state")
         self.state = state
 
         volume = state.get("volume", default_volume)
@@ -53,9 +48,15 @@ class Session:
 
         tracks = state.get("queue_tracks", [])
         if isinstance(tracks, list):
-            queue.add_multiple(
-                normalize_tracks([track for track in tracks if isinstance(track, dict)])
-            )
+            restored_tracks = []
+            for track in tracks:
+                if not isinstance(track, dict):
+                    continue
+                if isinstance(track.get("video_id"), str) and track["video_id"]:
+                    restored_tracks.append(dict(track))
+                else:
+                    restored_tracks.extend(normalize_tracks([track]))
+            queue.add_multiple(restored_tracks)
         index = state.get("queue_index")
         if type(index) is int:
             queue.jump_to(index)
@@ -67,7 +68,9 @@ class Session:
 
         resume = state.get("resume")
         if isinstance(resume, dict) and isinstance(resume.get("video_id"), str):
-            self.resume = dict(resume)
+            position = resume.get("position", 0)
+            if isinstance(position, (int, float)) and math.isfinite(position) and position >= 0:
+                self.resume = dict(resume)
         self.restored = True
 
     def save(self, queue: QueueManager, player: Any) -> None:

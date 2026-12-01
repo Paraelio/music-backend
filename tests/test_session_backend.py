@@ -17,7 +17,11 @@ async def test_restore_and_save_existing_session_without_playing(tmp_path):
                 "schema_version": 1,
                 "queue_tracks": [
                     {"video_id": "one", "title": "One"},
-                    {"video_id": "two", "title": "Two"},
+                    {
+                        "video_id": "two",
+                        "title": "Two",
+                        "thumbnail_url": "https://example.test/art",
+                    },
                 ],
                 "queue_index": 1,
                 "shuffle": True,
@@ -35,6 +39,7 @@ async def test_restore_and_save_existing_session_without_playing(tmp_path):
 
     await session.restore(queue, player, 80)
     assert queue.current_track["video_id"] == "two"
+    assert queue.current_track["thumbnail_url"] == "https://example.test/art"
     assert queue.shuffle_enabled
     assert queue.repeat_mode == RepeatMode.ALL
     assert session.resume["position"] == 23
@@ -54,3 +59,15 @@ def test_do_not_overwrite_session_after_failed_startup(tmp_path):
     with pytest.raises(RuntimeError):
         Session(path).save(QueueManager(), MagicMock())
     assert path.read_text() == "original"
+
+
+async def test_unsupported_session_is_never_overwritten(tmp_path):
+    path = tmp_path / "session.json"
+    path.write_text('{"schema_version": 99}')
+    player = MagicMock(set_volume=AsyncMock())
+    session = Session(path)
+    with pytest.raises(RuntimeError, match="Unsupported"):
+        await session.restore(QueueManager(), player, 80)
+    with pytest.raises(RuntimeError):
+        session.save(QueueManager(), player)
+    assert json.loads(path.read_text())["schema_version"] == 99
