@@ -23,6 +23,8 @@ class Backend:
         self.cache = cache
         self.queue = QueueManager()
         self._generation = 0
+        self._active_attempt: int | None = None
+        self._pending = False
         self._play_lock = asyncio.Lock()
         self._closed = False
         self.staged = False
@@ -40,32 +42,43 @@ class Backend:
             raise ValueError("track has no video ID")
         self._generation += 1
         generation = self._generation
+        self._pending = True
         self.last_error = None
-        cached = await self.cache.get(video_id) if self.cache else None
-        if cached:
-            url = str(cached)
-        else:
-            stream = await self.resolver.resolve(video_id)
-            if stream is None:
-                raise RuntimeError(f"could not resolve stream for {video_id}")
-            url = stream.url
-        async with self._play_lock:
-            if generation != self._generation or self._closed:
-                return
-            accepted = await self.player.play(url, track, attempt=generation)
-            if generation != self._generation or self._closed:
-                return
-            if accepted is False:
-                raise RuntimeError(f"player could not load {video_id}")
-            self.staged = False
-            if resume and self.session.resume and self.session.resume.get("video_id") == video_id:
-                try:
-                    position = float(self.session.resume.get("position", 0))
-                except (TypeError, ValueError):
-                    position = 0
-                if position > 0:
-                    await self.player.seek_absolute(position)
-            self.session.resume = None
+        try:
+            cached = await self.cache.get(video_id) if self.cache else None
+            if cached:
+                url = str(cached)
+            else:
+                stream = await self.resolver.resolve(video_id)
+                if stream is None:
+                    raise RuntimeError(f"could not resolve stream for {video_id}")
+                url = stream.url
+            async with self._play_lock:
+                if generation != self._generation or self._closed:
+                    return
+                accepted = await self.player.play(url, track, attempt=generation)
+                if generation != self._generation or self._closed:
+                    return
+                if accepted is False:
+                    self._active_attempt = None
+                    raise RuntimeError(f"player could not load {video_id}")
+                self._active_attempt = generation
+                self.staged = False
+                if (
+                    resume
+                    and self.session.resume
+                    and self.session.resume.get("video_id") == video_id
+                ):
+                    try:
+                        position = float(self.session.resume.get("position", 0))
+                    except (TypeError, ValueError):
+                        position = 0
+                    if position > 0:
+                        await self.player.seek_absolute(position)
+                self.session.resume = None
+        finally:
+            if generation == self._generation:
+                self._pending = False
 
     async def play(self) -> None:
         if self.player.current_track:
@@ -92,6 +105,8 @@ class Backend:
 
     async def stop(self) -> None:
         self._generation += 1
+        self._pending = False
+        self._active_attempt = None
         self.staged = False
         self.session.resume = None
         async with self._play_lock:
@@ -101,7 +116,10 @@ class Backend:
         if self._closed:
             return
         attempt = event.get("attempt") if isinstance(event, dict) else None
-        if attempt is not None and attempt != self._generation:
+        if attempt is not None and attempt != self._active_attempt:
+            return
+        self._active_attempt = None
+        if self._pending:
             return
         try:
             await self.next()
@@ -109,8 +127,13 @@ class Backend:
             logger.exception("Failed to advance queue")
 
     def _on_player_error(self, event: Any = None) -> None:
-        if not isinstance(event, dict) or event.get("attempt") != self._generation:
+        if not isinstance(event, dict):
             return
+        attempt = event.get("attempt")
+        if attempt != self._generation and (self._pending or attempt != self._active_attempt):
+            return
+        if attempt == self._active_attempt:
+            self._active_attempt = None
         self.staged = False
         track = event.get("track")
         self.last_error = {

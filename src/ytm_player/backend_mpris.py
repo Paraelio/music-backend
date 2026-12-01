@@ -59,10 +59,9 @@ class BackendMPRIS:
         await self.service.update_playback_status("Paused" if paused else "Playing")
 
     async def stopped(self, event: Any = None) -> None:
-        attempt = event.get("attempt") if isinstance(event, dict) else None
         if self.backend.player.current_track is not None:
             return
-        if attempt is not None and attempt != self.backend._generation - 1:
+        if self.backend._active_attempt is not None:
             return
         await self.service.update_playback_status("Stopped")
 

@@ -81,3 +81,17 @@ async def test_only_current_player_error_is_exposed(tmp_path):
         {"attempt": 1, "reason": "load", "error": OSError("broken"), "track": {"video_id": "a"}}
     )
     assert backend.last_error == {"video_id": "a", "reason": "load", "message": "broken"}
+
+
+async def test_failed_resolution_does_not_disable_current_track_end(tmp_path):
+    backend = make_backend(tmp_path)
+    backend.queue.add_multiple([{"video_id": "a"}, {"video_id": "b"}])
+    backend.queue.jump_to(0)
+    await backend.play_track({"video_id": "a"})
+    backend.resolver.resolve.return_value = None
+    with pytest.raises(RuntimeError, match="could not resolve"):
+        await backend.play_track({"video_id": "missing"})
+    backend.resolver.resolve.return_value = SimpleNamespace(url="next")
+    await backend._on_track_end({"attempt": 1})
+    assert backend.queue.current_track["video_id"] == "b"
+    assert backend.player.play.await_args.args[0] == "next"
