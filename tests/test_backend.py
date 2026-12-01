@@ -8,6 +8,7 @@ import pytest
 
 from ytm_player.backend import Backend
 from ytm_player.session import Session
+from ytm_player.state_changes import StateChanges
 
 
 def make_backend(tmp_path):
@@ -162,6 +163,66 @@ async def test_failed_resolution_does_not_disable_current_track_end(tmp_path):
     await backend._on_track_end({"attempt": 1})
     assert backend.queue.current_track["video_id"] == "b"
     assert backend.player.play.await_args.args[0] == "next"
+
+
+async def test_failed_automatic_advance_notifies_clients_and_exposes_error(tmp_path):
+    backend = make_backend(tmp_path)
+    changes = StateChanges(backend.player)
+    backend.on_change = changes.publish
+    backend.queue.add_multiple([{"video_id": "a"}, {"video_id": "b"}])
+    backend.queue.jump_to(0)
+    await backend.play_track({"video_id": "a"})
+    backend.resolver.resolve.return_value = None
+    await backend._on_track_end({"attempt": 1})
+    assert backend.queue.current_track["video_id"] == "b"
+    assert changes.revision >= 2
+    assert backend.last_error == {
+        "video_id": "b",
+        "reason": "load",
+        "message": "could not resolve stream for b",
+    }
+
+
+async def test_next_notifies_clients_before_stream_resolution_finishes(tmp_path):
+    backend = make_backend(tmp_path)
+    changes = StateChanges(backend.player)
+    backend.on_change = changes.publish
+    backend.queue.add_multiple([{"video_id": "a"}, {"video_id": "b"}])
+    backend.queue.jump_to(0)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def resolve(_video_id):
+        entered.set()
+        await release.wait()
+        return SimpleNamespace(url="stream")
+
+    backend.resolver.resolve.side_effect = resolve
+    waiter = asyncio.create_task(changes.wait(0, changes.instance, 1))
+    await asyncio.sleep(0)
+    advance = asyncio.create_task(backend.next())
+    await entered.wait()
+    assert (await waiter)["revision"] == 1
+    assert backend.queue.current_track["video_id"] == "b"
+    release.set()
+    await advance
+
+
+async def test_failed_radio_lookup_notifies_clients(tmp_path):
+    backend = make_backend(tmp_path)
+    changes = StateChanges(backend.player)
+    backend.on_change = changes.publish
+    backend.autoplay = True
+    backend.music = MagicMock(get_radio=AsyncMock(side_effect=RuntimeError("network unavailable")))
+    backend.queue.add({"video_id": "a"})
+    backend.queue.jump_to(0)
+    await backend.play_track({"video_id": "a"})
+    await backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}})
+    assert backend.last_error == {
+        "video_id": "a",
+        "reason": "radio",
+        "message": "network unavailable",
+    }
+    assert changes.revision >= 2
 
 
 async def test_autoplay_adds_radio_after_the_last_track(tmp_path):

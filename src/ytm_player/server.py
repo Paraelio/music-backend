@@ -97,6 +97,7 @@ async def run_server(settings: Any) -> None:
         if lastfm is not None or discord is not None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
         changes = StateChanges(player)
+        backend.on_change = changes.publish
         if sys.platform == "linux" and settings.mpris.enabled:
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)

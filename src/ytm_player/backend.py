@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from typing import Any
+from typing import Any, Callable
 
 from ytm_player.services.player import PlayerEvent
 from ytm_player.services.queue import QueueManager
@@ -41,6 +41,7 @@ class Backend:
         self.staged = False
         self.detached_track: dict[str, Any] | None = None
         self.last_error: dict[str, Any] | None = None
+        self.on_change: Callable[[], None] | None = None
         self.player.on(PlayerEvent.TRACK_END, self._on_track_end)
         self.player.on(PlayerEvent.ERROR, self._on_player_error)
 
@@ -65,6 +66,10 @@ class Backend:
         if self._pending:
             self._generation += 1
             self._pending = False
+
+    def _notify_change(self) -> None:
+        if self.on_change is not None:
+            self.on_change()
 
     async def play_track(
         self,
@@ -124,6 +129,15 @@ class Backend:
                     if position > 0:
                         await self.player.seek_absolute(position)
                 self.session.resume = None
+        except Exception as exc:
+            if generation == self._generation and not self._closed:
+                self.last_error = {
+                    "video_id": video_id,
+                    "reason": "load",
+                    "message": str(exc),
+                }
+                self._notify_change()
+            raise
         finally:
             self.cancel_play_request(generation)
 
@@ -135,6 +149,8 @@ class Backend:
         track = self.detached_track or self.queue.current_track
         if track is None:
             track = self.queue.next_track()
+            if track is not None:
+                self._notify_change()
         if track is None:
             raise RuntimeError("queue is empty")
         await self.play_track(track, resume=True)
@@ -176,6 +192,7 @@ class Backend:
 
     async def next(self) -> None:
         track = self.queue.next_track()
+        self._notify_change()
         if track is None:
             await self.stop()
         else:
@@ -184,6 +201,7 @@ class Backend:
     async def previous(self) -> None:
         track = self.queue.previous_track()
         if track is not None:
+            self._notify_change()
             await self.play_track(track)
 
     async def stop(self) -> None:
@@ -207,6 +225,7 @@ class Backend:
             return
         try:
             track = self.queue.next_track()
+            self._notify_change()
             seed = event.get("track") if isinstance(event, dict) else None
             if track is None and self.autoplay and self.music and isinstance(seed, dict):
                 video_id = seed.get("video_id")
@@ -224,10 +243,24 @@ class Backend:
                         if self.queue.peek_next() is None:
                             self.queue.set_radio_tracks(recommendations)
                         track = self.queue.next_track()
+                        self._notify_change()
                         if track is None:
                             await self.stop()
                         else:
                             await self.play_track(track, generation=generation)
+                    except Exception as exc:
+                        if (
+                            generation == self._generation
+                            and not self._closed
+                            and not self.last_error
+                        ):
+                            self.last_error = {
+                                "video_id": video_id,
+                                "reason": "radio",
+                                "message": str(exc),
+                            }
+                            self._notify_change()
+                        raise
                     finally:
                         self.cancel_play_request(generation)
                     return
