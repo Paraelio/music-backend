@@ -37,6 +37,7 @@ _VALID_COMMANDS = frozenset(
     {
         "play",
         "pause",
+        "stop",
         "next",
         "prev",
         "seek",

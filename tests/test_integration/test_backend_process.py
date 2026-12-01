@@ -75,6 +75,20 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
             check=True,
         )
         assert float(position.stdout.strip()) == 17
+        stopped = subprocess.run([*command, "stop"], capture_output=True, text=True, timeout=5)
+        assert stopped.returncode == 0, stopped.stderr
+        assert _request(socket_path, "status")["data"]["track"] is None
+        assert _request(socket_path, "queue")["data"]["length"] == 1
+        assert (
+            subprocess.run(
+                ["playerctl", "--player=muse_backend", "status"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=True,
+            ).stdout.strip()
+            == "Stopped"
+        )
         assert _request(socket_path, "volume", {"volume": 37}) == {"ok": True}
         assert _request(
             socket_path,

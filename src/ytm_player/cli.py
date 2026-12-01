@@ -320,6 +320,12 @@ def pause() -> None:
     _ipc_action("pause", "Paused.")
 
 
+@main.command()
+def stop() -> None:
+    """Stop playback without clearing the queue."""
+    _ipc_action("stop", "Stopped.")
+
+
 @main.command("next")
 def next_track() -> None:
     """Skip to the next track."""

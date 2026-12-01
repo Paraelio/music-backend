@@ -47,7 +47,7 @@ top-level `token` field in every request.
 | --- | --- | --- |
 | `status`, `now`, `queue` | none | Playback state, current track, or queue |
 | `play` | optional `video_id` | Resume, or replace the queue with the requested track |
-| `pause`, `next`, `prev` | none | Control playback |
+| `pause`, `stop`, `next`, `prev` | none | Control playback; stop retains the queue |
 | `play_index` | integer `index` | Play a zero-based position in the order returned by `queue` |
 | `seek` | string `offset` | Absolute seconds or `mm:ss`; prefix seconds with `+` or `-` for a relative seek |
 | `volume` | integer `volume` from 0 to 100 | Set volume |

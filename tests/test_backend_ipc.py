@@ -107,6 +107,22 @@ async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
     assert status["queue_length"] == 1
 
 
+async def test_stop_discards_staged_position_but_retains_queue(tmp_path):
+    commands = make_commands(tmp_path)
+    backend = commands.backend
+    backend.player.stop = AsyncMock()
+    backend.queue.add({"video_id": "a"})
+    backend.queue.jump_to(0)
+    backend.staged = True
+    backend.session.resume = {"video_id": "a", "position": 12}
+    assert await commands.handle("stop", {}) == {"ok": True}
+    status = (await commands.handle("status", {}))["data"]
+    assert status["track"] is None
+    assert status["queue_length"] == 1
+    assert backend.session.resume is None
+    backend.player.stop.assert_awaited_once()
+
+
 async def test_removing_staged_track_clears_resume_and_mpris(tmp_path):
     commands = make_commands(tmp_path)
     commands.mpris = MagicMock(clear_staged_track=AsyncMock())

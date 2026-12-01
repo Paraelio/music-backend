@@ -98,6 +98,11 @@ class BackendCommands:
                 await backend.play()
         elif command == "pause":
             await backend.pause()
+        elif command == "stop":
+            if self.mpris:
+                await self.mpris.stop_playback()
+            else:
+                await backend.stop()
         elif command == "next":
             await backend.next()
         elif command == "prev":
