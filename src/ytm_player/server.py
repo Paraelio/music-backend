@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import signal
 import sys
 from typing import Any
@@ -11,14 +12,18 @@ from ytm_player.backend import Backend
 from ytm_player.backend_ipc import BackendCommands
 from ytm_player.backend_mpris import BackendMPRIS
 from ytm_player.ipc import IPCServer
+from ytm_player.playback_history import PlaybackHistory
 from ytm_player.services.auth import AuthManager
 from ytm_player.services.cache import CacheManager
+from ytm_player.services.history import HistoryManager
 from ytm_player.services.mpris import MPRISService
 from ytm_player.services.player import Player
 from ytm_player.services.stream import StreamResolver
 from ytm_player.services.ytmusic import YTMusicService
 from ytm_player.session import Session
 from ytm_player.state_changes import StateChanges
+
+logger = logging.getLogger(__name__)
 
 
 async def run_server(settings: Any) -> None:
@@ -38,6 +43,8 @@ async def run_server(settings: Any) -> None:
     server: IPCServer | None = None
     server_started = False
     mpris: MPRISService | None = None
+    history: HistoryManager | None = None
+    playback_history: PlaybackHistory | None = None
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals: list[signal.Signals] = []
@@ -48,6 +55,19 @@ async def run_server(settings: Any) -> None:
             await cache.init()
         backend = Backend(player, StreamResolver(settings.playback.audio_quality), Session(), cache)
         await backend.restore(settings.playback.default_volume)
+        history = HistoryManager()
+        try:
+            await history.init()
+        except RuntimeError:
+            logger.exception("Local history is unavailable")
+            history = None
+        playback_history = PlaybackHistory(
+            player,
+            history,
+            music,
+            settings.playback.history_min_listen_seconds,
+            settings.playback.sync_history_to_ytmusic,
+        )
         if sys.platform == "linux" and settings.mpris.enabled:
             mpris = MPRISService()
             await BackendMPRIS(backend, mpris, stop).start()
@@ -73,11 +93,19 @@ async def run_server(settings: Any) -> None:
                     await mpris.stop()
         finally:
             try:
-                if server_started and backend is not None and backend.session.restored:
-                    await backend.close()
-                else:
-                    player.clear_callbacks()
-                    player.shutdown()
+                if playback_history is not None:
+                    await playback_history.close()
             finally:
-                if cache is not None:
-                    await cache.close()
+                try:
+                    if server_started and backend is not None and backend.session.restored:
+                        await backend.close()
+                    else:
+                        player.clear_callbacks()
+                        player.shutdown()
+                finally:
+                    try:
+                        if history is not None:
+                            await history.close()
+                    finally:
+                        if cache is not None:
+                            await cache.close()

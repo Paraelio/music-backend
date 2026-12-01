@@ -23,7 +23,12 @@ async def test_failed_restore_cleans_up_without_overwriting_session(tmp_path):
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
         mpris=SimpleNamespace(enabled=False),
-        playback=SimpleNamespace(audio_quality="high", default_volume=80),
+        playback=SimpleNamespace(
+            audio_quality="high",
+            default_volume=80,
+            history_min_listen_seconds=5,
+            sync_history_to_ytmusic=False,
+        ),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")
     player = MagicMock(current_track=None, volume=80)
@@ -51,7 +56,12 @@ async def test_cancelled_server_closes_resources(tmp_path):
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
         mpris=SimpleNamespace(enabled=False),
-        playback=SimpleNamespace(audio_quality="high", default_volume=80),
+        playback=SimpleNamespace(
+            audio_quality="high",
+            default_volume=80,
+            history_min_listen_seconds=5,
+            sync_history_to_ytmusic=False,
+        ),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")
     player = MagicMock(current_track=None, volume=80)
@@ -70,6 +80,10 @@ async def test_cancelled_server_closes_resources(tmp_path):
         patch("ytm_player.server.Player", return_value=player),
         patch("ytm_player.server.Session", return_value=session),
         patch("ytm_player.server.IPCServer", return_value=ipc),
+        patch(
+            "ytm_player.server.HistoryManager",
+            return_value=MagicMock(init=AsyncMock(), close=AsyncMock()),
+        ),
     ):
         task = asyncio.create_task(run_server(settings))
         await started.wait()
