@@ -168,45 +168,32 @@ class Player:
             if cls._instance is None:
                 cls._instance = super().__new__(cls)
                 cls._instance._initialized = False
+                cls._instance._init_lock = threading.Lock()
             return cls._instance
 
     def __init__(self) -> None:
-        if self._initialized:
-            return
-        self._initialized = True
-
-        self._current_track: dict | None = None
-        # Token of the play attempt that loaded _current_track (play()'s
-        # ``attempt``), echoed in ERROR payloads so the app can tell a
-        # failure of its current attempt from a late one.
-        self._current_attempt: int | None = None
-        self._callbacks: dict[PlayerEvent, list[PlayerCallback]] = {
-            event: [] for event in PlayerEvent
-        }
-        self._loop: asyncio.AbstractEventLoop | None = None
-        # Thread the loop runs on (recorded by set_event_loop); the Dock
-        # policy is handed to the loop only when that is the main thread.
-        self._loop_thread: threading.Thread | None = None
-        # Context (captured when the loop is set, i.e. inside the running
-        # Textual app) used to dispatch callbacks. Without it, callbacks
-        # scheduled from mpv's thread run without Textual's ``active_app``
-        # ContextVar, so any ``set_timer`` / ``run_worker`` they create
-        # (e.g. history reporting on auto-advance) raises LookupError and
-        # never fires. See set_event_loop / _dispatch.
-        self._dispatch_context: contextvars.Context | None = None
-        self._skip_lock = threading.Lock()
-        # The gate belongs to the native worker, not its cancellable awaiter.
-        self._command_lock = threading.Lock()
-        self._command_generation = 0
-        self._current_entry_id: int | None = None
-        self._loading = False
-        self._pending_end_events: list[tuple[Any, Any, Any, Any]] = []
-        self._last_position_dispatch: float = 0.0
-        # Strong references to dispatched async tasks so they aren't GC'd
-        # before execution (the classic asyncio.create_task footgun).
-        self._background_tasks: set[asyncio.Task] = set()
-
-        self._mpv = self._init_mpv()
+        with self._init_lock:
+            if self._initialized:
+                return
+            self._current_track: dict | None = None
+            self._current_attempt: int | None = None
+            self._callbacks: dict[PlayerEvent, list[PlayerCallback]] = {
+                event: [] for event in PlayerEvent
+            }
+            self._loop: asyncio.AbstractEventLoop | None = None
+            self._loop_thread: threading.Thread | None = None
+            self._dispatch_context: contextvars.Context | None = None
+            self._skip_lock = threading.Lock()
+            # The gate belongs to the native worker, not its cancellable awaiter.
+            self._command_lock = threading.Lock()
+            self._command_generation = 0
+            self._current_entry_id: int | None = None
+            self._loading = False
+            self._pending_end_events: list[tuple[Any, Any, Any, Any]] = []
+            self._last_position_dispatch: float = 0.0
+            self._background_tasks: set[asyncio.Task] = set()
+            self._mpv = self._init_mpv()
+            self._initialized = True
 
     def _init_mpv(self) -> Any:
         """Create and configure a new mpv instance.

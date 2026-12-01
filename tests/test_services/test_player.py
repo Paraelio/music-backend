@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -24,16 +25,51 @@ def player(monkeypatch):
     mock_mpv_instance.volume = 80
     mock_mpv_instance.pause = False
     mock_mpv_class = MagicMock(return_value=mock_mpv_instance)
-
-    # Patch the mpv proxy on the player module — works whether mpv is the
-    # real python-mpv module or the stub substituted when libmpv is absent.
     monkeypatch.setattr("ytm_player.services.player.mpv.MPV", mock_mpv_class)
 
     p = Player()
-    p._mpv = mock_mpv_instance  # ensure tests use the mock
+    p._mpv = mock_mpv_instance
     yield p
     Player._instance = None
 
+
+def test_failed_initialization_can_be_retried(monkeypatch):
+    from ytm_player.services.player import Player
+
+    monkeypatch.setattr(Player, "_instance", None)
+    mpv = MagicMock()
+    initialize = MagicMock(side_effect=[RuntimeError("initialization failed"), mpv])
+    monkeypatch.setattr(Player, "_init_mpv", initialize)
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        Player()
+    player = Player()
+    assert player._mpv is mpv
+    assert initialize.call_count == 2
+    player.shutdown()
+
+
+def test_concurrent_initialization_creates_one_native_player(monkeypatch):
+    from ytm_player.services.player import Player
+
+    monkeypatch.setattr(Player, "_instance", None)
+    entered, release = threading.Event(), threading.Event()
+
+    def initialize():
+        entered.set()
+        assert release.wait(timeout=5)
+        return MagicMock()
+
+    initialize_mock = MagicMock(side_effect=initialize)
+    monkeypatch.setattr(Player, "_init_mpv", initialize_mock)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(Player)
+        assert entered.wait(timeout=5)
+        second = pool.submit(Player)
+        release.set()
+        player = first.result(timeout=5)
+        assert second.result(timeout=5) is player
+    initialize_mock.assert_called_once()
+    player.shutdown()
 
 class TestPlayCurrentTrackLocking:
     """C1: play()/stop() must clear _current_track under _skip_lock."""
