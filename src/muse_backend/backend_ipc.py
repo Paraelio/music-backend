@@ -231,8 +231,7 @@ class BackendCommands:
             if self.mpris:
                 await self.mpris.staged_track()
         elif command == "queue_clear":
-            backend.cancel_pending()
-            queue.clear()
+            backend.clear_queue()
             await self._clear_unselected_stage()
         elif command == "queue_remove":
             if "entry_id" in args:
