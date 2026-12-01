@@ -31,6 +31,41 @@ Send one UTF-8 JSON object per connection followed by a newline, for example
 `ok` boolean and either `data` or `error`, followed by a newline. The socket
 is restricted to the current user.
 
+Each connection carries one request and one response. Request lines are limited
+to 64 KiB; an omitted `args` defaults to an empty object. Successful commands
+return `{"ok":true}` and queries add `data`; failures return
+`{"ok":false,"error":"..."}`. Playback and network operations can take time,
+so clients should perform requests asynchronously and allow up to 120 seconds.
+On Windows, connect to `127.0.0.1` using the port in `ipc_port` under the
+configuration directory and include the string from `ipc_token` as the
+top-level `token` field in every request.
+
+| Command | Arguments | Result or effect |
+| --- | --- | --- |
+| `status`, `now`, `queue` | none | Playback state, current track, or queue |
+| `play` | optional `video_id` | Resume, or replace the queue with the requested track |
+| `pause`, `next`, `prev` | none | Control playback |
+| `play_index` | integer `index` | Play a zero-based position in the order returned by `queue` |
+| `seek` | string `offset` | Absolute seconds or `mm:ss`; prefix seconds with `+` or `-` for a relative seek |
+| `volume` | integer `volume` from 0 to 100 | Set volume |
+| `shuffle` | boolean `enabled` | Enable or disable shuffle |
+| `repeat` | `mode`: `off`, `one`, or `all` | Set repeat mode |
+| `queue_add`, `queue_clear` | `video_id` for add | Append a track or clear the queue |
+| `like`, `dislike`, `unlike` | none | Rate the current track |
+| `library_songs`, `library_albums`, `library_artists`, `library_playlists` | optional positive `limit` or `null` | Return library entries; default limit is 25 |
+| `album`, `artist`, `playlist` | string `id` | Return the selected item and its details |
+| `search` | string `query`; optional `filter` and positive `limit` | Return search results; filter is `songs`, `videos`, `albums`, `artists`, or `playlists` |
+| `playlist_create` | `title`; optional `description`, `privacy` | Return the new `playlist_id` |
+| `playlist_edit` | `playlist_id`; one or more of `title`, `description`, `privacy_status` | Change playlist metadata |
+| `playlist_delete` | `playlist_id` | Delete a playlist |
+| `playlist_add` | `playlist_id`, array `video_ids`; optional boolean `duplicates` | Add tracks |
+| `playlist_remove` | `playlist_id`, array `videos` | Remove occurrences; each video must have `videoId` and `setVideoId` |
+
+Playlist privacy values are `PRIVATE`, `PUBLIC`, and `UNLISTED`. Library and
+detail responses use the structures returned by YouTube Music; playlist track
+occurrence identifiers should be taken from the playlist response. `status`
+includes `last_error` when a playback attempt fails asynchronously.
+
 Graphical clients can request `events` with `after`, `instance`, and an
 optional `timeout` (up to 30 seconds). The response contains the current
 `instance` identifier and `revision`. When either differs from the client's

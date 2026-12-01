@@ -485,6 +485,14 @@ class TestIPCServerHandler:
         assert resp["ok"] is False
         assert "expected JSON object" in resp["error"]
 
+    async def test_invalid_args_returns_error(self, ipc_env):
+        response = await ipc_env(json.dumps({"command": "play", "args": []}).encode())
+        assert response == {"ok": False, "error": "args must be a JSON object"}
+
+    async def test_invalid_utf8_returns_error(self, ipc_env):
+        response = await ipc_env(b'{"command":"play","args":{"x":"\xff"}}')
+        assert response == {"ok": False, "error": "invalid JSON"}
+
     async def test_missing_command_field_returns_error(self, ipc_env):
         send = ipc_env
         payload = json.dumps({"args": {"foo": "bar"}}).encode()

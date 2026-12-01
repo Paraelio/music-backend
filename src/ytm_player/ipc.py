@@ -548,7 +548,7 @@ class IPCServer:
                 return
 
             try:
-                request = json.loads(raw.decode("utf-8", errors="replace"))
+                request = json.loads(raw.decode("utf-8"))
             except (json.JSONDecodeError, UnicodeDecodeError):
                 await self._respond(writer, {"ok": False, "error": "invalid JSON"})
                 return
@@ -577,7 +577,8 @@ class IPCServer:
 
             args = request.get("args", {})
             if not isinstance(args, dict):
-                args = {}
+                await self._respond(writer, {"ok": False, "error": "args must be a JSON object"})
+                return
 
             hook = _reply_hook.set(reply)
             try:
