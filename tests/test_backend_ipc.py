@@ -74,3 +74,18 @@ async def test_music_service_strict_lookup_propagates_failure(ytmusic_service):
         assert str(exc) == "network unavailable"
     else:
         raise AssertionError("strict lookup must propagate failures")
+
+
+async def test_queue_remove_and_move_use_visible_order_with_shuffle(tmp_path):
+    commands = make_commands(tmp_path)
+    queue = commands.backend.queue
+    queue.add_multiple([{"video_id": str(i)} for i in range(3)])
+    queue.jump_to(1)
+    queue.toggle_shuffle()
+    before = list(queue.tracks)
+    assert (await commands.handle("queue_move", {"from_index": 0, "to_index": 2}))["ok"]
+    assert list(queue.tracks) == before[1:] + before[:1]
+    assert (await commands.handle("queue_remove", {"index": 0}))["ok"]
+    assert list(queue.tracks) == [before[2], before[0]]
+    assert not (await commands.handle("queue_move", {"from_index": True, "to_index": 0}))["ok"]
+    assert not (await commands.handle("queue_remove", {"index": 2}))["ok"]

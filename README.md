@@ -51,6 +51,7 @@ top-level `token` field in every request.
 | `shuffle` | boolean `enabled` | Enable or disable shuffle |
 | `repeat` | `mode`: `off`, `one`, or `all` | Set repeat mode |
 | `queue_add`, `queue_clear` | `video_id` for add | Append a track or clear the queue |
+| `queue_remove`, `queue_move` | `index` for remove; `from_index`, `to_index` for move | Remove or move a zero-based position in the displayed queue |
 | `like`, `dislike`, `unlike` | none | Rate the current track |
 | `library_songs`, `library_albums`, `library_artists`, `library_playlists` | optional positive `limit` or `null` | Return library entries; default limit is 25 |
 | `album`, `artist`, `playlist` | string `id` | Return the selected item and its details |

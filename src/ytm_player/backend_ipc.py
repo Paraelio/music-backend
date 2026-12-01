@@ -113,6 +113,21 @@ class BackendCommands:
             queue.add(await self._resolve_track(args.get("video_id")))
         elif command == "queue_clear":
             queue.clear()
+        elif command == "queue_remove":
+            index = args.get("index")
+            if type(index) is not int or not 0 <= index < queue.length:
+                raise ValueError("invalid queue index")
+            queue.remove(index)
+        elif command == "queue_move":
+            source, destination = args.get("from_index"), args.get("to_index")
+            if (
+                type(source) is not int
+                or type(destination) is not int
+                or not 0 <= source < queue.length
+                or not 0 <= destination < queue.length
+            ):
+                raise ValueError("invalid queue index")
+            queue.move(source, destination)
         elif command == "queue":
             return {
                 "data": {
