@@ -111,6 +111,47 @@ class BackendCommands:
             queue.set_repeat(RepeatMode(args.get("mode")))
         elif command == "queue_add":
             queue.add(await self._resolve_track(args.get("video_id")))
+        elif command == "queue_set":
+            raw_tracks = args.get("tracks")
+            if not isinstance(raw_tracks, list) or not raw_tracks:
+                raise ValueError("tracks must be a non-empty array")
+            if any(not isinstance(track, dict) for track in raw_tracks):
+                raise ValueError("each track must be an object")
+            tracks = []
+            for raw in raw_tracks:
+                video_id = raw.get("videoId") or raw.get("video_id")
+                if not isinstance(video_id, str) or not video_id.strip():
+                    raise ValueError("each track must have a video ID")
+                if "video_id" in raw and "videoId" not in raw:
+                    track = dict(raw)
+                else:
+                    track = normalize_tracks([raw])[0]
+                for field in ("title", "artist", "album", "thumbnail_url"):
+                    if (
+                        field in track
+                        and track[field] is not None
+                        and not isinstance(track[field], str)
+                    ):
+                        raise ValueError(f"track {field} must be a string or null")
+                duration = track.get("duration")
+                if duration is not None and (
+                    type(duration) not in (int, float)
+                    or not math.isfinite(duration)
+                    or duration < 0
+                ):
+                    raise ValueError("track duration must be a non-negative number or null")
+                tracks.append(track)
+            index = args.get("index", 0)
+            if type(index) is not int or not 0 <= index < len(tracks):
+                raise ValueError("invalid queue index")
+            generation = backend._generation + 1
+            await backend.stop()
+            if backend._generation != generation:
+                raise RuntimeError("queue replacement was superseded")
+            queue.clear()
+            queue.add_multiple(tracks)
+            queue.jump_to_real(index)
+            backend.staged = True
         elif command == "queue_clear":
             queue.clear()
         elif command == "queue_remove":

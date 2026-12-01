@@ -1,5 +1,6 @@
 """Protocol behaviour with simulated player and music services."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -103,3 +104,42 @@ async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
     assert status["track"] is None
     assert status["is_paused"] is False
     assert status["queue_length"] == 1
+
+
+async def test_queue_set_stages_collection_and_validates_before_stopping(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.player.stop = AsyncMock()
+    commands.backend.queue.add({"video_id": "old"})
+    invalid = await commands.handle("queue_set", {"tracks": [{"title": "Missing ID"}]})
+    assert invalid["ok"] is False
+    assert commands.backend.queue.tracks[0]["video_id"] == "old"
+    commands.backend.player.stop.assert_not_awaited()
+    tracks = [
+        {"videoId": "a", "title": "A"},
+        {"video_id": "b", "title": "B", "thumbnail_url": "art"},
+    ]
+    assert (await commands.handle("queue_set", {"tracks": tracks, "index": 1}))["ok"]
+    assert [track["video_id"] for track in commands.backend.queue.tracks] == ["a", "b"]
+    assert commands.backend.queue.current_track["thumbnail_url"] == "art"
+    assert (await commands.handle("status", {}))["data"]["is_paused"] is True
+    commands.backend.player.stop.assert_awaited_once()
+
+
+async def test_queue_set_does_not_replace_a_newer_play_request(tmp_path):
+    commands = make_commands(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def stop():
+        entered.set()
+        await release.wait()
+
+    commands.backend.player.stop = AsyncMock(side_effect=stop)
+    task = asyncio.create_task(commands.handle("queue_set", {"tracks": [{"video_id": "old"}]}))
+    await entered.wait()
+    newer = asyncio.create_task(commands.backend.play_track({"video_id": "new"}))
+    await asyncio.sleep(0)
+    release.set()
+    response = await task
+    await newer
+    assert response == {"ok": False, "error": "queue replacement was superseded"}
+    assert commands.backend.queue.is_empty
