@@ -40,6 +40,7 @@
   cache, history, stream resolution, and optional integrations.
 - `scripts/build_binary.py`: PyInstaller executable build. `API.md` describes
   the frontend protocol and must stay aligned with implementation and tests.
+  `DEVELOPMENT.md` documents architecture, operations, and testing context.
 
 ## Behavioral invariants
 

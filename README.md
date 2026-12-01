@@ -3,7 +3,8 @@
 Local YouTube Music playback service controlled through a command line or a
 newline-delimited JSON protocol. Linux is the primary supported platform.
 See [API.md](API.md) for the complete frontend protocol reference and
-[AGENTS.md](AGENTS.md) for development guidance.
+[DEVELOPMENT.md](DEVELOPMENT.md) for architecture and operations. Agent
+instructions are in [AGENTS.md](AGENTS.md).
 
 Install Python 3.10 or later and the system `libmpv` library, then run:
 

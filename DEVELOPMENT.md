@@ -1,0 +1,209 @@
+# Development and operations
+
+## Project purpose
+
+`muse-backend` is a foreground, local YouTube Music playback service. It owns
+playback, account access, queue state, and optional integrations independently
+of any graphical toolkit. A separate frontend, including a Qt application,
+communicates through the local JSON IPC protocol in [API.md](API.md). The
+project does not provide an HTTP server or a graphical frontend.
+
+Linux is the primary validated platform. Windows and macOS have platform-specific
+code, but Linux test results do not establish equivalent coverage there. Python
+3.10 or newer and the system `libmpv` shared library are required. The
+`ytmusicapi` and `yt-dlp` names refer to external dependencies and their APIs,
+not to the name of this application.
+
+The repository retains the original MIT license and its copyright notice. The
+previous terminal interface, its dependencies, and the old distribution and
+release infrastructure were intentionally removed. Do not recreate them as
+part of ordinary backend or frontend work.
+
+## Documentation map
+
+- [README.md](README.md): installation, startup, basic controls, and build.
+- [API.md](API.md): frontend transport, all IPC commands, response fields,
+  concurrency, errors, and Qt connection guidance.
+- [AGENTS.md](AGENTS.md): instructions and invariants for agents working here.
+- This file: internal architecture, configuration, persistence, testing, and
+  troubleshooting. Source code and tests are authoritative when behavior changes.
+
+## Process and data flow
+
+`muse-backend serve` claims a PID file, loads settings, initializes logging and
+exception hooks, and starts `run_server`. The server checks authentication,
+initializes the player and optional cache, restores the session without starting
+audio, connects history and configured integrations, starts IPC and optional
+Linux MPRIS, and waits for shutdown. Cleanup closes clients and integrations,
+saves a successfully restored session, and releases resources. Startup failure
+must not overwrite an unreadable or unsupported session.
+
+```text
+frontend / CLI -- JSON IPC --> BackendCommands --> Backend --> Player / libmpv
+                                   |                 |           |
+                                   |              Queue + Session  +--> player events
+                                   |                 |                    |
+                                   +--> library API  +--> cache / stream   +--> observers
+                                                               MPRIS, history, integrations
+```
+
+`src/muse_backend/ipc.py` implements framing, local transport, the instance
+guard, and request dispatch. `backend_ipc.py` validates commands and exposes
+playback and queue state; `library_ipc.py` handles library and playlist requests.
+`state_changes.py` provides revision-based long polling. `backend.py`
+coordinates stream resolution, playback requests, queue navigation, and player
+events. `services/player.py` owns libmpv and bridges its native callbacks to the
+asyncio event loop. `session.py` persists state; `services/queue.py` owns visible
+order and occurrence identity. `backend_mpris.py` bridges the same backend to
+Linux MPRIS.
+
+The account-facing service uses `ytmusicapi`; stream resolution uses `yt-dlp`.
+Local history is backed by SQLite, and audio caching is optional. Last.fm and
+Discord Rich Presence are optional integrations. The `search` CLI command can
+query the account directly without a running server, whereas IPC playback
+controls require `serve` to be running.
+
+## Concurrency and session invariants
+
+- The queue's indices are positions in the visible playback order, including
+  shuffle. Entry IDs identify occurrences rather than video IDs and are valid
+  only for one server instance. A track can keep playing after its occurrence
+  has been removed from the queue.
+- Playback requests can be superseded while resolving a stream or loading
+  libmpv. Generation checks, player attempt IDs, and native command ownership
+  prevent stale work and callbacks from replacing newer playback. Pause and
+  stop coordinate with in-flight loading. Tests cover these races; preserve
+  them when changing the control flow.
+- `events` exposes a revision and instance identifier, not a durable event
+  history. A client must fetch snapshots after a change; snapshots taken in
+  separate requests are not atomic. See [API.md](API.md) for the recommended
+  initial synchronization and reconnection sequence.
+- Session schema version 1 stores volume, repeat, shuffle, visible queue order,
+  current position, collection context, and resume information. A removed
+  playing track may be saved separately with its next queue position. Session
+  writes use a temporary file and replacement; unsupported or unreadable
+  session files are not overwritten after failed restoration.
+- Remote mutations can time out after the service has accepted them. Treat a
+  timeout or lost response as an unknown outcome and refresh before retrying.
+
+## Authentication and persistent files
+
+Run `muse-backend setup` with a signed-in browser session. `--browser` selects a
+browser; `--manual` uses pasted request headers; `--slots` changes the number of
+account slots probed. Setup can replace existing authentication after confirmation.
+If the server is running during setup, restart it to use the new session.
+
+The runtime uses browser-session authentication. An OAuth-format auth file
+without the corresponding OAuth client credentials may be rejected by the
+underlying library; use the supported setup flow rather than sharing or editing
+credentials in an issue. Authentication may expire. Automatic renewal is tied
+to the recorded account identity and can fail, in which case setup is needed.
+
+On Unix, the configuration root is `$XDG_CONFIG_HOME/muse-backend`, or
+`~/.config/muse-backend` by default. The cache root is
+`$XDG_CACHE_HOME/muse-backend`, or `~/.cache/muse-backend`. On Windows the
+corresponding roots are under `%APPDATA%` and `%LOCALAPPDATA%`. Notable files:
+
+| File or directory | Purpose |
+| --- | --- |
+| `config.toml` | Application settings. |
+| `auth.json`, `account.json`, `stream_cookies.txt` | Authentication and account identity; sensitive. |
+| `session.json` | Queue and paused resume state. |
+| `history.db` | Local listening history. |
+| `logs/muse-backend.log`, `crashes/` | Rotated logs and crash reports; may contain sensitive context. |
+| `muse-backend.pid` | Single-instance claim; not a configuration file. |
+| Cache root `audio/`, `cache.db` | Cached audio and cache metadata. |
+
+The current application does **not** automatically discover or copy data from
+previously named application directories. Existing files there are not deleted,
+but the current backend reads its own `muse-backend` paths. Do not overwrite a
+user's existing data when arranging a manual transfer. Never print, commit, or
+send authentication files, cookies, tokens, signed stream URLs, or private
+history as part of troubleshooting.
+
+## Configuration
+
+`config.toml` is created with defaults when needed. The settings dataclasses
+and loader in `src/muse_backend/config/settings.py` define the available fields
+and their defaults; a declared field is not necessarily consumed by the current
+server, so check its call sites before relying on it. For example:
+
+```toml
+[playback]
+audio_quality = "high"
+autoplay = false
+default_volume = 80
+sync_history_to_youtube_music = false
+
+[cache]
+enabled = true
+
+[mpris]
+enabled = true
+```
+
+Autoplay defaults to true. History synchronization to the YouTube Music account
+also defaults to true; set `sync_history_to_youtube_music` explicitly to false
+to disable it. If an unrecognized history-sync setting is present without the
+current setting, the loader disables sync and logs a warning. `yt_dlp` settings
+include browser selection, cookie-file selection, CA bundle, and optional
+runtime components. Last.fm and Discord are disabled by default. Do not place
+credentials or personal configuration in version control.
+
+## Development, validation, and packaging
+
+Create a virtual environment and install `.[dev]` for tests and lint; install
+`.[binary]` to build a standalone executable. When work must remain within the
+checkout, direct temporary files and XDG directories to an ignored local test
+directory. For example, from the repository root:
+
+```sh
+mkdir -p .test-tmp/config .test-tmp/cache .test-tmp/runtime
+TMPDIR="$PWD/.test-tmp" XDG_CONFIG_HOME="$PWD/.test-tmp/config" \
+  XDG_CACHE_HOME="$PWD/.test-tmp/cache" XDG_RUNTIME_DIR="$PWD/.test-tmp/runtime" \
+  python -m pytest -q
+ruff check src tests scripts
+```
+
+The suite contains unit tests, simulated service tests, and Linux integration
+tests for real local IPC, libmpv, and D-Bus. Some tests require `dbus-run-session`
+and `playerctl`; unavailable dependencies or absent opt-in credentials cause
+skips. Sandboxes that disallow local sockets or thread wakeups cannot validate
+those paths without appropriate execution permissions. `MUSE_LIVE_AUTH_FILE`
+enables an opt-in real-account lookup and public playback test; it isolates
+configuration, uses null audio output, and disables account history sync. Do not
+run it without access to an authorized test account and network connectivity.
+
+`python scripts/build_binary.py` uses PyInstaller to create
+`dist/muse-backend` for the current operating system. It collects the
+`ytmusicapi` data files, including the translation catalogs required during
+client initialization, and excludes the unused Pillow package. To test the
+built executable against local IPC and MPRIS:
+
+```sh
+MUSE_TEST_BINARY="$PWD/dist/muse-backend" \
+  python -m pytest -q tests/test_integration/test_backend_process.py
+```
+
+The test also checks that the executable contains the installed translation
+catalogs. Report the actual test results and skipped tests; a successful source
+test does not by itself validate a rebuilt executable or another platform.
+
+## Troubleshooting
+
+- **Missing `base` translation in a bundled executable:** rebuild with the
+  current build script, which collects the `ytmusicapi` data files. Run the
+  binary integration test above; replacing Python source alone does not update
+  an existing executable.
+- **Authentication rejected or an OAuth credential error:** the current setup
+  flow uses browser-session authentication. Re-run `muse-backend setup`; use
+  `--manual` if browser extraction fails, and restart a running server. Do not
+  paste credentials into logs, chat, or issue reports.
+- **Server unavailable or already running:** verify which configuration and
+  runtime directories the client and server use, and inspect `muse-backend
+  doctor`. The IPC endpoint and one-request-per-connection protocol are
+  documented in [API.md](API.md).
+- **Playback fails after a successful request:** inspect `status.last_error`;
+  stream resolution and player failures may occur asynchronously. Check
+  `libmpv`, the network, authentication, and the application log without
+  disclosing sensitive URLs or cookies.
