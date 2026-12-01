@@ -1,0 +1,108 @@
+"""Interface-independent playback coordination."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from ytm_player.services.player import PlayerEvent
+from ytm_player.services.queue import QueueManager
+from ytm_player.session import Session
+
+logger = logging.getLogger(__name__)
+
+
+class Backend:
+    """Coordinate queue navigation, stream resolution and player events."""
+
+    def __init__(self, player: Any, resolver: Any, session: Session, cache: Any = None) -> None:
+        self.player = player
+        self.resolver = resolver
+        self.session = session
+        self.cache = cache
+        self.queue = QueueManager()
+        self._generation = 0
+        self._play_lock = asyncio.Lock()
+        self._closed = False
+        self.player.on(PlayerEvent.TRACK_END, self._on_track_end)
+
+    async def restore(self, default_volume: int) -> None:
+        await self.session.restore(self.queue, self.player, default_volume)
+
+    async def play_track(self, track: dict[str, Any], *, resume: bool = False) -> None:
+        video_id = track.get("video_id")
+        if not isinstance(video_id, str) or not video_id:
+            raise ValueError("track has no video ID")
+        self._generation += 1
+        generation = self._generation
+        cached = await self.cache.get(video_id) if self.cache else None
+        if cached:
+            url = str(cached)
+        else:
+            stream = await self.resolver.resolve(video_id)
+            if stream is None:
+                raise RuntimeError(f"could not resolve stream for {video_id}")
+            url = stream.url
+        async with self._play_lock:
+            if generation != self._generation or self._closed:
+                return
+            await self.player.play(url, track, attempt=generation)
+            if generation != self._generation or self._closed:
+                return
+            if resume and self.session.resume and self.session.resume.get("video_id") == video_id:
+                try:
+                    position = float(self.session.resume.get("position", 0))
+                except (TypeError, ValueError):
+                    position = 0
+                if position > 0:
+                    await self.player.seek_absolute(position)
+            self.session.resume = None
+
+    async def play(self) -> None:
+        if self.player.current_track:
+            await self.player.resume()
+            return
+        track = self.queue.current_track
+        if track is None:
+            track = self.queue.next_track()
+        if track is None:
+            raise RuntimeError("queue is empty")
+        await self.play_track(track, resume=True)
+
+    async def next(self) -> None:
+        track = self.queue.next_track()
+        if track is None:
+            await self.stop()
+        else:
+            await self.play_track(track)
+
+    async def previous(self) -> None:
+        track = self.queue.previous_track()
+        if track is not None:
+            await self.play_track(track)
+
+    async def stop(self) -> None:
+        self._generation += 1
+        self.session.resume = None
+        async with self._play_lock:
+            await self.player.stop()
+
+    async def _on_track_end(self, event: Any = None) -> None:
+        if self._closed:
+            return
+        attempt = event.get("attempt") if isinstance(event, dict) else None
+        if attempt is not None and attempt != self._generation:
+            return
+        try:
+            await self.next()
+        except Exception:
+            logger.exception("Failed to advance queue")
+
+    async def close(self) -> None:
+        self._closed = True
+        self._generation += 1
+        async with self._play_lock:
+            self.session.save(self.queue, self.player)
+            self.player.clear_callbacks()
+            self.player.shutdown()
