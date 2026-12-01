@@ -3,39 +3,68 @@
 Local YouTube Music playback service controlled through a command line or a
 newline-delimited JSON protocol. Linux is the supported platform.
 See [API.md](API.md) for the complete frontend protocol reference and
-[DEVELOPMENT.md](DEVELOPMENT.md) for architecture and operations. Agent
-instructions are in [AGENTS.md](AGENTS.md).
+[DEVELOPMENT.md](DEVELOPMENT.md) for architecture and operations. User-visible
+changes are in [CHANGELOG.md](CHANGELOG.md) and agent instructions are in
+[AGENTS.md](AGENTS.md).
 
-Install Python 3.10 or later and the system `libmpv` library, then run:
+## Install and run
+
+Install Python 3.10 or later and the system `libmpv` library. From the
+checkout, create a virtual environment and install the package.
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install .
+```
+
+Sign in to YouTube Music in a supported browser, then run the setup wizard
+and start the service. Run `muse-backend setup --help` for browser selection
+and manual sign-in options.
+
+```sh
 muse-backend setup
 muse-backend serve
 ```
 
-The service runs in the foreground and exits on Ctrl+C or SIGTERM. Configuration
-and cache data are stored in the `muse-backend` directories.
-When `[playback] autoplay` is enabled (the default), reaching the end of the
-queue fetches radio recommendations. Set it to `false` in `config.toml` to
-stop at the end of the queue.
-Listening history sync is controlled by `[playback] sync_history_to_youtube_music`
-and defaults to `true`. If reusing a configuration from an earlier version,
-update the former history sync setting to this name to preserve its value. If
-an unrecognized history sync setting is present and the new one is absent,
-sync is disabled until the new setting is configured.
+The service runs in the foreground and exits on Ctrl+C or SIGTERM. It
+restores a saved playback position in the paused state. Restart a running
+service after using `setup` to change its sign-in.
 
-In another terminal, run `muse-backend --help` to list commands. For example:
+In another terminal, open the checkout and activate the virtual environment
+to control the running service. Replace `VIDEO_ID` with a YouTube video ID.
 
 ```sh
+. .venv/bin/activate
+muse-backend status
 muse-backend play VIDEO_ID
 muse-backend pause
-muse-backend status
 muse-backend request library_albums '{"limit": 25}'
 ```
 
-On Unix, clients connect to `muse-backend.sock` in `XDG_RUNTIME_DIR`, or to
-`muse-backend.sock` in the configuration directory when `XDG_RUNTIME_DIR` is unset.
+Run `muse-backend --help` for the complete CLI command list.
+
+## Configuration
+
+Edit `config.toml` under `$XDG_CONFIG_HOME/muse-backend/` (default
+`~/.config/muse-backend/`). Cache files live under `$XDG_CACHE_HOME/muse-backend/`
+(default `~/.cache/muse-backend/`).
+
+- With `[playback] autoplay` enabled and repeat off, the backend fetches radio
+  recommendations when the last queued track starts. Autoplay defaults to
+  `true`. Set it to `false` to stop when the queue ends.
+- `[playback] sync_history_to_youtube_music` defaults to `true`. When reusing
+  an older configuration, rename the former history sync key to preserve
+  its value. A configuration containing only the old key leaves sync
+  disabled.
+- Linux desktop media controls use MPRIS. Set `[mpris] enabled` to `false`
+  to disable the integration.
+
+## Local IPC
+
+Clients connect to `$XDG_RUNTIME_DIR/muse-backend.sock`, or to
+`muse-backend.sock` in the configuration directory when `XDG_RUNTIME_DIR` is
+unset.
 Send one UTF-8 JSON object per connection followed by a newline, for example
 `{"command":"status","args":{}}`. The response is one JSON object with an
 `ok` boolean and either `data` or `error`, followed by a newline. The socket
@@ -101,18 +130,31 @@ The IPC API also covers authentication, configuration, history, statistics,
 cache management, diagnostics, and Spotify import. See [API.md](API.md) for the
 arguments and response fields.
 
-To build an executable for the current operating system:
+## Build a standalone executable
+
+From the checkout with the virtual environment active, install the
+`binary` extra and run the build script.
 
 ```sh
 python -m pip install '.[binary]'
 python scripts/build_binary.py
 ```
 
-The executable is written to `dist/muse-backend`. Linux MPRIS is enabled through the existing configuration.
+The executable is written to `dist/muse-backend` and requires the system
+`libmpv` library. Check it with `./dist/muse-backend --version`.
+
+## Live integration test
 
 The live integration test is opt-in. It reads an existing auth file, uses an
-isolated configuration and null audio output, and disables account history sync:
+isolated configuration and null audio output, and disables account history
+sync. Use an authorized test account and adjust the auth file path if your
+configuration uses a custom XDG location.
 
 ```sh
+python -m pip install -e '.[dev]'
 MUSE_LIVE_AUTH_FILE="$HOME/.config/muse-backend/auth.json" python -m pytest tests/test_integration/test_live_backend.py
 ```
+
+## License
+
+Muse Backend is licensed under the [MIT License](LICENSE).
