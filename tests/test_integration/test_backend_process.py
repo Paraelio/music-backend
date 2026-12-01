@@ -32,7 +32,9 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
 
 def _run_child(config: Path, runtime: Path) -> None:
     socket_path = runtime / "ytm-player.sock"
-    process = subprocess.Popen([sys.executable, "-m", "ytm_player", "serve"])
+    executable = os.environ.get("MUSE_TEST_BINARY")
+    command = [executable] if executable else [sys.executable, "-m", "ytm_player"]
+    process = subprocess.Popen([*command, "serve"])
     try:
         deadline = time.monotonic() + 15
         while not socket_path.exists() and time.monotonic() < deadline:
@@ -44,7 +46,7 @@ def _run_child(config: Path, runtime: Path) -> None:
         assert status["data"]["is_paused"] is True
         assert status["data"]["position"] == 12
         second = subprocess.run(
-            [sys.executable, "-m", "ytm_player", "serve"],
+            [*command, "serve"],
             capture_output=True,
             text=True,
             timeout=5,
