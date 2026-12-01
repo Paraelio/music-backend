@@ -224,6 +224,45 @@ async def test_pause_cancels_track_lookup_before_queue_replacement(tmp_path):
     assert commands.backend.queue.tracks[0]["video_id"] == "current"
 
 
+async def test_removed_queue_entry_is_not_played_after_stream_resolution(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "a"})
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def resolve(_video_id):
+        entered.set()
+        await release.wait()
+        return SimpleNamespace(url="stream")
+
+    commands.backend.resolver.resolve.side_effect = resolve
+    pending = asyncio.create_task(commands.handle("play_index", {"index": 0}))
+    await entered.wait()
+    assert (await commands.handle("queue_remove", {"index": 0}))["ok"]
+    release.set()
+    assert await pending == {"ok": False, "error": "queue entry no longer exists"}
+    commands.backend.player.play.assert_not_awaited()
+
+
+async def test_removed_entry_during_native_load_is_stopped(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "a"})
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def load(*_args, **_kwargs):
+        entered.set()
+        await release.wait()
+        return True
+
+    commands.backend.player.play.side_effect = load
+    commands.backend.player.stop = AsyncMock()
+    pending = asyncio.create_task(commands.handle("play_index", {"index": 0}))
+    await entered.wait()
+    assert (await commands.handle("queue_remove", {"index": 0}))["ok"]
+    release.set()
+    assert await pending == {"ok": False, "error": "queue entry no longer exists"}
+    commands.backend.player.stop.assert_awaited_once()
+
+
 async def test_delayed_queue_add_does_not_modify_replaced_queue(tmp_path):
     commands = make_commands(tmp_path)
     entered, release = asyncio.Event(), asyncio.Event()

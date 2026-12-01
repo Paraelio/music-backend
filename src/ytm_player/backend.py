@@ -63,7 +63,12 @@ class Backend:
             self._pending = False
 
     async def play_track(
-        self, track: dict[str, Any], *, resume: bool = False, generation: int | None = None
+        self,
+        track: dict[str, Any],
+        *,
+        resume: bool = False,
+        generation: int | None = None,
+        entry_id: int | None = None,
     ) -> None:
         video_id = track.get("video_id")
         if not isinstance(video_id, str) or not video_id:
@@ -84,12 +89,22 @@ class Backend:
             async with self._play_lock:
                 if generation != self._generation or self._closed:
                     raise RuntimeError("playback request was superseded")
+                if entry_id is not None and not any(
+                    key == entry_id for key, _ in self.queue.entries
+                ):
+                    raise RuntimeError("queue entry no longer exists")
                 accepted = await self.player.play(url, track, attempt=generation)
                 if generation != self._generation or self._closed:
                     raise RuntimeError("playback request was superseded")
                 if accepted is False:
                     self._active_attempt = None
                     raise RuntimeError(f"player could not load {video_id}")
+                if entry_id is not None and not any(
+                    key == entry_id for key, _ in self.queue.entries
+                ):
+                    self._active_attempt = None
+                    await self.player.stop()
+                    raise RuntimeError("queue entry no longer exists")
                 self._active_attempt = generation
                 self.staged = False
                 if (

@@ -78,7 +78,9 @@ class BackendCommands:
                     queue.clear()
                     queue.add(track)
                     queue.jump_to(0)
-                    await backend.play_track(track, generation=generation)
+                    await backend.play_track(
+                        track, generation=generation, entry_id=queue.entries[0][0]
+                    )
                 finally:
                     backend.cancel_play_request(generation)
             else:
@@ -97,9 +99,14 @@ class BackendCommands:
                     raise ValueError("queue entry no longer exists")
             else:
                 index = args.get("index")
-                if type(index) is not int or (track := queue.jump_to(index)) is None:
+                entries = queue.entries
+                if type(index) is not int or not 0 <= index < len(entries):
                     raise ValueError(f"invalid index: {index}")
-            await backend.play_track(track)
+                entry_id = entries[index][0]
+                track = queue.jump_to_entry(entry_id)
+                if track is None:
+                    raise ValueError("queue entry no longer exists")
+            await backend.play_track(track, entry_id=entry_id)
         elif command == "seek":
             offset = args.get("offset")
             if not isinstance(offset, str) or not offset:
