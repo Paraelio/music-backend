@@ -107,12 +107,24 @@ def _run_child(config: Path, runtime: Path) -> None:
             ).stdout.strip()
             == "Paused"
         )
+        assert _request(socket_path, "queue_remove", {"index": 0}) == {"ok": True}
+        assert _request(socket_path, "status")["data"]["track"] is None
+        assert (
+            subprocess.run(
+                ["playerctl", "--player=muse_backend", "status"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=True,
+            ).stdout.strip()
+            == "Stopped"
+        )
         process.send_signal(signal.SIGTERM)
         assert process.wait(timeout=10) == 0
         state = json.loads((config / "ytm-player" / "session.json").read_text())
         assert state["volume"] == 37
         assert state["resume"] is None
-        assert state["queue_tracks"][0]["video_id"] == "second"
+        assert state["queue_tracks"][0]["video_id"] == "third"
         assert not socket_path.exists()
         assert not (config / "ytm-player" / "ytm.pid").exists()
     finally:

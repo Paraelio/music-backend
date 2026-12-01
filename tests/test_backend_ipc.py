@@ -107,6 +107,29 @@ async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
     assert status["queue_length"] == 1
 
 
+async def test_removing_staged_track_clears_resume_and_mpris(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.mpris = MagicMock(clear_staged_track=AsyncMock())
+    commands.backend.queue.add_multiple([{"video_id": "a"}, {"video_id": "b"}])
+    commands.backend.queue.jump_to(0)
+    commands.backend.staged = True
+    commands.backend.session.resume = {"video_id": "a", "position": 12}
+    assert (await commands.handle("queue_remove", {"index": 0}))["ok"]
+    assert commands.backend.staged is False
+    assert commands.backend.session.resume is None
+    assert (await commands.handle("status", {}))["data"]["track"] is None
+    commands.mpris.clear_staged_track.assert_awaited_once()
+
+
+async def test_clearing_active_queue_does_not_clear_playing_metadata(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.mpris = MagicMock(clear_staged_track=AsyncMock())
+    commands.backend.player.current_track = {"video_id": "a"}
+    commands.backend.queue.add({"video_id": "a"})
+    assert (await commands.handle("queue_clear", {}))["ok"]
+    commands.mpris.clear_staged_track.assert_not_awaited()
+
+
 async def test_seek_staged_track_updates_status_and_mpris(tmp_path):
     commands = make_commands(tmp_path)
     commands.mpris = MagicMock()

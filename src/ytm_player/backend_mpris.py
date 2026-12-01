@@ -86,6 +86,13 @@ class BackendMPRIS:
             self.service.update_position(0)
             await self.service.update_playback_status("Paused")
 
+    async def clear_staged_track(self) -> None:
+        await self.service.update_metadata(
+            "", "", "", "", 0, "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+        )
+        self.service.update_position(0)
+        await self.service.update_playback_status("Stopped")
+
     def position_changed(self, position: float) -> None:
         self.service.update_position(int(position * 1_000_000))
 

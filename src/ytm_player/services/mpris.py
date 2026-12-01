@@ -246,7 +246,10 @@ try:
 
         @method()
         async def SetPosition(self, track_id: "o", position: "x"):  # noqa: N802  # type: ignore[reportUndefinedVariable]
-            if track_id != self._metadata["mpris:trackid"].value:
+            if (
+                track_id == "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+                or track_id != self._metadata["mpris:trackid"].value
+            ):
                 return
             cb = self._callbacks.get("set_position")
             if cb:

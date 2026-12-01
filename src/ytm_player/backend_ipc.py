@@ -21,6 +21,13 @@ class BackendCommands:
         if self.changes is None or args.get("instance") != self.changes.instance:
             raise ValueError("backend instance changed; refresh the queue")
 
+    async def _clear_unselected_stage(self) -> None:
+        if self.backend.staged and self.backend.queue.current_track is None:
+            self.backend.staged = False
+            self.backend.session.resume = None
+            if self.mpris:
+                await self.mpris.clear_staged_track()
+
     async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         read_only = {
             "events",
@@ -194,6 +201,7 @@ class BackendCommands:
         elif command == "queue_clear":
             backend.cancel_pending()
             queue.clear()
+            await self._clear_unselected_stage()
         elif command == "queue_remove":
             if "entry_id" in args:
                 self._require_instance(args)
@@ -205,6 +213,7 @@ class BackendCommands:
                 if type(index) is not int or not 0 <= index < queue.length:
                     raise ValueError("invalid queue index")
                 queue.remove(index)
+            await self._clear_unselected_stage()
         elif command == "queue_move":
             source, destination = args.get("from_index"), args.get("to_index")
             if (
