@@ -49,6 +49,9 @@ _VALID_COMMANDS = frozenset(
         "dislike",
         "unlike",
         "play_index",
+        "volume",
+        "shuffle",
+        "repeat",
     }
 )
 
@@ -155,7 +158,7 @@ def _looks_like_ytm(argv: list[str]) -> bool:
         # Separator-agnostic basename: Windows image paths must also parse
         # when this rule is exercised off-Windows (tests, ps output quirks).
         name = arg.replace("\\", "/").rsplit("/", 1)[-1].lower()
-        if name == "ytm" or name.startswith("ytm.") or "ytm_player" in arg:
+        if name in {"ytm", "muse-backend", "muse-backend.exe"} or name.startswith("ytm.") or "ytm_player" in arg:
             return True
     if len(argv) == 1:
         # Windows image-name-only probe: a bare interpreter path cannot

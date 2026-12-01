@@ -1,0 +1,54 @@
+"""Protocol behaviour with simulated player and music services."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+from ytm_player.backend import Backend
+from ytm_player.backend_ipc import BackendCommands
+from ytm_player.session import Session
+
+
+def make_commands(tmp_path):
+    player = MagicMock(
+        current_track=None, position=0, duration=0, volume=80, is_playing=False, is_paused=False
+    )
+    player.play = AsyncMock()
+    player.set_volume = AsyncMock()
+    player.seek = AsyncMock()
+    player.seek_absolute = AsyncMock()
+    resolver = MagicMock(resolve=AsyncMock(return_value=SimpleNamespace(url="audio")))
+    backend = Backend(player, resolver, Session(tmp_path / "session.json"))
+    music = MagicMock()
+    music.get_watch_playlist = AsyncMock(return_value=[{"videoId": "a", "title": "Song"}])
+    music.rate_song = AsyncMock(return_value="success")
+    return BackendCommands(backend, music)
+
+
+async def test_play_id_replaces_queue_and_exposes_existing_formats(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "old"})
+    assert (await commands.handle("play", {"video_id": "a"}))["ok"]
+    response = await commands.handle("queue", {})
+    assert [t["video_id"] for t in response["data"]["tracks"]] == ["a"]
+    assert response["data"]["current_index"] == 0
+    assert (await commands.handle("status", {}))["data"]["track"]["video_id"] == "a"
+
+
+async def test_invalid_controls_return_explicit_errors(tmp_path):
+    commands = make_commands(tmp_path)
+    for command, args in [
+        ("volume", {"volume": True}),
+        ("shuffle", {"enabled": "on"}),
+        ("repeat", {"mode": "bad"}),
+        ("seek", {"offset": "nan"}),
+        ("play_index", {"index": 0}),
+    ]:
+        assert not (await commands.handle(command, args))["ok"]
+
+
+async def test_rating_error_is_returned(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.queue.add({"video_id": "a"})
+    commands.backend.queue.jump_to(0)
+    commands.music.rate_song.return_value = "auth_expired"
+    assert await commands.handle("like", {}) == {"ok": False, "error": "auth_expired"}

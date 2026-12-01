@@ -289,6 +289,8 @@ class TestLooksLikeYtm:
             (["/home/u/.venv/bin/python", "/home/u/.venv/bin/ytm"], True),
             (["/usr/bin/python3", "-m", "ytm_player"], True),
             (["C:\\Users\\u\\venv\\Scripts\\ytm.exe"], True),
+            (["/usr/local/bin/muse-backend", "serve"], True),
+            (["C:\\Apps\\muse-backend.exe"], True),
             # Windows image-name-only probe: a bare interpreter path cannot
             # rule out `python -m ytm_player`.
             (["C:\\Python312\\python.exe"], True),

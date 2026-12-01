@@ -1,0 +1,137 @@
+"""Language-neutral JSON command dispatch for the backend."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from ytm_player.services.queue import RepeatMode
+from ytm_player.utils.formatting import normalize_tracks
+
+
+class BackendCommands:
+    def __init__(self, backend: Any, music: Any) -> None:
+        self.backend = backend
+        self.music = music
+
+    async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return {"ok": True, **await self._dispatch(command, args)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    async def _resolve_track(self, video_id: Any) -> dict[str, Any]:
+        if not isinstance(video_id, str) or not video_id.strip():
+            raise ValueError("video_id must be a non-empty string")
+        tracks = normalize_tracks(await self.music.get_watch_playlist(video_id))
+        track = next((track for track in tracks if track["video_id"] == video_id), None)
+        if track is None:
+            raise ValueError(f"track not found: {video_id}")
+        return track
+
+    async def _dispatch(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
+        backend = self.backend
+        player = backend.player
+        queue = backend.queue
+        if command == "play":
+            if "video_id" in args:
+                track = await self._resolve_track(args["video_id"])
+                queue.clear()
+                queue.add(track)
+                queue.jump_to(0)
+                await backend.play_track(track)
+            else:
+                await backend.play()
+        elif command == "pause":
+            await player.pause()
+        elif command == "next":
+            await backend.next()
+        elif command == "prev":
+            await backend.previous()
+        elif command == "play_index":
+            index = args.get("index")
+            if type(index) is not int or (track := queue.jump_to(index)) is None:
+                raise ValueError(f"invalid index: {index}")
+            await backend.play_track(track)
+        elif command == "seek":
+            offset = args.get("offset")
+            if not isinstance(offset, str) or not offset:
+                raise ValueError("missing offset")
+            parts = offset.split(":")
+            if len(parts) > 3:
+                raise ValueError("invalid time format")
+            try:
+                seconds = sum(float(part) * 60**i for i, part in enumerate(reversed(parts)))
+            except ValueError as exc:
+                raise ValueError("invalid offset") from exc
+            if not math.isfinite(seconds):
+                raise ValueError("invalid offset")
+            if offset.startswith(("+", "-")) and len(parts) == 1:
+                await player.seek(seconds)
+            else:
+                await player.seek_absolute(seconds)
+        elif command == "volume":
+            volume = args.get("volume")
+            if type(volume) is not int or not 0 <= volume <= 100:
+                raise ValueError("volume must be an integer from 0 to 100")
+            await player.set_volume(volume)
+        elif command == "shuffle":
+            enabled = args.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError("enabled must be a boolean")
+            if enabled != queue.shuffle_enabled:
+                queue.toggle_shuffle()
+        elif command == "repeat":
+            queue.set_repeat(RepeatMode(args.get("mode")))
+        elif command == "queue_add":
+            queue.add(await self._resolve_track(args.get("video_id")))
+        elif command == "queue_clear":
+            queue.clear()
+        elif command == "queue":
+            return {
+                "data": {
+                    "tracks": list(queue.tracks),
+                    "current_index": queue.current_index,
+                    "length": queue.length,
+                    "repeat": queue.repeat_mode.value,
+                    "shuffle": queue.shuffle_enabled,
+                }
+            }
+        elif command in {"now", "status"}:
+            track = player.current_track or queue.current_track
+            staged = player.current_track is None and track is not None
+            position = 0.0
+            if staged and backend.session.resume:
+                position = backend.session.resume.get("position", 0)
+            elif not staged:
+                position = player.position
+            data = {
+                "track": track,
+                "position": position,
+                "duration": player.duration,
+                "is_playing": player.is_playing,
+                "is_paused": staged or player.is_paused,
+            }
+            if command == "now":
+                return {"data": data if track else None}
+            return {
+                "data": {
+                    **data,
+                    "volume": player.volume,
+                    "repeat": queue.repeat_mode.value,
+                    "shuffle": queue.shuffle_enabled,
+                    "queue_length": queue.length,
+                }
+            }
+        elif command in {"like", "dislike", "unlike"}:
+            track = player.current_track or queue.current_track
+            if not track or not track.get("video_id"):
+                raise ValueError("no track is playing")
+            rating = {"like": "LIKE", "dislike": "DISLIKE", "unlike": "INDIFFERENT"}[command]
+            result = await self.music.rate_song(track["video_id"], rating)
+            if result != "success":
+                raise RuntimeError(result)
+            track["likeStatus"] = rating
+        else:
+            raise ValueError(f"unknown command: {command}")
+        return {}
