@@ -201,7 +201,7 @@ class TestSetupCLI:
         result = self._invoke_setup(runner, monkeypatch, validate_side_effect=False)
         assert result.exit_code == 0
         assert "cookies were saved and may still work" in result.output
-        assert "ytm setup --manual" in result.output
+        assert "muse-backend setup --manual" in result.output
 
     def test_connection_error_no_crash(self, runner, monkeypatch):
         """Void Linux scenario: ConnectionError during validation must not crash."""
@@ -212,7 +212,7 @@ class TestSetupCLI:
         )
         assert result.exit_code == 0
         assert "Could not reach YouTube Music servers" in result.output
-        assert "try launching `ytm`" in result.output
+        assert "try `muse-backend serve`" in result.output
         # Must NOT contain a traceback
         assert "Traceback" not in result.output
 

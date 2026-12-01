@@ -96,6 +96,9 @@ binary = [
 ytm = "ytm_player.cli:main"
 muse-backend = "ytm_player.cli:main"
 
+[tool.hatch.build]
+exclude = ["**/*.local.md"]
+
 # hatchling packages from the working tree: it honours .gitignore but not
 # .git/info/exclude or the git index. Listing the sdist explicitly keeps local
 # notes and other files outside these paths out of a locally built archive;
