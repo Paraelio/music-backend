@@ -77,6 +77,65 @@ async def test_pause_cancels_pending_stream_resolution(tmp_path):
     backend.player.pause.assert_awaited_once()
 
 
+async def test_pause_waits_for_inflight_load_and_restores_staged_position(tmp_path):
+    backend = make_backend(tmp_path)
+    track = {"video_id": "a"}
+    backend.queue.add(track)
+    backend.queue.jump_to(0)
+    backend.staged = True
+    backend.session.resume = {"video_id": "a", "position": 15}
+    backend.player.pause = AsyncMock()
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def load(_url, loaded_track, attempt):
+        entered.set()
+        await release.wait()
+        backend.player.current_track = loaded_track
+        backend.player.current_attempt = attempt
+        return True
+
+    backend.player.play.side_effect = load
+    playing = asyncio.create_task(backend.play())
+    await entered.wait()
+    pausing = asyncio.create_task(backend.pause())
+    await asyncio.sleep(0)
+    backend.player.pause.assert_not_awaited()
+    release.set()
+    with pytest.raises(RuntimeError, match="superseded"):
+        await playing
+    await pausing
+    backend.player.pause.assert_awaited_once()
+    backend.player.seek_absolute.assert_awaited_once_with(15)
+    assert backend._active_attempt == 1
+    assert backend.staged is False
+    assert backend.session.resume is None
+
+
+async def test_pause_does_not_override_newer_play_request(tmp_path):
+    backend = make_backend(tmp_path)
+    backend.player.pause = AsyncMock()
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def load(_url, _track, attempt):
+        if attempt == 1:
+            entered.set()
+            await release.wait()
+        return True
+
+    backend.player.play.side_effect = load
+    first = asyncio.create_task(backend.play_track({"video_id": "a"}))
+    await entered.wait()
+    pause = asyncio.create_task(backend.pause())
+    await asyncio.sleep(0)
+    second = asyncio.create_task(backend.play_track({"video_id": "b"}))
+    await asyncio.sleep(0)
+    release.set()
+    with pytest.raises(RuntimeError, match="superseded"):
+        await first
+    await asyncio.gather(pause, second)
+    backend.player.pause.assert_not_awaited()
+
+
 async def test_seek_updates_staged_resume_before_playback(tmp_path):
     backend = make_backend(tmp_path)
     backend.queue.add({"video_id": "a", "duration": 30})

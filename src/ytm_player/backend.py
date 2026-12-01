@@ -157,7 +157,24 @@ class Backend:
 
     async def pause(self) -> None:
         self.cancel_pending()
-        await self.player.pause()
+        generation = self._generation
+        async with self._play_lock:
+            if generation != self._generation or self._closed:
+                return
+            await self.player.pause()
+            track = self.player.current_track
+            attempt = self.player.current_attempt
+            if track and type(attempt) is int:
+                self._active_attempt = attempt
+                if self.staged and self.session.resume:
+                    resume = self.session.resume
+                    if resume.get("video_id") == track.get("video_id"):
+                        position = resume.get("position", 0)
+                        if isinstance(position, (int, float)) and position > 0:
+                            await self.player.seek_absolute(position)
+                self.staged = False
+                self.detached_track = None
+                self.session.resume = None
 
     async def seek(self, seconds: float, *, relative: bool = False) -> float | None:
         """Seek loaded audio or update a restored track before it is loaded."""
