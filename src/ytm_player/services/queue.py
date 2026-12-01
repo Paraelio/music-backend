@@ -600,6 +600,15 @@ class QueueManager:
                 self._shuffle_order.clear()
                 self._shuffle_position = -1
 
+    def restore_shuffle_order(self) -> None:
+        """Enable shuffle while retaining the queue's restored playback order."""
+        with self._lock:
+            if self._shuffle:
+                return
+            self._shuffle = True
+            self._shuffle_order = list(range(len(self._tracks)))
+            self._shuffle_position = self._current_index
+
     # -- Random / Radio ---------------------------------------------------
 
     def play_random(self) -> dict | None:

@@ -71,3 +71,19 @@ async def test_unsupported_session_is_never_overwritten(tmp_path):
     with pytest.raises(RuntimeError):
         session.save(QueueManager(), player)
     assert json.loads(path.read_text())["schema_version"] == 99
+
+
+async def test_shuffle_restores_visible_order_and_current_occurrence(tmp_path):
+    path = tmp_path / "session.json"
+    tracks = [{"video_id": "a"}, {"video_id": "b"}, {"video_id": "a"}, {"video_id": "c"}]
+    path.write_text(
+        json.dumps({"schema_version": 1, "queue_tracks": tracks, "queue_index": 2, "shuffle": True})
+    )
+    player = MagicMock(set_volume=AsyncMock())
+    queue = QueueManager()
+    await Session(path).restore(queue, player, 80)
+    assert list(queue.tracks) == tracks
+    assert queue.current_index == 2
+    assert queue.next_track()["video_id"] == "c"
+    queue.toggle_shuffle()
+    assert queue.current_index == 3

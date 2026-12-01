@@ -61,7 +61,7 @@ class Session:
         if type(index) is int:
             queue.jump_to(index)
         if state.get("shuffle") is True:
-            queue.toggle_shuffle()
+            queue.restore_shuffle_order()
         context = state.get("queue_context_id")
         if isinstance(context, str) and context:
             queue.set_context(context)
