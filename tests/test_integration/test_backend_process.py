@@ -1,0 +1,117 @@
+"""Exercise the actual process, Unix socket, libmpv and session D-Bus."""
+
+from __future__ import annotations
+
+import ctypes.util
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+
+def _request(path: Path, command: str, args: dict | None = None) -> dict:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(5)
+        sock.connect(str(path))
+        sock.sendall((json.dumps({"command": command, "args": args or {}}) + "\n").encode())
+        response = b""
+        while not response.endswith(b"\n"):
+            chunk = sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("backend closed without a response")
+            response += chunk
+        return json.loads(response)
+
+
+def _run_child(config: Path, runtime: Path) -> None:
+    socket_path = runtime / "ytm-player.sock"
+    process = subprocess.Popen([sys.executable, "-m", "ytm_player", "serve"])
+    try:
+        deadline = time.monotonic() + 15
+        while not socket_path.exists() and time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"server exited with {process.returncode}")
+            time.sleep(0.05)
+        status = _request(socket_path, "status")
+        assert status["data"]["track"]["video_id"] == "video-id"
+        assert status["data"]["is_paused"] is True
+        assert status["data"]["position"] == 12
+        second = subprocess.run(
+            [sys.executable, "-m", "ytm_player", "serve"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert second.returncode != 0
+        assert "already running" in second.stderr
+        result = subprocess.run(
+            ["playerctl", "--player=muse_backend", "status"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        assert result.stdout.strip() == "Paused"
+        assert _request(socket_path, "volume", {"volume": 37}) == {"ok": True}
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(timeout=10) == 0
+        state = json.loads((config / "ytm-player" / "session.json").read_text())
+        assert state["volume"] == 37
+        assert state["resume"]["position"] == 12
+        assert not socket_path.exists()
+        assert not (config / "ytm-player" / "ytm.pid").exists()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait(timeout=5)
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux"
+    or not ctypes.util.find_library("mpv")
+    or not shutil.which("dbus-run-session")
+    or not shutil.which("playerctl"),
+    reason="requires Linux, libmpv, dbus-run-session and playerctl",
+)
+def test_foreground_server_over_real_ipc_and_mpris(tmp_path):
+    config = tmp_path / "config"
+    cache = tmp_path / "cache"
+    # Keep the Unix socket below the OS path-length limit.
+    runtime = Path.cwd() / ".test-tmp" / f"runtime-{os.getpid()}"
+    runtime.mkdir(parents=True, exist_ok=True)
+    app_config = config / "ytm-player"
+    app_config.mkdir(parents=True)
+    (app_config / "auth.json").write_text('{"cookie":"test"}')
+    (app_config / "session.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "queue_tracks": [{"video_id": "video-id", "title": "Song", "duration": 90}],
+                "queue_index": 0,
+                "resume": {"video_id": "video-id", "position": 12},
+            }
+        )
+    )
+    env = {
+        **os.environ,
+        "XDG_CONFIG_HOME": str(config),
+        "XDG_CACHE_HOME": str(cache),
+        "XDG_RUNTIME_DIR": str(runtime),
+    }
+    subprocess.run(
+        ["dbus-run-session", "--", sys.executable, __file__, "--child", str(config), str(runtime)],
+        env=env,
+        timeout=30,
+        check=True,
+    )
+
+
+if __name__ == "__main__" and sys.argv[1] == "--child":
+    _run_child(Path(sys.argv[2]), Path(sys.argv[3]))
