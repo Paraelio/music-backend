@@ -90,3 +90,10 @@ python scripts/build_binary.py
 
 The executable is written to `dist/muse-backend` (with an `.exe` suffix on
 Windows). Linux MPRIS is enabled through the existing configuration.
+
+The live integration test is opt-in. It reads an existing auth file, uses an
+isolated configuration and null audio output, and disables account history sync:
+
+```sh
+MUSE_LIVE_AUTH_FILE="$HOME/.config/ytm-player/auth.json" python -m pytest tests/test_integration/test_live_backend.py
+```
