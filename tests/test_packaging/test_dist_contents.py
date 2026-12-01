@@ -30,13 +30,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_SDIST_FILES = (
     "src/ytm_player/__init__.py",
     "tests/conftest.py",
-    "docs/installation.md",
-    ".github/scripts/extract_changelog.py",
-    "scripts/regenerate_srcinfo.py",
-    "aur/PKGBUILD",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
+    "scripts/build_binary.py",
+    "scripts/binary_entry.py",
 )
 
 # Files hatchling adds to every sdist on its own when they exist at the root.
@@ -111,15 +106,9 @@ def _synthetic_project(tmp_path: Path) -> tuple[Path, tuple[str, ...], tuple[str
     allowlisted = (
         "src/ytm_player/__init__.py",
         "tests/conftest.py",
-        "docs/index.md",
         "scripts/tool.py",
-        ".github/scripts/tool.py",
-        "aur/PKGBUILD",
-        "CHANGELOG.md",
-        "CONTRIBUTING.md",
-        "SECURITY.md",
     )
-    outside_allowlist = ("CLAUDE.md", ".github/workflows/ci.yml")
+    outside_allowlist = ("CLAUDE.md", ".github/workflows/ci.yml", "docs/index.md", "aur/PKGBUILD")
     contents = {rel: "" for rel in allowlisted + outside_allowlist}
     contents["src/ytm_player/__init__.py"] = '__version__ = "0.0.0"\n'
     contents["README.md"] = "# stub\n"
@@ -201,5 +190,5 @@ def test_synthetic_build_excludes_private_files(tmp_path, monkeypatch):
     assert not {name for name in sdist | wheel if name.endswith(".local.md")}
     assert not set(outside_allowlist) & sdist
     assert {*AUTOMATIC_SDIST_FILES, *allowlisted} <= sdist
-    assert all(name.startswith(("ytm_player/", "ytm_player-")) for name in wheel)
+    assert all(name.startswith(("ytm_player/", "muse_backend-")) for name in wheel)
     assert "ytm_player/__init__.py" in wheel

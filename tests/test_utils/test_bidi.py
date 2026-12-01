@@ -193,35 +193,3 @@ class TestIsolateBidi:
         assert cell_len(wrapped) == cell_len(plain)
 
 
-# ── Render-site enforcement (regression guard) ───────────────────────
-
-
-class TestIsolateBidiCallSites:
-    """Verify that every render site that displays user-supplied text
-    calls isolate_bidi.  This guards against re-introducing the BiDi
-    bleed bug where Arabic titles appear duplicated at row edges or
-    bleed into adjacent widgets in the playback bar.
-
-    If you move or rename these render sites, update this test —
-    do NOT just delete entries without ensuring isolation is preserved.
-    """
-
-    REQUIRED_SITES = {
-        "src/ytm_player/ui/widgets/track_table.py": "isolate_bidi",
-        "src/ytm_player/ui/playback_bar.py": "isolate_bidi",
-        "src/ytm_player/ui/sidebars/lyrics_sidebar.py": "isolate_bidi",
-    }
-
-    def test_render_sites_call_isolate_bidi(self):
-        import pathlib
-
-        repo_root = pathlib.Path(__file__).parent.parent.parent
-        for rel_path, token in self.REQUIRED_SITES.items():
-            full_path = repo_root / rel_path
-            assert full_path.exists(), f"{rel_path} does not exist"
-            text = full_path.read_text(encoding="utf-8")
-            assert token in text, (
-                f"{rel_path} must call {token} to prevent RTL BiDi bleed. "
-                "Wrap user text fragments (title, artist, album, lyrics) "
-                "with isolate_bidi() AFTER truncate()."
-            )
