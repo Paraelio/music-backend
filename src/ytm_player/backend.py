@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from typing import Any
 
 from ytm_player.services.player import PlayerEvent
@@ -121,6 +122,32 @@ class Backend:
     async def pause(self) -> None:
         self.cancel_pending()
         await self.player.pause()
+
+    async def seek(self, seconds: float, *, relative: bool = False) -> float | None:
+        """Seek loaded audio or update a restored track before it is loaded."""
+        if not math.isfinite(seconds):
+            raise ValueError("invalid seek position")
+        track = self.queue.current_track if self.staged and not self.player.current_track else None
+        if track is None:
+            if relative:
+                await self.player.seek(seconds)
+            else:
+                await self.player.seek_absolute(seconds)
+            return None
+        resume = self.session.resume or {}
+        position = (
+            resume.get("position", 0) if resume.get("video_id") == track.get("video_id") else 0
+        )
+        target = max(0.0, position + seconds if relative else seconds)
+        duration = track.get("duration")
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > 0:
+            target = min(target, float(duration))
+        self.session.resume = {
+            "video_id": track["video_id"],
+            "position": target,
+            "playlist_id": self.queue.current_context_id,
+        }
+        return target
 
     async def next(self) -> None:
         track = self.queue.next_track()

@@ -22,6 +22,7 @@ async def test_mpris_forwards_controls_and_player_events():
         _generation=0,
         play=AsyncMock(),
         pause=AsyncMock(),
+        seek=AsyncMock(return_value=None),
         next=AsyncMock(),
         previous=AsyncMock(),
         stop=AsyncMock(),
@@ -39,9 +40,20 @@ async def test_mpris_forwards_controls_and_player_events():
     service.update_position.assert_called_once_with(12_000_000)
     service.update_playback_status.assert_awaited_once_with("Paused")
     await callbacks["seek"](2_000_000)
-    player.seek.assert_awaited_once_with(2)
+    backend.seek.assert_awaited_once_with(2, relative=True)
     await callbacks["set_volume"](0.5)
     player.set_volume.assert_awaited_once_with(50)
     await callbacks["quit"]()
     assert stop.is_set()
     assert PlayerEvent.TRACK_CHANGE in [call.args[0] for call in player.on.call_args_list]
+
+
+async def test_mpris_staged_seek_notifies_clients():
+    backend = SimpleNamespace(seek=AsyncMock(return_value=42.0))
+    service = MagicMock()
+    changes = MagicMock()
+    bridge = BackendMPRIS(backend, service, asyncio.Event(), changes)
+    await bridge.set_position(42_000_000)
+    backend.seek.assert_awaited_once_with(42.0)
+    service.emit_seeked.assert_called_once_with(42_000_000)
+    changes.publish.assert_called_once()

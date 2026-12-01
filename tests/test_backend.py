@@ -76,6 +76,20 @@ async def test_pause_cancels_pending_stream_resolution(tmp_path):
     backend.player.pause.assert_awaited_once()
 
 
+async def test_seek_updates_staged_resume_before_playback(tmp_path):
+    backend = make_backend(tmp_path)
+    backend.queue.add({"video_id": "a", "duration": 30})
+    backend.queue.jump_to(0)
+    backend.staged = True
+    backend.session.resume = {"video_id": "a", "position": 10}
+    assert await backend.seek(8, relative=True) == 18
+    assert await backend.seek(100) == 30
+    assert backend.session.resume["position"] == 30
+    backend.player.seek_absolute.assert_not_awaited()
+    await backend.play()
+    backend.player.seek_absolute.assert_awaited_once_with(30)
+
+
 async def test_unresolved_stream_is_an_explicit_error(tmp_path):
     backend = make_backend(tmp_path)
     backend.resolver.resolve.return_value = None

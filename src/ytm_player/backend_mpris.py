@@ -9,10 +9,11 @@ from ytm_player.services.player import PlayerEvent
 
 
 class BackendMPRIS:
-    def __init__(self, backend: Any, service: Any, stop: Any) -> None:
+    def __init__(self, backend: Any, service: Any, stop: Any, changes: Any = None) -> None:
         self.backend = backend
         self.service = service
         self.stop = stop
+        self.changes = changes
 
     async def start(self) -> None:
         player = self.backend.player
@@ -103,10 +104,18 @@ class BackendMPRIS:
         await self.service.update_playback_status("Stopped")
 
     async def seek(self, offset: int) -> None:
-        await self.backend.player.seek(offset / 1_000_000)
+        position = await self.backend.seek(offset / 1_000_000, relative=True)
+        self._staged_seek(position)
 
     async def set_position(self, position: int) -> None:
-        await self.backend.player.seek_absolute(position / 1_000_000)
+        target = await self.backend.seek(position / 1_000_000)
+        self._staged_seek(target)
+
+    def _staged_seek(self, position: float | None) -> None:
+        if position is not None:
+            self.seeked(position)
+            if self.changes:
+                self.changes.publish()
 
     async def set_volume(self, volume: float) -> None:
         await self.backend.player.set_volume(round(volume * 100))

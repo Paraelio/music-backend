@@ -96,13 +96,12 @@ async def run_server(settings: Any) -> None:
             await discord.connect()
         if lastfm is not None or discord is not None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
+        changes = StateChanges(player)
         if sys.platform == "linux" and settings.mpris.enabled:
             mpris = MPRISService()
-            mpris_bridge = BackendMPRIS(backend, mpris, stop)
+            mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
-        server = IPCServer(
-            BackendCommands(backend, music, StateChanges(player), mpris_bridge).handle
-        )
+        server = IPCServer(BackendCommands(backend, music, changes, mpris_bridge).handle)
         await server.start()
         server_started = True
         for sig in (signal.SIGINT, signal.SIGTERM):

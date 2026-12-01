@@ -45,6 +45,8 @@ def _run_child(config: Path, runtime: Path) -> None:
         assert status["data"]["track"]["video_id"] == "video-id"
         assert status["data"]["is_paused"] is True
         assert status["data"]["position"] == 12
+        assert _request(socket_path, "seek", {"offset": "+5"}) == {"ok": True}
+        assert _request(socket_path, "status")["data"]["position"] == 17
         second = subprocess.run(
             [*command, "serve"],
             capture_output=True,
@@ -61,6 +63,14 @@ def _run_child(config: Path, runtime: Path) -> None:
             check=True,
         )
         assert result.stdout.strip() == "Paused"
+        position = subprocess.run(
+            ["playerctl", "--player=muse_backend", "position"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+        assert float(position.stdout.strip()) == 17
         assert _request(socket_path, "volume", {"volume": 37}) == {"ok": True}
         assert _request(
             socket_path,

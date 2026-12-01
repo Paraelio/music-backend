@@ -114,9 +114,11 @@ class BackendCommands:
             if not math.isfinite(seconds):
                 raise ValueError("invalid offset")
             if offset.startswith(("+", "-")) and len(parts) == 1:
-                await player.seek(seconds)
+                position = await backend.seek(seconds, relative=True)
             else:
-                await player.seek_absolute(seconds)
+                position = await backend.seek(seconds)
+            if position is not None and self.mpris:
+                self.mpris.seeked(position)
         elif command == "volume":
             volume = args.get("volume")
             if type(volume) is not int or not 0 <= volume <= 100:
@@ -235,14 +237,18 @@ class BackendCommands:
             track = player.current_track or (queue.current_track if backend.staged else None)
             staged = player.current_track is None and backend.staged and track is not None
             position = 0.0
-            if staged and backend.session.resume:
+            if (
+                staged
+                and backend.session.resume
+                and backend.session.resume.get("video_id") == track.get("video_id")
+            ):
                 position = backend.session.resume.get("position", 0)
             elif not staged:
                 position = player.position
             data = {
                 "track": track,
                 "position": position,
-                "duration": player.duration,
+                "duration": (track.get("duration") or 0) if staged else player.duration,
                 "is_playing": player.is_playing,
                 "is_paused": staged or bool(player.current_track and player.is_paused),
             }

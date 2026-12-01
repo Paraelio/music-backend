@@ -107,6 +107,19 @@ async def test_status_does_not_treat_stopped_queue_as_paused(tmp_path):
     assert status["queue_length"] == 1
 
 
+async def test_seek_staged_track_updates_status_and_mpris(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.mpris = MagicMock()
+    commands.backend.queue.add({"video_id": "a", "duration": 60})
+    commands.backend.queue.jump_to(0)
+    commands.backend.staged = True
+    assert (await commands.handle("seek", {"offset": "0:45"}))["ok"]
+    status = (await commands.handle("status", {}))["data"]
+    assert status["position"] == 45
+    assert status["duration"] == 60
+    commands.mpris.seeked.assert_called_once_with(45)
+
+
 async def test_queue_set_stages_collection_and_validates_before_stopping(tmp_path):
     commands = make_commands(tmp_path)
     commands.mpris = MagicMock(staged_track=AsyncMock())
