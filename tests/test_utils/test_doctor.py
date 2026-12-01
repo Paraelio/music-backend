@@ -142,7 +142,7 @@ class TestGatherDiagnosticsV2:
         from ytm_player.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
-        assert "=== ytm-player diagnostics ===" in report
+        assert "=== muse-backend diagnostics ===" in report
         assert "=== Paths ===" in report
         assert "=== Process status ===" in report
         assert "=== MPRIS / media keys ===" in report
@@ -157,7 +157,7 @@ class TestGatherDiagnosticsV2:
 
         report = gather_diagnostics()
         order = [
-            "=== ytm-player diagnostics ===",
+            "=== muse-backend diagnostics ===",
             "=== Paths ===",
             "=== Process status ===",
             "=== MPRIS / media keys ===",
@@ -382,17 +382,24 @@ class TestArgvIsYtm:
         # script path in argv[1]. This is the shape every pip/AUR install has.
         from ytm_player.utils.doctor import _argv_is_ytm
 
-        assert _argv_is_ytm(["/home/u/.venv/bin/python3", "/home/u/.venv/bin/ytm"])
+        assert _argv_is_ytm(
+            ["/home/u/.venv/bin/python3", "/home/u/.venv/bin/muse-backend", "serve"]
+        )
 
     def test_bare_ytm(self):
         from ytm_player.utils.doctor import _argv_is_ytm
 
-        assert _argv_is_ytm(["/usr/bin/ytm"])
+        assert _argv_is_ytm(["/usr/bin/muse-backend", "serve"])
 
     def test_python_dash_m(self):
         from ytm_player.utils.doctor import _argv_is_ytm
 
-        assert _argv_is_ytm(["/usr/bin/python3", "-m", "ytm_player"])
+        assert _argv_is_ytm(["/usr/bin/python3", "-m", "ytm_player", "serve"])
+
+    def test_short_lived_command_is_not_server(self):
+        from ytm_player.utils.doctor import _argv_is_ytm
+
+        assert not _argv_is_ytm(["/usr/bin/muse-backend", "status"])
 
     def test_editor_on_repo_is_not_ytm(self):
         from ytm_player.utils.doctor import _argv_is_ytm

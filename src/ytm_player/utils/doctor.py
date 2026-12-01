@@ -98,13 +98,13 @@ def _mpris_status() -> str:
         "MPRIS: UNAVAILABLE — dbus-fast is missing or failed to load (it's a "
         "Linux core dependency, so this install is broken/partial; an "
         "incompatible dbus-fast build logs the failure to ytm.log — see the "
-        "recent-errors section below). Fix: reinstall ytm-player "
-        "(pip install --force-reinstall ytm-player), or pip install dbus-fast."
+        "recent-errors section below). Fix: reinstall muse-backend "
+        "(pip install --force-reinstall muse-backend), or pip install dbus-fast."
     )
 
 
 def _argv_is_ytm(argv: list[str]) -> bool:
-    """True when *argv* is a real ytm-player entry point.
+    """True when *argv* starts the foreground backend.
 
     Matches the `ytm` console script (which the kernel launches as
     ``python /…/bin/ytm`` — interpreter in argv[0], script path in argv[1])
@@ -113,11 +113,13 @@ def _argv_is_ytm(argv: list[str]) -> bool:
     …/ytm_player/… (e.g. an editor with the repo open).
     """
     head_names = [Path(a).name for a in argv[:2]]
-    return "ytm" in head_names or "ytm_player" in argv
+    return (
+        any(name in {"ytm", "muse-backend"} for name in head_names) or "ytm_player" in argv
+    ) and "serve" in argv
 
 
 def _running_status() -> str:
-    """Best-effort check whether a ytm TUI process is currently running.
+    """Best-effort check whether a backend process is currently running.
 
     Uses /proc on Linux (no psutil dependency); on other platforms or if
     /proc is unavailable, returns a 'cannot determine' marker.
@@ -237,7 +239,7 @@ def _crash_staleness_note(content: str, current_version: str) -> str | None:
     try:
         if Version(crash_version) < Version(current_version):
             return (
-                f"⚠ This crash was recorded by ytm-player {crash_version}, "
+                f"⚠ This crash was recorded by muse-backend {crash_version}, "
                 f"older than the installed {current_version} — it may already be "
                 "fixed. Reproduce on the current version before reporting."
             )
@@ -264,7 +266,7 @@ def gather_diagnostics() -> str:
 
     sections: list[str] = []
 
-    sections.append("=== ytm-player diagnostics ===")
+    sections.append("=== muse-backend diagnostics ===")
     sections.append(f"Version: {__version__}")
     sections.append(
         f"Python:  {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
