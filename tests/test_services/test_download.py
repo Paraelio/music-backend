@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import sys
 import threading
 from pathlib import Path
 from unittest.mock import Mock
@@ -232,7 +231,7 @@ async def test_real_download_publishes_only_after_success_and_cleans_its_stage(
 
 
 @pytest.mark.skipif(
-    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    os.geteuid() == 0,
     reason="needs POSIX permission bits enforced for this user",
 )
 async def test_unwritable_parent_returns_a_failed_result(tmp_path):

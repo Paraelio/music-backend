@@ -18,7 +18,6 @@ import errno
 import hashlib
 import json
 import os
-import sys
 import threading
 from http.cookiejar import Cookie
 from pathlib import Path
@@ -361,7 +360,7 @@ class TestAtomicWrite:
         victim.write_text("PRECIOUS", encoding="utf-8")
         try:
             mgr.auth_file.symlink_to(victim)
-        except OSError as exc:  # pragma: no cover - Windows without the privilege
+        except OSError as exc:  # pragma: no cover - restricted environments
             pytest.skip(f"cannot create a symlink here: {exc}")
         monkeypatch.setattr(mgr, "_probe_payload", lambda payload, slot: A)
         _paste(monkeypatch, HEADERS_A)
@@ -1074,7 +1073,6 @@ class TestReadVouchedStreamJar:
         assert record_reads[0] == 6  # three attempts
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_lock_file_and_written_files_are_private(tmp_path):
     mgr = _mgr(tmp_path)
     assert _commit(mgr, HEADERS_A, A)

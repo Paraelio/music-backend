@@ -217,7 +217,7 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
         assert await service.get_home() is None
         refresh.assert_not_called()
 
-        if sys.platform != "win32" and os.geteuid() != 0:
+        if os.geteuid() != 0:
             # An unopenable lock file proves nothing about other holders.
             os.chmod(mgr._lock_path, 0)
             try:

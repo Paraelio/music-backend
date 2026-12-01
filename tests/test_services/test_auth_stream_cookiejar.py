@@ -19,7 +19,6 @@ write to the developer's/CI's actual ~/.config/muse-backend/.
 from __future__ import annotations
 
 import json
-import sys
 import time
 from http.cookiejar import Cookie, MozillaCookieJar
 from pathlib import Path
@@ -130,7 +129,7 @@ def test_symlink_target_is_not_followed(tmp_path):
     victim.write_text("do not touch")
     try:
         stream_cookies_file.symlink_to(victim)
-    except OSError as exc:  # pragma: no cover - Windows without the privilege
+    except OSError as exc:  # pragma: no cover - restricted environments
         pytest.skip(f"cannot create a symlink here: {exc}")
 
     auth = _make_auth(tmp_path, stream_cookies_file=stream_cookies_file)
@@ -267,7 +266,6 @@ def test_extract_and_save_from_cookies_file_threads_wide_jar_to_stream_cookiejar
 # ── Step 3: file mode ────────────────────────────────────────────────────────
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="NTFS ignores POSIX mode bits")
 def test_file_mode_is_secure(tmp_path):
     auth = AuthManager(
         config_dir=tmp_path,
