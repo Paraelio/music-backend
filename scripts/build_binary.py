@@ -26,6 +26,8 @@ def main() -> None:
             "PIL",
             "--collect-all",
             "ytm_player",
+            "--collect-data",
+            "ytmusicapi",
             str(root / "scripts" / "binary_entry.py"),
         ],
         cwd=root,

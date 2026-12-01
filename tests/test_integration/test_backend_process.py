@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes.util
+import importlib.resources
 import json
 import os
 import shutil
@@ -14,6 +15,22 @@ import time
 from pathlib import Path
 
 import pytest
+
+
+def test_binary_contains_ytmusic_translations():
+    executable = os.environ.get("MUSE_TEST_BINARY")
+    if not executable:
+        pytest.skip("requires a built executable")
+    readers = pytest.importorskip("PyInstaller.archive.readers")
+    archive = readers.CArchiveReader(executable)
+    locales = importlib.resources.files("ytmusicapi").joinpath("locales")
+    expected = {
+        f"ytmusicapi/locales/{language.name}/LC_MESSAGES/base.mo"
+        for language in locales.iterdir()
+        if language.joinpath("LC_MESSAGES", "base.mo").is_file()
+    }
+    assert expected
+    assert expected <= {name.replace("\\", "/") for name in archive.toc}
 
 
 def _request(path: Path, command: str, args: dict | None = None) -> dict:
