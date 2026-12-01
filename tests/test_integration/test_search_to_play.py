@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-from ytm_player.services.history import HistoryManager
-from ytm_player.services.player import Player, PlayerEvent
-from ytm_player.services.stream import StreamInfo, StreamResolver
-from ytm_player.utils.formatting import normalize_tracks
+from muse_backend.services.history import HistoryManager
+from muse_backend.services.player import Player, PlayerEvent
+from muse_backend.services.stream import StreamInfo, StreamResolver
+from muse_backend.utils.formatting import normalize_tracks
 
 
 async def test_search_then_queue_then_play_logs_history(

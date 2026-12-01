@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from ytm_player.services.download import DownloadResult, DownloadService
+from muse_backend.services.download import DownloadResult, DownloadService
 
 
 class TestDownloadResult:

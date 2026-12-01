@@ -1,4 +1,4 @@
-"""Tests for ytm_player.services.macos_media."""
+"""Tests for muse_backend.services.macos_media."""
 
 # ruff: noqa: N802
 
@@ -8,9 +8,9 @@ import asyncio
 import logging
 from unittest.mock import AsyncMock, patch
 
-import ytm_player.services.macos_media as macos_media
-from ytm_player.services import _dispatch
-from ytm_player.services.macos_media import MacOSMediaService
+import muse_backend.services.macos_media as macos_media
+from muse_backend.services import _dispatch
+from muse_backend.services.macos_media import MacOSMediaService
 
 
 class _FakeCommand:
@@ -125,7 +125,7 @@ class TestStart:
     async def test_noop_when_framework_missing(self, caplog) -> None:
         svc = MacOSMediaService()
         with (
-            patch("ytm_player.services.macos_media._MEDIA_PLAYER_AVAILABLE", False),
+            patch("muse_backend.services.macos_media._MEDIA_PLAYER_AVAILABLE", False),
             caplog.at_level(logging.INFO),
         ):
             await svc.start({}, asyncio.get_running_loop())
@@ -145,8 +145,8 @@ class TestStart:
         svc = MacOSMediaService()
 
         with (
-            patch("ytm_player.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
-            patch("ytm_player.services.macos_media._MP", _FakeMediaPlayerModule),
+            patch("muse_backend.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
+            patch("muse_backend.services.macos_media._MP", _FakeMediaPlayerModule),
         ):
             await svc.start(callbacks, asyncio.get_running_loop())
             assert svc._running is True
@@ -170,8 +170,8 @@ class TestStart:
         svc = MacOSMediaService()
         try:
             with (
-                patch("ytm_player.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
-                patch("ytm_player.services.macos_media._MP", _FakeMediaPlayerModule),
+                patch("muse_backend.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
+                patch("muse_backend.services.macos_media._MP", _FakeMediaPlayerModule),
             ):
                 await svc.start({}, asyncio.get_running_loop())
             assert _dispatch._dispatch_context is not None
@@ -185,9 +185,9 @@ class TestStart:
         svc = MacOSMediaService()
 
         with (
-            patch("ytm_player.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
-            patch("ytm_player.services.macos_media._MP", _FakeMediaPlayerModule),
-            patch("ytm_player.services.macos_media._FOUNDATION", _FakeFoundationModule),
+            patch("muse_backend.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
+            patch("muse_backend.services.macos_media._MP", _FakeMediaPlayerModule),
+            patch("muse_backend.services.macos_media._FOUNDATION", _FakeFoundationModule),
         ):
             await svc.start({}, asyncio.get_running_loop())
             await asyncio.sleep(0)
@@ -218,8 +218,8 @@ class TestNowPlayingUpdates:
         svc = MacOSMediaService()
 
         with (
-            patch("ytm_player.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
-            patch("ytm_player.services.macos_media._MP", _FakeMediaPlayerModule),
+            patch("muse_backend.services.macos_media._MEDIA_PLAYER_AVAILABLE", True),
+            patch("muse_backend.services.macos_media._MP", _FakeMediaPlayerModule),
         ):
             await svc.start(callbacks, asyncio.get_running_loop())
             await svc.update_metadata("Song", "Artist", "Album", 180_000_000)

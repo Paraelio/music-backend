@@ -17,7 +17,7 @@ def make_ytmusic_service(**overrides):
     keyword ``overrides`` to deviate a single attribute, e.g.
     ``make_ytmusic_service(_ytm=None)`` to exercise the lazy client path.
     """
-    from ytm_player.services.ytmusic import YTMusicService
+    from muse_backend.services.ytmusic import YTMusicService
 
     svc = YTMusicService.__new__(YTMusicService)
     svc._auth_path = MagicMock()
@@ -104,6 +104,6 @@ def sample_tracks() -> list[dict]:
 
 @pytest.fixture
 def queue_manager():
-    from ytm_player.services.queue import QueueManager
+    from muse_backend.services.queue import QueueManager
 
     return QueueManager()

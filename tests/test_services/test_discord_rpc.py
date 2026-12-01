@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from types import ModuleType, SimpleNamespace
 
-from ytm_player.services.discord_rpc import DEFAULT_DISCORD_CLIENT_ID, DiscordRPC
+from muse_backend.services.discord_rpc import DEFAULT_DISCORD_CLIENT_ID, DiscordRPC
 
 
 def _install_fake_pypresence(monkeypatch):

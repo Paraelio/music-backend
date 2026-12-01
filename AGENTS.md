@@ -5,7 +5,7 @@
 - This repository is a local, interface-independent YouTube Music backend. Keep
   playback and account logic independent of any particular frontend or toolkit.
 - The public process and executable are named `muse-backend`. The Python package
-  is currently `ytm_player`. Existing configuration, cache, session, and IPC
+  is currently `muse_backend`. Existing configuration, cache, session, and IPC
   paths retain their legacy names for compatibility; do not change them without
   an explicit migration plan that preserves existing data.
 - Linux is the primary validated platform. Preserve platform-specific behavior
@@ -30,7 +30,7 @@
 
 ## Architecture
 
-- `src/ytm_player/cli.py`: CLI and process entry points; `server.py`: service
+- `src/muse_backend/cli.py`: CLI and process entry points; `server.py`: service
   lifecycle and cleanup.
 - `backend.py`, `session.py`, and `services/queue.py`: playback coordination,
   persisted state, and queue behavior. `services/player.py` owns libmpv.

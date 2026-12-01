@@ -4,13 +4,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 from click.testing import CliRunner
 
-from ytm_player.cli import main
+from muse_backend.cli import main
 
 
 def test_second_instance_is_refused(monkeypatch):
-    monkeypatch.setattr("ytm_player.cli.try_claim_pid", lambda: 12345)
+    monkeypatch.setattr("muse_backend.cli.try_claim_pid", lambda: 12345)
     initialize = MagicMock()
-    monkeypatch.setattr("ytm_player.cli.ensure_dirs", initialize)
+    monkeypatch.setattr("muse_backend.cli.ensure_dirs", initialize)
     result = CliRunner().invoke(main, ["serve"])
     assert result.exit_code == 1
     assert "already running (PID 12345;" in result.stderr
@@ -18,12 +18,12 @@ def test_second_instance_is_refused(monkeypatch):
 
 
 def test_launch_releases_pid_on_exit(monkeypatch):
-    import ytm_player.ipc as ipc
-    import ytm_player.server as server
+    import muse_backend.ipc as ipc
+    import muse_backend.server as server
 
-    monkeypatch.setattr("ytm_player.cli.try_claim_pid", lambda: None)
-    monkeypatch.setattr("ytm_player.cli.setup_logging", lambda **kwargs: None)
-    monkeypatch.setattr("ytm_player.cli.install_excepthooks", lambda **kwargs: None)
+    monkeypatch.setattr("muse_backend.cli.try_claim_pid", lambda: None)
+    monkeypatch.setattr("muse_backend.cli.setup_logging", lambda **kwargs: None)
+    monkeypatch.setattr("muse_backend.cli.install_excepthooks", lambda **kwargs: None)
     cleanup = MagicMock()
     monkeypatch.setattr(ipc, "remove_pid", cleanup)
     run = AsyncMock()

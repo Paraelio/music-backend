@@ -38,8 +38,8 @@ def _on_main_thread() -> bool:
 def dock() -> dict[str, Any]:
     """Apply the accessory policy, read it back, restore the previous one."""
     appkit = _framework("AppKit")
-    from ytm_player.services import macos_app
-    from ytm_player.services.macos_app import hide_dock_icon
+    from muse_backend.services import macos_app
+    from muse_backend.services.macos_app import hide_dock_icon
 
     app = appkit.NSApplication.sharedApplication()
     previous = int(app.activationPolicy())
@@ -60,8 +60,8 @@ def dock() -> dict[str, Any]:
 async def _media() -> dict[str, Any]:
     mp = _framework("MediaPlayer")
     foundation = _framework("Foundation")
-    from ytm_player.services import macos_media
-    from ytm_player.services.macos_media import MacOSMediaService
+    from muse_backend.services import macos_media
+    from muse_backend.services.macos_media import MacOSMediaService
 
     center = mp.MPNowPlayingInfoCenter.defaultCenter()
     result: dict[str, Any] = {

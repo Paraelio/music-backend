@@ -7,10 +7,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from ytm_player.services.auth import AuthManager
+from muse_backend.services.auth import AuthManager
 
-_PATCH_SAPISID = patch("ytm_player.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
-_PATCH_AUTH = patch("ytm_player.services.auth.get_authorization", return_value="SAPISIDHASH fake")
+_PATCH_SAPISID = patch("muse_backend.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
+_PATCH_AUTH = patch("muse_backend.services.auth.get_authorization", return_value="SAPISIDHASH fake")
 
 
 def _make_cookie(name: str, value: str = "val", domain: str = ".youtube.com"):
@@ -49,7 +49,7 @@ def test_single_account_auto_selected(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -73,7 +73,7 @@ def test_single_account_at_index_1_is_found(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -96,7 +96,7 @@ def test_no_valid_accounts_returns_false(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -114,7 +114,7 @@ def test_account_info_exception_returns_false(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -144,7 +144,7 @@ def test_multiple_accounts_prompts_user_and_picks_choice(tmp_path, monkeypatch):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -172,7 +172,7 @@ def test_multiple_accounts_user_picks_first(tmp_path, monkeypatch):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -201,7 +201,7 @@ def test_multiple_accounts_retries_on_invalid_input(tmp_path, monkeypatch):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -239,7 +239,7 @@ def test_tracking_cookies_excluded_from_auth_header(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -272,7 +272,7 @@ def test_always_probes_all_ten_indices_by_default(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -299,7 +299,7 @@ def test_probes_custom_slots(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=6)
 
@@ -326,7 +326,7 @@ def test_default_ten_slots_discovers_account_in_slot_7(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -353,7 +353,7 @@ def test_custom_slots_discovers_account_in_slot_12(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=15)
 
@@ -383,7 +383,7 @@ def test_multiple_accounts_selects_account_in_slot_7(tmp_path, monkeypatch):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True)
 
@@ -401,8 +401,8 @@ def test_setup_interactive_browser_forwards_slots_to_save_cookies(tmp_path):
     cookie = _make_cookie("SAPISID", "secret")
 
     with (
-        patch("ytm_player.services.auth._extract_browser_jar", return_value=[cookie]),
-        patch("ytm_player.services.auth._patch_yt_dlp_browsers"),
+        patch("muse_backend.services.auth._extract_browser_jar", return_value=[cookie]),
+        patch("muse_backend.services.auth._patch_yt_dlp_browsers"),
         patch.object(auth, "_save_youtube_cookies", return_value=True) as mock_save,
     ):
         result = auth.setup_interactive(browser="firefox", slots=8)
@@ -427,10 +427,10 @@ def test_setup_interactive_browser_probes_custom_slots_end_to_end(tmp_path):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth._extract_browser_jar", return_value=[cookie]),
-        patch("ytm_player.services.auth._patch_yt_dlp_browsers"),
-        patch("ytm_player.services.auth._build_stream_cookiejar", return_value=b"# cookies"),
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth._extract_browser_jar", return_value=[cookie]),
+        patch("muse_backend.services.auth._patch_yt_dlp_browsers"),
+        patch("muse_backend.services.auth._build_stream_cookiejar", return_value=b"# cookies"),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth.setup_interactive(browser="firefox", slots=8)
 
@@ -467,7 +467,7 @@ def test_recovery_hint_zero_accounts_below_max_slots(tmp_path, capsys):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=10)
 
@@ -487,7 +487,7 @@ def test_recovery_hint_zero_accounts_singular_slot(tmp_path, capsys):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=1)
 
@@ -507,7 +507,7 @@ def test_recovery_hint_zero_accounts_boundary_slots(tmp_path, capsys):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=28)
 
@@ -526,7 +526,7 @@ def test_recovery_hint_zero_accounts_at_max_slots(tmp_path, capsys):
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", return_value=mock_ytm),
+        patch("muse_backend.services.auth.YTMusic", return_value=mock_ytm),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=30)
 
@@ -555,7 +555,7 @@ def test_recovery_hint_multiple_accounts_step_consistency(tmp_path, monkeypatch,
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=5)
 
@@ -582,7 +582,7 @@ def test_recovery_hint_multiple_accounts_at_max_slots(tmp_path, monkeypatch, cap
     with (
         _PATCH_SAPISID,
         _PATCH_AUTH,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_ytmusic_factory),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_ytmusic_factory),
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, slots=30)
 

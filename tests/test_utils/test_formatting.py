@@ -1,10 +1,10 @@
-"""Tests for ytm_player.utils.formatting."""
+"""Tests for muse_backend.utils.formatting."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ytm_player.utils.formatting import (
+from muse_backend.utils.formatting import (
     VALID_VIDEO_ID,
     build_playlist_subtitle,
     clean_shelf_title,

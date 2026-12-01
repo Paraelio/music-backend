@@ -7,7 +7,7 @@ twice, and go away with that entry. They never enter the track dicts.
 
 from __future__ import annotations
 
-from ytm_player.services.queue import QueueManager
+from muse_backend.services.queue import QueueManager
 
 
 def _track(video_id: str, title: str = "T") -> dict:

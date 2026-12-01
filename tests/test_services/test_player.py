@@ -15,7 +15,7 @@ import pytest
 @pytest.fixture
 def player(monkeypatch):
     """Construct a Player with mpv fully mocked, reset singleton on teardown."""
-    from ytm_player.services.player import Player
+    from muse_backend.services.player import Player
 
     # Reset the singleton so each test gets a fresh instance.
     Player._instance = None
@@ -25,7 +25,7 @@ def player(monkeypatch):
     mock_mpv_instance.volume = 80
     mock_mpv_instance.pause = False
     mock_mpv_class = MagicMock(return_value=mock_mpv_instance)
-    monkeypatch.setattr("ytm_player.services.player.mpv.MPV", mock_mpv_class)
+    monkeypatch.setattr("muse_backend.services.player.mpv.MPV", mock_mpv_class)
 
     p = Player()
     p._mpv = mock_mpv_instance
@@ -34,7 +34,7 @@ def player(monkeypatch):
 
 
 def test_failed_initialization_can_be_retried(monkeypatch):
-    from ytm_player.services.player import Player
+    from muse_backend.services.player import Player
 
     monkeypatch.setattr(Player, "_instance", None)
     mpv = MagicMock()
@@ -49,7 +49,7 @@ def test_failed_initialization_can_be_retried(monkeypatch):
 
 
 def test_concurrent_initialization_creates_one_native_player(monkeypatch):
-    from ytm_player.services.player import Player
+    from muse_backend.services.player import Player
 
     monkeypatch.setattr(Player, "_instance", None)
     entered, release = threading.Event(), threading.Event()
@@ -81,7 +81,7 @@ class TestPlayCurrentTrackLocking:
         mpv's end-file callback, which reads _current_track to decide
         whether to dispatch TRACK_END.
         """
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         # Pretend a previous track is still loaded.
         player._current_track = {"video_id": "prev", "title": "Prev"}
@@ -159,7 +159,7 @@ class TestTryRecoverState:
         """
         # Use the mpv proxy from services.player so this test works whether
         # libmpv is genuinely importable or replaced with the stub.
-        from ytm_player.services.player import mpv as _mpv
+        from muse_backend.services.player import mpv as _mpv
 
         # First mpv.play() raises ShutdownError; second succeeds.
         player._mpv.command = MagicMock(side_effect=_mpv.ShutdownError("simulated crash"))
@@ -193,7 +193,7 @@ class TestPlayerMpvLogHandler:
         """Verify _init_mpv passes log_handler=callable + loglevel='warn'."""
         from unittest.mock import MagicMock
 
-        from ytm_player.services.player import Player
+        from muse_backend.services.player import Player
 
         captured: dict[str, dict[str, object]] = {}
 
@@ -204,7 +204,7 @@ class TestPlayerMpvLogHandler:
             instance.pause = False
             return instance
 
-        monkeypatch.setattr("ytm_player.services.player.mpv.MPV", fake_mpv_ctor)
+        monkeypatch.setattr("muse_backend.services.player.mpv.MPV", fake_mpv_ctor)
 
         Player._instance = None
         try:
@@ -226,7 +226,7 @@ class TestPlayerMpvLogHandler:
         right level for each mpv level string."""
         from unittest.mock import MagicMock
 
-        from ytm_player.services.player import Player
+        from muse_backend.services.player import Player
 
         captured_handler: dict[str, object] = {}
 
@@ -237,7 +237,7 @@ class TestPlayerMpvLogHandler:
             instance.pause = False
             return instance
 
-        monkeypatch.setattr("ytm_player.services.player.mpv.MPV", fake_mpv_ctor)
+        monkeypatch.setattr("muse_backend.services.player.mpv.MPV", fake_mpv_ctor)
 
         Player._instance = None
         try:
@@ -248,13 +248,13 @@ class TestPlayerMpvLogHandler:
         handler = captured_handler.get("handler")
         assert callable(handler)
 
-        with caplog.at_level("DEBUG", logger="ytm_player.services.player"):
+        with caplog.at_level("DEBUG", logger="muse_backend.services.player"):
             handler("warn", "ao", "format mismatch detected")
             handler("error", "file", "cannot open")
             handler("info", "demuxer", "stream opened")
 
         # Each mpv level should appear with the mpv[prefix] format.
-        records = [r for r in caplog.records if r.name == "ytm_player.services.player"]
+        records = [r for r in caplog.records if r.name == "muse_backend.services.player"]
         messages = [r.getMessage() for r in records]
         assert any("mpv[ao]:" in m and "format mismatch" in m for m in messages), (
             f"warn message not routed: {messages!r}"
@@ -272,7 +272,7 @@ class TestSeekDispatch:
     requested target, clamped to [0, duration]."""
 
     async def test_seek_relative_dispatches_target(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player._mpv.time_pos = 30.0
         player._mpv.duration = 300.0
@@ -285,7 +285,7 @@ class TestSeekDispatch:
         player._mpv.seek.assert_called_once_with(15.0, reference="relative")
 
     async def test_seek_relative_clamps_below_zero(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player._mpv.time_pos = 5.0
         player._mpv.duration = 300.0
@@ -297,7 +297,7 @@ class TestSeekDispatch:
         assert received == [0.0]
 
     async def test_seek_relative_clamps_to_duration(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player._mpv.time_pos = 290.0
         player._mpv.duration = 300.0
@@ -309,7 +309,7 @@ class TestSeekDispatch:
         assert received == [300.0]
 
     async def test_seek_absolute_dispatches_target(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player._mpv.duration = 300.0
         received: list[float] = []
@@ -321,7 +321,7 @@ class TestSeekDispatch:
         player._mpv.seek.assert_called_once_with(90.0, reference="absolute")
 
     async def test_seek_absolute_unknown_duration_does_not_clamp(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player._mpv.duration = None  # duration unknown → 0.0 → no upper clamp
         received: list[float] = []
@@ -337,8 +337,8 @@ class TestSeekDispatch:
         player._mpv.seek.assert_called_once_with(100.0, reference="absolute")
 
     async def test_seek_on_dead_mpv_does_not_dispatch(self, player):
-        from ytm_player.services.player import PlayerEvent
-        from ytm_player.services.player import mpv as _mpv
+        from muse_backend.services.player import PlayerEvent
+        from muse_backend.services.player import mpv as _mpv
 
         received: list[float] = []
         player.on(PlayerEvent.SEEK, received.append)
@@ -372,7 +372,7 @@ class _DeadMpv:
 
 def _dead_mpv() -> _DeadMpv:
     """A _DeadMpv that raises the module's real ShutdownError type."""
-    from ytm_player.services.player import mpv as _mpv
+    from muse_backend.services.player import mpv as _mpv
 
     return _DeadMpv(_mpv.ShutdownError("mpv is dead"))
 
@@ -390,7 +390,7 @@ def player_with_end_file(monkeypatch):
     function unchanged and records it, so the test can invoke the true
     ``_on_end_file`` closure (which closes over the Player's live state).
     """
-    from ytm_player.services.player import Player
+    from muse_backend.services.player import Player
 
     Player._instance = None
 
@@ -410,7 +410,7 @@ def player_with_end_file(monkeypatch):
 
     mock_mpv_instance.event_callback = event_callback
     monkeypatch.setattr(
-        "ytm_player.services.player.mpv.MPV",
+        "muse_backend.services.player.mpv.MPV",
         MagicMock(return_value=mock_mpv_instance),
     )
 
@@ -471,7 +471,7 @@ class TestTransportOps:
         player._mpv.seek.assert_called_once_with(0.0, reference="absolute")
 
     async def test_set_volume_clamps_high_and_dispatches(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         vols: list[int] = []
         player.on(PlayerEvent.VOLUME_CHANGE, lambda v: vols.append(v))
@@ -503,7 +503,7 @@ class TestDispatchBridge:
     """The _dispatch bridge from mpv's callback thread to the event loop."""
 
     async def test_sync_callback_runs_inline_without_loop(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         received: list = []
         player._loop = None
@@ -512,7 +512,7 @@ class TestDispatchBridge:
         assert received == [42], "sync callbacks must run inline when no loop is set"
 
     async def test_async_callback_dropped_without_loop(self, player, caplog):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         called: list = []
 
@@ -521,7 +521,7 @@ class TestDispatchBridge:
 
         player._loop = None
         player.on(PlayerEvent.TRACK_END, acb)
-        with caplog.at_level(logging.WARNING, logger="ytm_player.services.player"):
+        with caplog.at_level(logging.WARNING, logger="muse_backend.services.player"):
             player._dispatch(PlayerEvent.TRACK_END, "data")
         assert called == []
         assert any("Dropping async" in r.getMessage() for r in caplog.records), (
@@ -529,7 +529,7 @@ class TestDispatchBridge:
         )
 
     async def test_sync_callback_with_loop_bridges_via_threadsafe(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         received: list = []
         player.set_event_loop(asyncio.get_running_loop())
@@ -541,7 +541,7 @@ class TestDispatchBridge:
         assert received == [12.5]
 
     async def test_async_callback_with_loop_scheduled(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         received: list = []
 
@@ -571,7 +571,7 @@ class TestDispatchBridge:
         import contextvars
         import threading
 
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         marker: contextvars.ContextVar[str] = contextvars.ContextVar("marker")
         marker.set("present")
@@ -594,7 +594,7 @@ class TestDispatchBridge:
         assert seen == ["present"]
 
     async def test_callback_exception_is_isolated(self, player, caplog):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         good: list = []
 
@@ -604,7 +604,7 @@ class TestDispatchBridge:
         player._loop = None
         player.on(PlayerEvent.POSITION_CHANGE, bad)
         player.on(PlayerEvent.POSITION_CHANGE, lambda v: good.append(v))
-        with caplog.at_level(logging.ERROR, logger="ytm_player.services.player"):
+        with caplog.at_level(logging.ERROR, logger="muse_backend.services.player"):
             player._dispatch(PlayerEvent.POSITION_CHANGE, 1.0)  # must not raise
         assert good == [1.0], "a raising callback must not stop later callbacks"
         assert any("Failed to schedule" in r.getMessage() for r in caplog.records)
@@ -624,7 +624,7 @@ class TestEndFileIdentity:
 
     @pytest.mark.parametrize("reason", [0, 4])
     async def test_current_end_is_dispatched_once_with_attempt(self, player_with_end_file, reason):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player, end = player_with_end_file
         track = {"video_id": "abc"}
@@ -669,7 +669,7 @@ class TestEndFileIdentity:
         assert player.current_track is None
 
     async def test_many_old_events_do_not_swallow_current_eof(self, player_with_end_file):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player, end = player_with_end_file
         await player.play("url", {"video_id": "abc"}, attempt=3)
@@ -681,7 +681,7 @@ class TestEndFileIdentity:
         assert player._dispatch.call_args.args[0] == PlayerEvent.TRACK_END
 
     async def test_failed_load_does_not_swallow_later_eof(self, player_with_end_file):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player, end = player_with_end_file
         with patch.object(player, "_play_sync", side_effect=RuntimeError("boom")):
@@ -699,7 +699,7 @@ class TestEndFileIdentity:
     async def test_end_before_load_reply_is_attributed_to_that_load(
         self, player_with_end_file, reason
     ):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player, end = player_with_end_file
 
@@ -759,7 +759,7 @@ class TestTransportOpsShutdownGuard:
         assert player._current_track is None, "stop() must still clear state on a dead mpv"
 
     async def test_set_volume_swallows_shutdown_error_and_skips_dispatch(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         vols: list = []
         player.on(PlayerEvent.VOLUME_CHANGE, lambda v: vols.append(v))
@@ -785,7 +785,7 @@ class TestErrorPayload:
     """ERROR payloads carry the failed attempt's track and token (#135)."""
 
     def test_end_file_error_carries_track_and_attempt(self, player_with_end_file):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         player, on_end_file = player_with_end_file
         player._current_entry_id = 10
@@ -809,7 +809,7 @@ class TestErrorPayload:
         assert (player._current_track, player._current_attempt) == (track, 3)
 
     async def test_load_failure_is_reported_once_and_not_raised(self, player):
-        from ytm_player.services.player import PlayerEvent
+        from muse_backend.services.player import PlayerEvent
 
         errors: list = []
         player.on(PlayerEvent.ERROR, lambda payload: errors.append(payload))
@@ -837,7 +837,7 @@ class TestDockPolicyDispatch:
     def test_startup_applies_the_policy_directly_on_the_main_thread(self, player):
         seen: list[threading.Thread] = []
         with patch(
-            "ytm_player.services.player.hide_dock_icon",
+            "muse_backend.services.player.hide_dock_icon",
             side_effect=lambda: seen.append(threading.current_thread()) or True,
         ):
             player._init_mpv()
@@ -854,7 +854,7 @@ class TestDockPolicyDispatch:
             player._apply_dock_policy()
 
         with patch(
-            "ytm_player.services.player.hide_dock_icon",
+            "muse_backend.services.player.hide_dock_icon",
             side_effect=lambda: seen.append(threading.current_thread()) or True,
         ):
             await asyncio.to_thread(on_worker)
@@ -865,7 +865,7 @@ class TestDockPolicyDispatch:
 
     async def test_worker_thread_without_a_loop_skips_the_policy(self, player):
         assert player._loop is None
-        with patch("ytm_player.services.player.hide_dock_icon") as hide:
+        with patch("muse_backend.services.player.hide_dock_icon") as hide:
             await asyncio.to_thread(player._apply_dock_policy)
             await asyncio.sleep(0)
 
@@ -874,7 +874,7 @@ class TestDockPolicyDispatch:
     async def test_worker_thread_with_a_loop_off_the_main_thread_skips_the_policy(self, player):
         player.set_event_loop(asyncio.get_running_loop())
         player._loop_thread = threading.Thread()  # a loop that isn't on the main thread
-        with patch("ytm_player.services.player.hide_dock_icon") as hide:
+        with patch("muse_backend.services.player.hide_dock_icon") as hide:
             await asyncio.to_thread(player._apply_dock_policy)
             await asyncio.sleep(0)
 
@@ -882,7 +882,7 @@ class TestDockPolicyDispatch:
 
     async def test_mpv_recovery_from_the_play_worker_reaches_the_main_thread(self, player):
         """End to end: _play_sync's ShutdownError → _try_recover → _init_mpv, on a worker."""
-        from ytm_player.services.player import mpv as _mpv
+        from muse_backend.services.player import mpv as _mpv
 
         seen: list[threading.Thread] = []
         player.set_event_loop(asyncio.get_running_loop())
@@ -897,7 +897,7 @@ class TestDockPolicyDispatch:
 
         player._mpv.command.side_effect = flaky_loadfile
         with patch(
-            "ytm_player.services.player.hide_dock_icon",
+            "muse_backend.services.player.hide_dock_icon",
             side_effect=lambda: seen.append(threading.current_thread()) or True,
         ):
             await player.play("http://stream", {"video_id": "abc"})

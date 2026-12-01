@@ -21,9 +21,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ytm_player.services.player import Player
-from ytm_player.services.queue import QueueManager
-from ytm_player.services.ytmusic import YTMusicService
+from muse_backend.services.player import Player
+from muse_backend.services.queue import QueueManager
+from muse_backend.services.ytmusic import YTMusicService
 
 
 @pytest.fixture(autouse=True)
@@ -74,5 +74,5 @@ def mock_mpv(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     fake = MagicMock(name="fake_mpv_module")
     fake.MPV.return_value = MagicMock(name="fake_MPV_instance")
     fake.MPV.return_value.command.return_value = {"playlist_entry_id": 1}
-    monkeypatch.setattr("ytm_player.services.player.mpv", fake)
+    monkeypatch.setattr("muse_backend.services.player.mpv", fake)
     return fake

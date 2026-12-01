@@ -2,7 +2,7 @@
 
 dbus-fast is Linux-only — on Windows it raises AttributeError at import
 (socket.CMSG_LEN). Because app/_app.py imports MPRISService unconditionally,
-importing ytm_player.services.mpris must never pull in dbus_fast off Linux,
+importing muse_backend.services.mpris must never pull in dbus_fast off Linux,
 regardless of whether dbus-fast is present in the environment.
 
 On Linux, a broken dbus-fast build can also raise TypeError while the MPRIS
@@ -31,7 +31,7 @@ def _run_import_under_platform(platform: str) -> str:
         import sys
         sys.platform = {platform!r}
 
-        import ytm_player.services.mpris as mpris
+        import muse_backend.services.mpris as mpris
 
         # The platform gate must keep dbus unavailable...
         assert mpris._DBUS_AVAILABLE is False, "_DBUS_AVAILABLE should be False"
@@ -118,7 +118,7 @@ def test_mpris_import_degrades_on_broken_dbus_fast_build():
 
         sys.platform = "linux"
 
-        import ytm_player.services.mpris as mpris
+        import muse_backend.services.mpris as mpris
 
         assert mpris.DBUS_AVAILABLE is False, "broken build should degrade"
         assert mpris.MPRISService is not None

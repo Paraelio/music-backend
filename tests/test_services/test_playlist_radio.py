@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from muse_backend.services.ytmusic import YTMusicService
 from tests.conftest import make_ytmusic_service
-from ytm_player.services.ytmusic import YTMusicService
 
 
 def _make_raw_track(video_id: str = "abc123", title: str = "Song") -> dict:
@@ -77,7 +77,7 @@ async def test_get_playlist_radio_empty_response_logs_warning(
     with patch.object(service, "_call", new=AsyncMock(return_value={"tracks": []})):
         import logging
 
-        with caplog.at_level(logging.WARNING, logger="ytm_player.services.ytmusic"):
+        with caplog.at_level(logging.WARNING, logger="muse_backend.services.ytmusic"):
             tracks = await service.get_playlist_radio("PLempty")
 
     assert tracks == []

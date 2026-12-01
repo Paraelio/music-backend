@@ -6,7 +6,7 @@ import json
 import time
 from unittest.mock import patch
 
-from ytm_player.services.update_check import (
+from muse_backend.services.update_check import (
     _is_newer,
     check_for_update,
 )
@@ -54,7 +54,7 @@ class TestCacheShape:
         cache = tmp_path / "update_check.json"
         cache.write_text("[]", encoding="utf-8")
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.7.0",
         ) as fetch:
             result = check_for_update("1.6.0", cache)
@@ -68,7 +68,7 @@ class TestCacheShape:
             encoding="utf-8",
         )
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.7.0",
         ) as fetch:
             result = check_for_update("1.6.0", cache)
@@ -81,7 +81,7 @@ class TestCacheShape:
             json.dumps({"checked_at": time.time(), "latest": 5}),
             encoding="utf-8",
         )
-        with patch("ytm_player.services.update_check._fetch_latest_from_pypi") as fetch:
+        with patch("muse_backend.services.update_check._fetch_latest_from_pypi") as fetch:
             result = check_for_update("1.6.0", cache)
         assert result is None
         fetch.assert_not_called()
@@ -94,7 +94,7 @@ class TestCheckForUpdate:
             json.dumps({"checked_at": time.time(), "latest": "1.7.0"}),
             encoding="utf-8",
         )
-        with patch("ytm_player.services.update_check._fetch_latest_from_pypi") as fetch:
+        with patch("muse_backend.services.update_check._fetch_latest_from_pypi") as fetch:
             result = check_for_update("1.6.0", cache)
         assert result == "1.7.0"
         fetch.assert_not_called()
@@ -115,7 +115,7 @@ class TestCheckForUpdate:
             encoding="utf-8",
         )
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.7.0",
         ):
             result = check_for_update("1.6.0", cache)
@@ -127,7 +127,7 @@ class TestCheckForUpdate:
     def test_no_cache_file_triggers_fetch(self, tmp_path):
         cache = tmp_path / "missing.json"
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.7.0",
         ):
             result = check_for_update("1.6.0", cache)
@@ -137,7 +137,7 @@ class TestCheckForUpdate:
     def test_network_failure_returns_none(self, tmp_path):
         cache = tmp_path / "missing.json"
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value=None,
         ):
             result = check_for_update("1.6.0", cache)
@@ -149,7 +149,7 @@ class TestCheckForUpdate:
         """Should not surface an "update" if PyPI has an older version (e.g. yanked)."""
         cache = tmp_path / "missing.json"
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.5.0",
         ):
             result = check_for_update("1.6.0", cache)
@@ -165,7 +165,7 @@ class TestCheckForUpdate:
             encoding="utf-8",
         )
         with patch(
-            "ytm_player.services.update_check._fetch_latest_from_pypi",
+            "muse_backend.services.update_check._fetch_latest_from_pypi",
             return_value="1.7.0",
         ):
             result = check_for_update("1.6.0", cache)

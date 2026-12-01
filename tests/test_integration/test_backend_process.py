@@ -50,7 +50,7 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
 def _run_child(config: Path, runtime: Path, detached: bool) -> None:
     socket_path = runtime / "ytm-player.sock"
     executable = os.environ.get("MUSE_TEST_BINARY")
-    command = [executable] if executable else [sys.executable, "-m", "ytm_player"]
+    command = [executable] if executable else [sys.executable, "-m", "muse_backend"]
     process = subprocess.Popen([*command, "serve"])
     try:
         deadline = time.monotonic() + 15

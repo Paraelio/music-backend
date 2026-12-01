@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ytm_player.state_changes import StateChanges
+from muse_backend.state_changes import StateChanges
 
 
 async def test_waiters_wake_together_on_player_event():

@@ -17,8 +17,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ytm_player.config.settings import Settings
-from ytm_player.services.stream import StreamInfo, StreamResolver, _detect_stream_cookies
+from muse_backend.config.settings import Settings
+from muse_backend.services.stream import StreamInfo, StreamResolver, _detect_stream_cookies
 
 
 @pytest.fixture(autouse=True)
@@ -28,12 +28,12 @@ def _no_real_cookie_detection(monkeypatch, tmp_path):
     files a jar is checked against are pointed at a scratch pair shaped like
     an install that has not committed since upgrading (auth.json present, no
     account.json), so an injected jar is accepted under the legacy rule."""
-    monkeypatch.setattr("ytm_player.services.stream._detect_stream_cookies", lambda: None)
+    monkeypatch.setattr("muse_backend.services.stream._detect_stream_cookies", lambda: None)
     session_dir = tmp_path / "session"
     session_dir.mkdir()
     (session_dir / "auth.json").write_text('{"cookie": "SAPISID=x"}', encoding="utf-8")
     monkeypatch.setattr(
-        "ytm_player.services.stream._detect_session_record",
+        "muse_backend.services.stream._detect_session_record",
         lambda: (str(session_dir / "auth.json"), str(session_dir / "account.json")),
     )
 
@@ -42,12 +42,12 @@ class TestDetectStreamCookies:
     def test_returns_path_when_file_exists(self, tmp_path, monkeypatch):
         cookiefile = tmp_path / "stream_cookies.txt"
         cookiefile.write_text("# cookies\n")
-        monkeypatch.setattr("ytm_player.config.paths.STREAM_COOKIES_FILE", cookiefile)
+        monkeypatch.setattr("muse_backend.config.paths.STREAM_COOKIES_FILE", cookiefile)
         assert _detect_stream_cookies() == str(cookiefile)
 
     def test_returns_none_when_file_missing(self, tmp_path, monkeypatch):
         cookiefile = tmp_path / "stream_cookies.txt"
-        monkeypatch.setattr("ytm_player.config.paths.STREAM_COOKIES_FILE", cookiefile)
+        monkeypatch.setattr("muse_backend.config.paths.STREAM_COOKIES_FILE", cookiefile)
         assert _detect_stream_cookies() is None
 
 
@@ -55,7 +55,7 @@ class TestResolveSyncShortCircuit:
     def test_keeps_retrying_for_ordinary_failures(self, monkeypatch):
         """Ordinary failures get the full retry budget — this must not regress."""
         resolver = StreamResolver()
-        monkeypatch.setattr("ytm_player.services.stream.time.sleep", lambda _: None)
+        monkeypatch.setattr("muse_backend.services.stream.time.sleep", lambda _: None)
 
         call_count = 0
 
@@ -283,7 +283,7 @@ class TestAvailableAtRecorded:
         # The clock sits before every available_at below, so a sleep in the
         # worker would have something to wait for.
         fake_time = SimpleNamespace(time=lambda: 1000.0, sleep=MagicMock())
-        with patch("ytm_player.services.stream.time", fake_time):
+        with patch("muse_backend.services.stream.time", fake_time):
             result = resolver._try_resolve("https://example.com", "abc12345678", 0)
         fake_time.sleep.assert_not_called()
         assert result is not None
@@ -335,13 +335,13 @@ class TestStreamCookiejarLoading:
         settings = Settings()
         settings.yt_dlp.use_session_cookies = session
         settings.yt_dlp.cookies_file = cookies_file
-        monkeypatch.setattr("ytm_player.services.stream.get_settings", lambda: settings)
+        monkeypatch.setattr("muse_backend.services.stream.get_settings", lambda: settings)
         return settings
 
     def test_build_ydl_opts_never_injects_cookiefile(self, tmp_path, monkeypatch):
         self._settings(monkeypatch, session=True)
         jar = self._jar(tmp_path)
-        with patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)):
+        with patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)):
             opts = StreamResolver()._build_ydl_opts()
         assert "cookiefile" not in opts
         assert "cookiesfrombrowser" not in opts
@@ -351,7 +351,7 @@ class TestStreamCookiejarLoading:
         jar = self._jar(tmp_path)
         fake_class = MagicMock()
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
@@ -365,7 +365,7 @@ class TestStreamCookiejarLoading:
         jar = self._jar(tmp_path)
         fake_class = MagicMock()
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
@@ -385,7 +385,7 @@ class TestStreamCookiejarLoading:
         self._settings(monkeypatch, session=True)
         fake_class = MagicMock()
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=None),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=None),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
@@ -398,12 +398,12 @@ class TestStreamCookiejarLoading:
         jar = self._jar(tmp_path)
         fake_class = MagicMock()
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
             ydl = resolver._get_ydl()
-        from ytm_player.services.yt_dlp_options import normalize_cookiefile
+        from muse_backend.services.yt_dlp_options import normalize_cookiefile
 
         opts = fake_class.call_args.args[0]
         assert opts["cookiefile"] == normalize_cookiefile("/home/user/manual_cookies.txt")
@@ -417,7 +417,7 @@ class TestStreamCookiejarLoading:
         jar = self._jar(tmp_path)
         fake_class = MagicMock(side_effect=lambda opts: MagicMock())
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
@@ -441,7 +441,7 @@ class TestStreamCookiejarLoading:
         jar = self._jar(tmp_path)
         fake_class = MagicMock(side_effect=lambda opts: MagicMock())
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", fake_class),
         ):
             resolver = StreamResolver()
@@ -456,9 +456,9 @@ class TestStreamCookiejarLoading:
         instance = MagicMock()
         instance.cookiejar.load.side_effect = OSError("unreadable")
         with (
-            patch("ytm_player.services.stream._detect_stream_cookies", return_value=str(jar)),
+            patch("muse_backend.services.stream._detect_stream_cookies", return_value=str(jar)),
             patch("yt_dlp.YoutubeDL", return_value=instance),
-            caplog.at_level("WARNING", logger="ytm_player.services.stream"),
+            caplog.at_level("WARNING", logger="muse_backend.services.stream"),
         ):
             ydl = StreamResolver()._get_ydl()
         assert ydl is instance
@@ -498,8 +498,8 @@ class TestClientAndFormatSelection:
 
     def test_player_client_is_default_and_android(self, monkeypatch):
         settings = Settings()
-        monkeypatch.setattr("ytm_player.services.stream.get_settings", lambda: settings)
-        with patch("ytm_player.services.stream._detect_stream_cookies", return_value=None):
+        monkeypatch.setattr("muse_backend.services.stream.get_settings", lambda: settings)
+        with patch("muse_backend.services.stream._detect_stream_cookies", return_value=None):
             opts = StreamResolver()._build_ydl_opts()
         assert opts["extractor_args"]["youtube"]["player_client"] == ["default", "android"]
 
@@ -507,7 +507,7 @@ class TestClientAndFormatSelection:
         """bestaudio first (real audio-only formats on authenticated
         resolves), then a combined audio+video format so clients that expose
         no audio-only stream still resolve to something playable."""
-        from ytm_player.services.stream import QUALITY_FORMATS
+        from muse_backend.services.stream import QUALITY_FORMATS
 
         assert QUALITY_FORMATS == {
             "high": "bestaudio/best[vcodec!=none][acodec!=none]",
@@ -516,9 +516,9 @@ class TestClientAndFormatSelection:
         }
 
         settings = Settings()
-        monkeypatch.setattr("ytm_player.services.stream.get_settings", lambda: settings)
+        monkeypatch.setattr("muse_backend.services.stream.get_settings", lambda: settings)
         for tier, selector in QUALITY_FORMATS.items():
-            with patch("ytm_player.services.stream._detect_stream_cookies", return_value=None):
+            with patch("muse_backend.services.stream._detect_stream_cookies", return_value=None):
                 opts = StreamResolver(tier)._build_ydl_opts()
             assert opts["format"] == selector
 
@@ -528,7 +528,7 @@ class TestClientAndFormatSelection:
         no network I/O, pure syntax check."""
         import yt_dlp
 
-        from ytm_player.services.stream import QUALITY_FORMATS
+        from muse_backend.services.stream import QUALITY_FORMATS
 
         ydl = yt_dlp.YoutubeDL({"quiet": True})
         for selector in QUALITY_FORMATS.values():
@@ -570,10 +570,10 @@ class TestStreamCookiejarVouching:
         )
         settings = Settings()
         settings.yt_dlp.use_session_cookies = True
-        monkeypatch.setattr("ytm_player.services.stream.get_settings", lambda: settings)
-        monkeypatch.setattr("ytm_player.services.stream._detect_stream_cookies", lambda: str(jar))
+        monkeypatch.setattr("muse_backend.services.stream.get_settings", lambda: settings)
+        monkeypatch.setattr("muse_backend.services.stream._detect_stream_cookies", lambda: str(jar))
         monkeypatch.setattr(
-            "ytm_player.services.stream._detect_session_record",
+            "muse_backend.services.stream._detect_session_record",
             lambda: (str(auth), str(record)),
         )
         return jar, auth, record
@@ -598,7 +598,7 @@ class TestStreamCookiejarVouching:
         finally:
             patcher.stop()
         assert self._loaded(ydl) == self.JAR
-        from ytm_player.services.auth import read_vouched_stream_jar
+        from muse_backend.services.auth import read_vouched_stream_jar
 
         checked = read_vouched_stream_jar(str(jar), (str(auth), str(record)))
         assert resolver._ydl_cookiejar_sig == checked.signature
@@ -609,7 +609,7 @@ class TestStreamCookiejarVouching:
         self._pair(tmp_path, monkeypatch, vouched=False)
         resolver, patcher = self._resolver()
         try:
-            with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+            with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
                 first = resolver._get_ydl()
                 resolver._active_resolves -= 1
                 second = resolver._get_ydl()
@@ -647,7 +647,7 @@ class TestStreamCookiejarVouching:
         must not be described by the cached signature: the next _get_ydl
         sees a difference and rebuilds instead of keeping a stale jar."""
         jar, auth, record = self._pair(tmp_path, monkeypatch)
-        from ytm_player.services import auth as auth_module
+        from muse_backend.services import auth as auth_module
 
         real_read = auth_module.read_vouched_stream_jar
         snapshots = []

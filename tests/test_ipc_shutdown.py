@@ -3,11 +3,11 @@
 import asyncio
 import json
 
-from ytm_player.ipc import IPCServer
+from muse_backend.ipc import IPCServer
 
 
 async def test_stop_cancels_inflight_request(tmp_path, monkeypatch):
-    import ytm_player.config.paths as paths
+    import muse_backend.config.paths as paths
 
     monkeypatch.setattr(paths, "IPC_PORT_FILE", tmp_path / "port")
     entered = asyncio.Event()

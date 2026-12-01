@@ -16,12 +16,12 @@ import pytest
 
 _AUTH_FILE = os.environ.get("MUSE_LIVE_AUTH_FILE")
 _ENTRY = """
-from ytm_player.services import player as player_module
+from muse_backend.services import player as player_module
 original = player_module.mpv.MPV
 def null_audio(*args, **kwargs):
     return original(*args, ao="null", **kwargs)
 player_module.mpv.MPV = null_audio
-from ytm_player.cli import main
+from muse_backend.cli import main
 main()
 """
 

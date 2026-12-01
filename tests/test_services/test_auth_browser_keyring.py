@@ -12,7 +12,7 @@ import time
 from http.cookiejar import Cookie
 from unittest.mock import MagicMock
 
-from ytm_player.services.auth import _extract_browser_jar, _has_youtube_auth_cookies
+from muse_backend.services.auth import _extract_browser_jar, _has_youtube_auth_cookies
 
 
 def _cookie(domain=".youtube.com", name="__Secure-3PAPISID", value="token", expires=None):

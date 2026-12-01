@@ -15,8 +15,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
+from muse_backend.services import ytmusic as ytmusic_module
 from tests.conftest import make_ytmusic_service
-from ytm_player.services import ytmusic as ytmusic_module
 
 CHANNEL = "UCa1b2c3d4e5f6g7h8i9j0k1"
 OTHER = "UCz9y8x7w6v5u4t3s2r1q0p9"

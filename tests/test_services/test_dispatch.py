@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ytm_player.services import _dispatch
-from ytm_player.services._dispatch import capture_dispatch_context, dispatch_coro_threadsafe
+from muse_backend.services import _dispatch
+from muse_backend.services._dispatch import capture_dispatch_context, dispatch_coro_threadsafe
 
 
 async def test_holds_strong_task_ref_until_done():

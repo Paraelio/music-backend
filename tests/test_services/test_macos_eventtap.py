@@ -1,4 +1,4 @@
-"""Tests for ytm_player.services.macos_eventtap."""
+"""Tests for muse_backend.services.macos_eventtap."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ytm_player.services.macos_eventtap import MacOSEventTapService, _event_action
+from muse_backend.services.macos_eventtap import MacOSEventTapService, _event_action
 
 
 class _FakeNSEvent:
@@ -44,7 +44,7 @@ class TestEventAction:
 class TestTapCallback:
     async def test_start_returns_false_when_unavailable(self) -> None:
         svc = MacOSEventTapService()
-        with patch("ytm_player.services.macos_eventtap._EVENT_TAP_AVAILABLE", False):
+        with patch("muse_backend.services.macos_eventtap._EVENT_TAP_AVAILABLE", False):
             started = await svc.start({}, asyncio.get_running_loop())
         assert started is False
 
@@ -71,8 +71,8 @@ class TestTapCallback:
         )
 
         with (
-            patch("ytm_player.services.macos_eventtap.AppKit", fake_appkit),
-            patch("ytm_player.services.macos_eventtap.Quartz", fake_quartz),
+            patch("muse_backend.services.macos_eventtap.AppKit", fake_appkit),
+            patch("muse_backend.services.macos_eventtap.Quartz", fake_quartz),
         ):
             result = svc._tap_callback(None, 14, object(), None)
 
@@ -94,7 +94,7 @@ class TestTapCallback:
         )
         source_event = object()
 
-        with patch("ytm_player.services.macos_eventtap.Quartz", fake_quartz):
+        with patch("muse_backend.services.macos_eventtap.Quartz", fake_quartz):
             result = svc._tap_callback(None, 0xFFFFFFFE, source_event, None)
 
         assert result is source_event
@@ -117,7 +117,7 @@ class TestTapCallback:
         )
         source_event = object()
 
-        with patch("ytm_player.services.macos_eventtap.Quartz", fake_quartz):
+        with patch("muse_backend.services.macos_eventtap.Quartz", fake_quartz):
             result = svc._tap_callback(None, event_type, source_event, None)
 
         assert result is source_event
@@ -142,8 +142,8 @@ class TestTapCallback:
         )
 
         with (
-            patch("ytm_player.services.macos_eventtap.AppKit", fake_appkit),
-            patch("ytm_player.services.macos_eventtap.Quartz", fake_quartz),
+            patch("muse_backend.services.macos_eventtap.AppKit", fake_appkit),
+            patch("muse_backend.services.macos_eventtap.Quartz", fake_quartz),
         ):
             result = svc._tap_callback(None, 14, source_event, None)
 

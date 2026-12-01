@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ytm_player.services.player import Player, PlayerEvent
+from muse_backend.services.player import Player, PlayerEvent
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def native_player(monkeypatch):
     monkeypatch.setattr(Player, "_instance", None)
     native = MagicMock()
     native.command.return_value = {"playlist_entry_id": 10}
-    monkeypatch.setattr("ytm_player.services.player.mpv.MPV", lambda **kwargs: native)
+    monkeypatch.setattr("muse_backend.services.player.mpv.MPV", lambda **kwargs: native)
     return Player(), native
 
 

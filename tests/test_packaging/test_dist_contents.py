@@ -28,7 +28,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Without these the sdist could not build, install or run its own tests.
 REQUIRED_SDIST_FILES = (
-    "src/ytm_player/__init__.py",
+    "src/muse_backend/__init__.py",
     "tests/conftest.py",
     "scripts/build_binary.py",
     "scripts/binary_entry.py",
@@ -45,7 +45,7 @@ PRIVATE_FILES = (
     ".env",
     "probes/repro_private.py",
     "docs/private-notes.local.md",
-    "src/ytm_player/notes.local.md",
+    "src/muse_backend/notes.local.md",
     "tests/fixtures.local.md",
     "reasoning/notes.md",
     "headers.txt",
@@ -104,13 +104,13 @@ def _synthetic_project(tmp_path: Path) -> tuple[Path, tuple[str, ...], tuple[str
     """
     project = tmp_path / "project"
     allowlisted = (
-        "src/ytm_player/__init__.py",
+        "src/muse_backend/__init__.py",
         "tests/conftest.py",
         "scripts/tool.py",
     )
     outside_allowlist = ("CLAUDE.md", ".github/workflows/ci.yml", "docs/index.md", "aur/PKGBUILD")
     contents = {rel: "" for rel in allowlisted + outside_allowlist}
-    contents["src/ytm_player/__init__.py"] = '__version__ = "0.0.0"\n'
+    contents["src/muse_backend/__init__.py"] = '__version__ = "0.0.0"\n'
     contents["README.md"] = "# stub\n"
     contents["LICENSE"] = "stub\n"
     for name in ("pyproject.toml", ".gitignore"):
@@ -190,5 +190,5 @@ def test_synthetic_build_excludes_private_files(tmp_path, monkeypatch):
     assert not {name for name in sdist | wheel if name.endswith(".local.md")}
     assert not set(outside_allowlist) & sdist
     assert {*AUTOMATIC_SDIST_FILES, *allowlisted} <= sdist
-    assert all(name.startswith(("ytm_player/", "muse_backend-")) for name in wheel)
-    assert "ytm_player/__init__.py" in wheel
+    assert all(name.startswith(("muse_backend/", "muse_backend-")) for name in wheel)
+    assert "muse_backend/__init__.py" in wheel

@@ -1,0 +1,324 @@
+"""Language-neutral JSON command dispatch for the backend."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+from typing import Any
+
+from muse_backend.library_ipc import dispatch_library
+from muse_backend.services.queue import RepeatMode
+from muse_backend.utils.formatting import normalize_tracks
+
+
+class BackendCommands:
+    def __init__(self, backend: Any, music: Any, changes: Any = None, mpris: Any = None) -> None:
+        self.backend = backend
+        self.music = music
+        self.changes = changes
+        self.mpris = mpris
+
+    def _require_instance(self, args: dict[str, Any]) -> None:
+        if self.changes is None or args.get("instance") != self.changes.instance:
+            raise ValueError("backend instance changed; refresh the queue")
+
+    async def _clear_unselected_stage(self) -> None:
+        if (
+            self.backend.staged
+            and self.backend.detached_track is None
+            and self.backend.queue.current_track is None
+        ):
+            self.backend.staged = False
+            self.backend.session.resume = None
+            if self.mpris:
+                await self.mpris.clear_staged_track()
+
+    async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
+        read_only = {
+            "events",
+            "now",
+            "status",
+            "queue",
+            "search",
+            "library_playlists",
+            "library_albums",
+            "library_artists",
+            "library_songs",
+            "album",
+            "artist",
+            "playlist",
+        }
+        try:
+            response = await self._dispatch(command, args)
+            return {"ok": True, **response}
+        except (TimeoutError, asyncio.TimeoutError):
+            return {"ok": False, "error": "request timed out"}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc) or type(exc).__name__}
+        finally:
+            # A command may fail after changing the queue or player. Wake
+            # observers so they do not keep an obsolete state snapshot.
+            if self.changes and command not in read_only:
+                self.changes.publish()
+
+    async def _resolve_track(self, video_id: Any) -> dict[str, Any]:
+        if not isinstance(video_id, str) or not video_id.strip():
+            raise ValueError("video_id must be a non-empty string")
+        tracks = normalize_tracks(await self.music.get_watch_playlist(video_id, raise_errors=True))
+        track = next((track for track in tracks if track["video_id"] == video_id), None)
+        if track is None:
+            raise ValueError(f"track not found: {video_id}")
+        return track
+
+    async def _dispatch(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
+        backend = self.backend
+        player = backend.player
+        queue = backend.queue
+        if command == "events":
+            if self.changes is None:
+                raise RuntimeError("events unavailable")
+            return {
+                "data": await self.changes.wait(
+                    args.get("after", 0), args.get("instance"), args.get("timeout", 25)
+                )
+            }
+        if command == "play":
+            if "video_id" in args:
+                generation = backend.begin_play_request()
+                try:
+                    track = await self._resolve_track(args["video_id"])
+                    if generation != backend._generation:
+                        raise RuntimeError("playback request was superseded")
+                    queue.clear()
+                    queue.add(track)
+                    queue.jump_to(0)
+                    await backend.play_track(
+                        track, generation=generation, entry_id=queue.entries[0][0]
+                    )
+                finally:
+                    backend.cancel_play_request(generation)
+            else:
+                await backend.play()
+        elif command == "pause":
+            await backend.pause()
+        elif command == "stop":
+            if self.mpris:
+                await self.mpris.stop_playback()
+            else:
+                await backend.stop()
+        elif command == "next":
+            await backend.next()
+        elif command == "prev":
+            await backend.previous()
+        elif command == "play_index":
+            if "entry_id" in args:
+                self._require_instance(args)
+                entry_id = args["entry_id"]
+                if type(entry_id) is not int or (track := queue.jump_to_entry(entry_id)) is None:
+                    raise ValueError("queue entry no longer exists")
+            else:
+                index = args.get("index")
+                entries = queue.entries
+                if type(index) is not int or not 0 <= index < len(entries):
+                    raise ValueError(f"invalid index: {index}")
+                entry_id = entries[index][0]
+                track = queue.jump_to_entry(entry_id)
+                if track is None:
+                    raise ValueError("queue entry no longer exists")
+            await backend.play_track(track, entry_id=entry_id)
+        elif command == "seek":
+            offset = args.get("offset")
+            if not isinstance(offset, str) or not offset:
+                raise ValueError("missing offset")
+            parts = offset.split(":")
+            if len(parts) > 3:
+                raise ValueError("invalid time format")
+            try:
+                seconds = sum(float(part) * 60**i for i, part in enumerate(reversed(parts)))
+            except ValueError as exc:
+                raise ValueError("invalid offset") from exc
+            if not math.isfinite(seconds):
+                raise ValueError("invalid offset")
+            if offset.startswith(("+", "-")) and len(parts) == 1:
+                position = await backend.seek(seconds, relative=True)
+            else:
+                position = await backend.seek(seconds)
+            if position is not None and self.mpris:
+                self.mpris.seeked(position)
+        elif command == "volume":
+            volume = args.get("volume")
+            if type(volume) is not int or not 0 <= volume <= 100:
+                raise ValueError("volume must be an integer from 0 to 100")
+            await player.set_volume(volume)
+        elif command == "shuffle":
+            enabled = args.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError("enabled must be a boolean")
+            if enabled != queue.shuffle_enabled:
+                queue.toggle_shuffle()
+        elif command == "repeat":
+            queue.set_repeat(RepeatMode(args.get("mode")))
+        elif command == "queue_add":
+            generation = queue.generation
+            track = await self._resolve_track(args.get("video_id"))
+            if generation != queue.generation:
+                raise RuntimeError("queue changed while resolving track")
+            queue.add(track)
+        elif command in {"queue_set", "queue_extend"}:
+            raw_tracks = args.get("tracks")
+            if not isinstance(raw_tracks, list) or not raw_tracks:
+                raise ValueError("tracks must be a non-empty array")
+            if any(not isinstance(track, dict) for track in raw_tracks):
+                raise ValueError("each track must be an object")
+            tracks = []
+            for raw in raw_tracks:
+                video_id = raw.get("videoId") or raw.get("video_id")
+                if not isinstance(video_id, str) or not video_id.strip():
+                    raise ValueError("each track must have a video ID")
+                if "video_id" in raw and "videoId" not in raw:
+                    track = dict(raw)
+                else:
+                    track = normalize_tracks([raw])[0]
+                for field in ("title", "artist", "album", "thumbnail_url"):
+                    if (
+                        field in track
+                        and track[field] is not None
+                        and not isinstance(track[field], str)
+                    ):
+                        raise ValueError(f"track {field} must be a string or null")
+                duration = track.get("duration")
+                if duration is not None and (
+                    type(duration) not in (int, float)
+                    or not math.isfinite(duration)
+                    or duration < 0
+                ):
+                    raise ValueError("track duration must be a non-negative number or null")
+                tracks.append(track)
+            if command == "queue_extend":
+                queue.add_multiple(tracks)
+                return {}
+            index = args.get("index", 0)
+            if type(index) is not int or not 0 <= index < len(tracks):
+                raise ValueError("invalid queue index")
+            generation = backend._generation + 1
+            await backend.stop()
+            if backend._generation != generation:
+                raise RuntimeError("queue replacement was superseded")
+            queue.clear()
+            queue.add_multiple(tracks)
+            queue.jump_to_real(index)
+            backend.staged = True
+            if self.mpris:
+                await self.mpris.staged_track()
+        elif command == "queue_clear":
+            backend.cancel_pending()
+            queue.clear()
+            await self._clear_unselected_stage()
+        elif command == "queue_remove":
+            if "entry_id" in args:
+                self._require_instance(args)
+                entry_id = args["entry_id"]
+                if type(entry_id) is not int or not queue.remove_entry(entry_id):
+                    raise ValueError("queue entry no longer exists")
+            else:
+                index = args.get("index")
+                if type(index) is not int or not 0 <= index < queue.length:
+                    raise ValueError("invalid queue index")
+                queue.remove(index)
+            await self._clear_unselected_stage()
+        elif command == "queue_move":
+            source, destination = args.get("from_index"), args.get("to_index")
+            if (
+                type(source) is not int
+                or type(destination) is not int
+                or not 0 <= source < queue.length
+                or not 0 <= destination < queue.length
+            ):
+                raise ValueError("invalid queue index")
+            if "from_entry_id" in args or "to_entry_id" in args:
+                self._require_instance(args)
+                entries = queue.entries
+                if (
+                    type(args.get("from_entry_id")) is not int
+                    or type(args.get("to_entry_id")) is not int
+                    or source >= len(entries)
+                    or destination >= len(entries)
+                    or entries[source][0] != args["from_entry_id"]
+                    or entries[destination][0] != args["to_entry_id"]
+                ):
+                    raise ValueError("queue changed; refresh the queue")
+            queue.move(source, destination)
+        elif command == "queue":
+            entries = queue.entries
+            return {
+                "data": {
+                    "tracks": [track for _, track in entries],
+                    "entry_ids": [entry_id for entry_id, _ in entries],
+                    "instance": self.changes.instance if self.changes else None,
+                    "current_index": queue.current_index,
+                    "length": queue.length,
+                    "repeat": queue.repeat_mode.value,
+                    "shuffle": queue.shuffle_enabled,
+                }
+            }
+        elif command in {"now", "status"}:
+            track = player.current_track or (
+                (backend.detached_track or queue.current_track) if backend.staged else None
+            )
+            staged = player.current_track is None and backend.staged and track is not None
+            position = 0.0
+            if (
+                staged
+                and backend.session.resume
+                and backend.session.resume.get("video_id") == track.get("video_id")
+            ):
+                position = backend.session.resume.get("position", 0)
+            elif not staged:
+                position = player.position
+            data = {
+                "track": track,
+                "position": position,
+                "duration": (track.get("duration") or 0) if staged else player.duration,
+                "is_playing": player.is_playing,
+                "is_paused": staged or bool(player.current_track and player.is_paused),
+            }
+            if command == "now":
+                return {"data": data if track else None}
+            return {
+                "data": {
+                    **data,
+                    "volume": player.volume,
+                    "repeat": queue.repeat_mode.value,
+                    "shuffle": queue.shuffle_enabled,
+                    "queue_length": queue.length,
+                    "last_error": backend.last_error,
+                }
+            }
+        elif command in {"like", "dislike", "unlike"}:
+            track = player.current_track or backend.detached_track or queue.current_track
+            if not track or not track.get("video_id"):
+                raise ValueError("no track is playing")
+            rating = {"like": "LIKE", "dislike": "DISLIKE", "unlike": "INDIFFERENT"}[command]
+            result = await self.music.rate_song(track["video_id"], rating)
+            if result != "success":
+                raise RuntimeError(result)
+            track["likeStatus"] = rating
+        elif command in {
+            "library_playlists",
+            "library_albums",
+            "library_artists",
+            "library_songs",
+            "album",
+            "artist",
+            "playlist",
+            "search",
+            "playlist_create",
+            "playlist_edit",
+            "playlist_delete",
+            "playlist_add",
+            "playlist_remove",
+        }:
+            return {"data": await dispatch_library(self.music, command, args)}
+        else:
+            raise ValueError(f"unknown command: {command}")
+        return {}

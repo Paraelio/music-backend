@@ -4,10 +4,10 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from ytm_player.backend import Backend
-from ytm_player.backend_ipc import BackendCommands
-from ytm_player.session import Session
-from ytm_player.state_changes import StateChanges
+from muse_backend.backend import Backend
+from muse_backend.backend_ipc import BackendCommands
+from muse_backend.session import Session
+from muse_backend.state_changes import StateChanges
 
 
 def make_commands(tmp_path):

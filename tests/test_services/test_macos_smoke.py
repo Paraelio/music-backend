@@ -96,7 +96,7 @@ def test_accessory_policy_is_applied_and_restored() -> None:
 
 @darwin_only
 def test_media_service_start_publish_pump_and_stop() -> None:
-    from ytm_player.services import macos_media
+    from muse_backend.services import macos_media
 
     r = _run_child("media")
 

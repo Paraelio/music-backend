@@ -2,7 +2,7 @@
 
 import threading
 
-from ytm_player.services.queue import QueueManager
+from muse_backend.services.queue import QueueManager
 
 
 def _make_track(i: int) -> dict:

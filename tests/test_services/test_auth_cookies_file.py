@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import requests.exceptions
 
-from ytm_player.services.auth import AuthManager
+from muse_backend.services.auth import AuthManager
 
-_PATCH_SAPISID = patch("ytm_player.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
+_PATCH_SAPISID = patch("muse_backend.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
 
 
 def _slot_zero_only(mock_ytm):
@@ -62,7 +62,7 @@ def test_refresh_from_cookies_file_refused_probe_leaves_previous_auth(tmp_path, 
 
     with (
         _PATCH_SAPISID,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
     ):
         assert auth._refresh_from_cookies_file(cookies_file, interactive=True) is False
     assert auth_file.read_text() == original
@@ -91,7 +91,7 @@ def test_refresh_from_cookies_file_commits_the_probed_session_without_validate(
 
     with (
         _PATCH_SAPISID,
-        patch("ytm_player.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
     ):
         assert auth._refresh_from_cookies_file(cookies_file, interactive=True) is True
     saved = json.loads(auth_file.read_text(encoding="utf-8"))

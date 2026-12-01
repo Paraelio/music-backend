@@ -22,7 +22,7 @@ def mpris_mod():
 
         from dbus_fast import Variant  # noqa: F401
 
-        import ytm_player.services.mpris as mpris_mod
+        import muse_backend.services.mpris as mpris_mod
 
         importlib.reload(mpris_mod)
         if getattr(mpris_mod, "_PlayerInterface", None) is None:

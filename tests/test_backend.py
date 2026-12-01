@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from ytm_player.backend import Backend
-from ytm_player.session import Session
-from ytm_player.state_changes import StateChanges
+from muse_backend.backend import Backend
+from muse_backend.session import Session
+from muse_backend.state_changes import StateChanges
 
 
 def make_backend(tmp_path):

@@ -15,7 +15,7 @@ import pytest
 import requests.exceptions
 from click.testing import CliRunner
 
-from ytm_player.services.auth import AuthManager
+from muse_backend.services.auth import AuthManager
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -169,7 +169,7 @@ class TestSetupCLI:
 
     def _invoke_setup(self, runner, monkeypatch, validate_side_effect):
         """Run `ytm setup` with mocked auth, returning the CLI result."""
-        from ytm_player.cli import main
+        from muse_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = False
@@ -180,14 +180,14 @@ class TestSetupCLI:
         else:
             mock_auth.validate.return_value = validate_side_effect
 
-        monkeypatch.setattr("ytm_player.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("ytm_player.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
 
         return runner.invoke(main, ["setup"])
 
@@ -229,20 +229,20 @@ class TestSetupCLI:
 
     def test_setup_failure_exits_with_error(self, runner, monkeypatch):
         """If setup_interactive() itself fails, we exit before validate."""
-        from ytm_player.cli import main
+        from muse_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = False
         mock_auth.setup_interactive.return_value = False
 
-        monkeypatch.setattr("ytm_player.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("ytm_player.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
 
         result = runner.invoke(main, ["setup"])
         assert result.exit_code != 0
@@ -250,19 +250,19 @@ class TestSetupCLI:
 
     def test_reauth_prompt_decline(self, runner, monkeypatch):
         """User declines re-authentication."""
-        from ytm_player.cli import main
+        from muse_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = True
 
-        monkeypatch.setattr("ytm_player.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("ytm_player.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
 
         result = runner.invoke(main, ["setup"], input="N\n")
         assert result.exit_code == 0

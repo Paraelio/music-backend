@@ -12,7 +12,7 @@ else:
     # Python 3.10 backport via PyPI
     import tomli as tomllib  # pyright: ignore[reportMissingImports]
 
-from ytm_player.config.settings import Settings
+from muse_backend.config.settings import Settings
 
 
 class TestDefaultValues:
@@ -86,7 +86,7 @@ class TestSaveLoadRoundTrip:
         assert not path.with_suffix(".toml.bak").exists()
 
     def test_list_strings_use_the_same_escaping(self):
-        from ytm_player.config.settings import _format_toml_value
+        from muse_backend.config.settings import _format_toml_value
 
         values = ["a\nb", "\x00\x7f", '"quoted"', "🎵", "C:\\path"]
         assert tomllib.loads(f"values = {_format_toml_value(values)}")["values"] == values

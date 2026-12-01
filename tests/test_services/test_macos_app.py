@@ -1,4 +1,4 @@
-"""Tests for ytm_player.services.macos_app."""
+"""Tests for muse_backend.services.macos_app."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import logging
 import threading
 from unittest.mock import MagicMock, patch
 
-from ytm_player.services import macos_app
-from ytm_player.services.macos_app import hide_dock_icon
+from muse_backend.services import macos_app
+from muse_backend.services.macos_app import hide_dock_icon
 
 
 class TestHideDockIcon:
@@ -48,7 +48,7 @@ class TestHideDockIcon:
             patch.object(macos_app.sys, "platform", "darwin"),
             patch.object(macos_app, "_APPKIT_AVAILABLE", True),
             patch.object(macos_app, "_APPKIT", appkit),
-            caplog.at_level(logging.WARNING, logger="ytm_player.services.macos_app"),
+            caplog.at_level(logging.WARNING, logger="muse_backend.services.macos_app"),
         ):
             assert hide_dock_icon() is False
         app.setActivationPolicy_.assert_called_once_with(1)

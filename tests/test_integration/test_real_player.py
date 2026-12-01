@@ -9,8 +9,8 @@ import wave
 
 import pytest
 
-from ytm_player.services import player as player_module
-from ytm_player.services.player import Player, PlayerEvent
+from muse_backend.services import player as player_module
+from muse_backend.services.player import Player, PlayerEvent
 
 
 @pytest.mark.skipif(

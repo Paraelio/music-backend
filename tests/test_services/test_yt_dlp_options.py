@@ -1,8 +1,8 @@
 import logging
 from pathlib import Path
 
-from ytm_player.config.settings import YtDlpSettings
-from ytm_player.services.yt_dlp_options import (
+from muse_backend.config.settings import YtDlpSettings
+from muse_backend.services.yt_dlp_options import (
     apply_configured_yt_dlp_options,
     normalize_cafile,
     normalize_cookiefile,

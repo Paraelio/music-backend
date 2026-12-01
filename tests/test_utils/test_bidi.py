@@ -11,7 +11,7 @@ still works when bidi_mode="reorder" is explicitly set.
 
 import pytest
 
-from ytm_player.utils.bidi import (
+from muse_backend.utils.bidi import (
     FSI,
     PDI,
     _do_reorder,

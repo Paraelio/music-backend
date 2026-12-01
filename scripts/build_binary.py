@@ -25,7 +25,7 @@ def main() -> None:
             "--exclude-module",
             "PIL",
             "--collect-all",
-            "ytm_player",
+            "muse_backend",
             "--collect-data",
             "ytmusicapi",
             str(root / "scripts" / "binary_entry.py"),

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from ytm_player.config.settings import (
+from muse_backend.config.settings import (
     DEFAULT_HISTORY_MIN_LISTEN_SECONDS,
     DiscordSettings,
     LastFMSettings,

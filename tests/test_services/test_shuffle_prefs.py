@@ -1,11 +1,11 @@
-"""Tests for ytm_player.services.shuffle_prefs.ShufflePreferences."""
+"""Tests for muse_backend.services.shuffle_prefs.ShufflePreferences."""
 
 from __future__ import annotations
 
 import json
 import threading
 
-from ytm_player.services.shuffle_prefs import _MAX_ENTRIES, ShufflePreferences
+from muse_backend.services.shuffle_prefs import _MAX_ENTRIES, ShufflePreferences
 
 
 class TestBasicRoundtrip:

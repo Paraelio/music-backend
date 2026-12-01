@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ytm_player.services.stream import StreamInfo, StreamResolver
+from muse_backend.services.stream import StreamInfo, StreamResolver
 
 
 @pytest.fixture(autouse=True)
@@ -26,12 +26,12 @@ def _no_real_cookie_detection(monkeypatch, tmp_path):
     built to avoid. The sign-in files a jar would be checked against are
     pointed at a scratch pair for the same reason.
     """
-    monkeypatch.setattr("ytm_player.services.stream._detect_stream_cookies", lambda: None)
+    monkeypatch.setattr("muse_backend.services.stream._detect_stream_cookies", lambda: None)
     session_dir = tmp_path / "session"
     session_dir.mkdir()
     (session_dir / "auth.json").write_text('{"cookie": "SAPISID=x"}', encoding="utf-8")
     monkeypatch.setattr(
-        "ytm_player.services.stream._detect_session_record",
+        "muse_backend.services.stream._detect_session_record",
         lambda: (str(session_dir / "auth.json"), str(session_dir / "account.json")),
     )
 
@@ -388,9 +388,9 @@ class TestStaleCookieDiagnosticHint:
 
         with (
             patch(
-                "ytm_player.services.stream._session_cookiejar_signature", return_value=self._JAR
+                "muse_backend.services.stream._session_cookiejar_signature", return_value=self._JAR
             ),
-            caplog.at_level(logging.WARNING, logger="ytm_player.services.stream"),
+            caplog.at_level(logging.WARNING, logger="muse_backend.services.stream"),
         ):
             result = resolver._try_resolve("https://example.com/watch", "vid1", 0)
 
@@ -401,8 +401,8 @@ class TestStaleCookieDiagnosticHint:
         resolver = self._resolver_raising("Sign in to confirm you are not a bot")
 
         with (
-            patch("ytm_player.services.stream._session_cookiejar_signature", return_value=None),
-            caplog.at_level(logging.WARNING, logger="ytm_player.services.stream"),
+            patch("muse_backend.services.stream._session_cookiejar_signature", return_value=None),
+            caplog.at_level(logging.WARNING, logger="muse_backend.services.stream"),
         ):
             result = resolver._try_resolve("https://example.com/watch", "vid2", 0)
 
@@ -414,9 +414,9 @@ class TestStaleCookieDiagnosticHint:
 
         with (
             patch(
-                "ytm_player.services.stream._session_cookiejar_signature", return_value=self._JAR
+                "muse_backend.services.stream._session_cookiejar_signature", return_value=self._JAR
             ),
-            caplog.at_level(logging.WARNING, logger="ytm_player.services.stream"),
+            caplog.at_level(logging.WARNING, logger="muse_backend.services.stream"),
         ):
             result = resolver._try_resolve("https://example.com/watch", "vid3", 0)
 
@@ -545,7 +545,7 @@ def frozen_clock(monkeypatch):
     sleeping. Only stream.py's own ``time`` and ``asyncio`` names are
     replaced, so the event loop, the executor and the test's own awaits keep
     the real modules."""
-    from ytm_player.services import stream
+    from muse_backend.services import stream
 
     clock = SimpleNamespace(now=1000.0, sleeps=[], async_sleeps=[])
 
@@ -582,7 +582,7 @@ class TestAvailableAtWait:
     def _gate_async_sleep(monkeypatch) -> asyncio.Event:
         """Make stream.py's asyncio.sleep block until cancelled; the returned
         event is set once the wait has started."""
-        from ytm_player.services import stream
+        from muse_backend.services import stream
 
         started = asyncio.Event()
 
@@ -692,7 +692,7 @@ class TestAvailableAtWait:
     async def test_clear_cache_during_the_wait(self, frozen_clock, monkeypatch):
         """Same contract as a clear mid-resolve: the caller still gets its
         result, and the cache stays cleared."""
-        from ytm_player.services import stream
+        from muse_backend.services import stream
 
         started = asyncio.Event()
         release = asyncio.Event()

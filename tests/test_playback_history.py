@@ -2,12 +2,12 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
-from ytm_player.playback_history import PlaybackHistory
+from muse_backend.playback_history import PlaybackHistory
 
 
 async def test_listening_is_recorded_once_and_finalized_after_track_end(monkeypatch):
     now = [0.0]
-    monkeypatch.setattr("ytm_player.playback_history.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("muse_backend.playback_history.time.monotonic", lambda: now[0])
     history = MagicMock(
         log_play=AsyncMock(return_value=7), update_play_listened_seconds=AsyncMock()
     )
@@ -30,7 +30,7 @@ async def test_listening_is_recorded_once_and_finalized_after_track_end(monkeypa
 
 
 async def test_skips_and_resume_position_do_not_count(monkeypatch):
-    monkeypatch.setattr("ytm_player.playback_history.time.monotonic", lambda: 0)
+    monkeypatch.setattr("muse_backend.playback_history.time.monotonic", lambda: 0)
     history = MagicMock(log_play=AsyncMock())
     music = MagicMock(add_history_item=AsyncMock())
     reporter = PlaybackHistory(MagicMock(), history, music, threshold=5, sync=True)

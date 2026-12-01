@@ -28,7 +28,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ytm_player.services import spotify_import as si
+from muse_backend.services import spotify_import as si
 
 
 @pytest.fixture(autouse=True)

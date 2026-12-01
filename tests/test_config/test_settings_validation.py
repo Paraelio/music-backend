@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from ytm_player.config.settings import MAX_HISTORY_MIN_LISTEN_SECONDS, Settings
+from muse_backend.config.settings import MAX_HISTORY_MIN_LISTEN_SECONDS, Settings
 
 
 def test_cache_location_is_expanduser(tmp_config_dir):

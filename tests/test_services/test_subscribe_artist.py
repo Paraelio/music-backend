@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from ytm_player.services.ytmusic import YTMusicService
+from muse_backend.services.ytmusic import YTMusicService
 
 
 async def test_subscribe_artist_success(ytmusic_service: YTMusicService):

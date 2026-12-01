@@ -1,10 +1,10 @@
-"""Tests for ytm_player.services.queue.QueueManager."""
+"""Tests for muse_backend.services.queue.QueueManager."""
 
 import random
 
 import pytest
 
-from ytm_player.services.queue import QueueManager, RepeatMode
+from muse_backend.services.queue import QueueManager, RepeatMode
 
 
 class TestEmptyQueue:

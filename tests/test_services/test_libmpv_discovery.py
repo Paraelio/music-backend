@@ -2,8 +2,8 @@
 
 import sys
 
-from ytm_player.services import player
-from ytm_player.utils.doctor import _libmpv_status
+from muse_backend.services import player
+from muse_backend.utils.doctor import _libmpv_status
 
 
 class TestFindBrewLibmpv:

@@ -1,4 +1,4 @@
-"""Tests for ytm_player.services.mediakeys.
+"""Tests for muse_backend.services.mediakeys.
 
 pynput is optional and may not be installed in CI.  All tests mock the module
 internals so they never require a real keyboard listener or display server.
@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest  # noqa: F401 (used by pytest.fixture)
 
-from ytm_player.services import _dispatch
-from ytm_player.services.mediakeys import MediaKeysService
+from muse_backend.services import _dispatch
+from muse_backend.services.mediakeys import MediaKeysService
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -52,8 +52,8 @@ async def _started_service(callbacks=None, loop=None):
     mock_listener_cls.return_value = mock_listener_inst
 
     with (
-        patch("ytm_player.services.mediakeys._PYNPUT_AVAILABLE", True),
-        patch("ytm_player.services.mediakeys.Listener", mock_listener_cls, create=True),
+        patch("muse_backend.services.mediakeys._PYNPUT_AVAILABLE", True),
+        patch("muse_backend.services.mediakeys.Listener", mock_listener_cls, create=True),
     ):
         await svc.start(callbacks, loop)
 
@@ -67,7 +67,7 @@ class TestStartWithoutPynput:
     async def test_logs_debug_message(self, caplog):
         svc = MediaKeysService()
         with (
-            patch("ytm_player.services.mediakeys._PYNPUT_AVAILABLE", False),
+            patch("muse_backend.services.mediakeys._PYNPUT_AVAILABLE", False),
             caplog.at_level(logging.DEBUG),
         ):
             await svc.start({}, asyncio.get_running_loop())
@@ -75,13 +75,13 @@ class TestStartWithoutPynput:
 
     async def test_not_running(self):
         svc = MediaKeysService()
-        with patch("ytm_player.services.mediakeys._PYNPUT_AVAILABLE", False):
+        with patch("muse_backend.services.mediakeys._PYNPUT_AVAILABLE", False):
             await svc.start({}, asyncio.get_running_loop())
         assert not svc._running
 
     async def test_no_listener(self):
         svc = MediaKeysService()
-        with patch("ytm_player.services.mediakeys._PYNPUT_AVAILABLE", False):
+        with patch("muse_backend.services.mediakeys._PYNPUT_AVAILABLE", False):
             await svc.start({}, asyncio.get_running_loop())
         assert svc._listener is None
 
@@ -167,47 +167,47 @@ class TestOnPress:
         return svc
 
     def test_play_pause_dispatches(self, service):
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_PLAY_PAUSE)
         service._loop.call_soon_threadsafe.assert_called_once()
 
     def test_next_dispatches(self, service):
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_NEXT)
         service._loop.call_soon_threadsafe.assert_called_once()
 
     def test_previous_dispatches(self, service):
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_PREVIOUS)
         service._loop.call_soon_threadsafe.assert_called_once()
 
     def test_non_media_key_no_dispatch(self, service):
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_OTHER)
         service._loop.call_soon_threadsafe.assert_not_called()
 
     def test_not_running_no_dispatch(self, service):
         service._running = False
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_PLAY_PAUSE)
         service._loop.call_soon_threadsafe.assert_not_called()
 
     def test_loop_none_no_dispatch(self, service):
         service._loop = None
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_PLAY_PAUSE)
         # Must not raise.
 
     def test_missing_callback_no_dispatch(self, service):
         service._callbacks = {}
-        with patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
+        with patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP):
             service._on_press(_PLAY_PAUSE)
         service._loop.call_soon_threadsafe.assert_not_called()
 
     def test_closed_loop_caught(self, service, caplog):
         service._loop.call_soon_threadsafe.side_effect = RuntimeError("loop closed")
         with (
-            patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP),
+            patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP),
             caplog.at_level(logging.DEBUG),
         ):
             service._on_press(_PLAY_PAUSE)
@@ -216,8 +216,8 @@ class TestOnPress:
     def test_forwards_correct_callback_to_dispatcher(self, service):
         """_on_press hands the matched callback to the shared dispatcher."""
         with (
-            patch("ytm_player.services.mediakeys._KEY_MAP", _TEST_KEY_MAP),
-            patch("ytm_player.services.mediakeys.dispatch_coro_threadsafe") as mock_dispatch,
+            patch("muse_backend.services.mediakeys._KEY_MAP", _TEST_KEY_MAP),
+            patch("muse_backend.services.mediakeys.dispatch_coro_threadsafe") as mock_dispatch,
         ):
             service._on_press(_NEXT)
 

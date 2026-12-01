@@ -21,7 +21,7 @@ class TestDiagnosticUrlRedaction:
     )
     @pytest.mark.parametrize("quotes", ["", "'", '"'])
     def test_removes_whole_url_preserving_error_text(self, url, quotes):
-        from ytm_player.utils.doctor import _redact
+        from muse_backend.utils.doctor import _redact
 
         message = f"HTTP 403 opening {quotes}{url}{quotes} failed\nnext diagnostic line"
         assert _redact(message) == (
@@ -29,7 +29,7 @@ class TestDiagnosticUrlRedaction:
         )
 
     def test_multiple_urls_and_header_redaction(self):
-        from ytm_player.utils.doctor import _redact
+        from muse_backend.utils.doctor import _redact
 
         assert _redact(
             "https://one.invalid/?secret=one http://two.invalid/?secret=two\n"
@@ -41,7 +41,7 @@ class TestDiagnosticUrlRedaction:
         )
 
     def test_normal_text_is_unchanged(self):
-        from ytm_player.utils.doctor import _redact
+        from muse_backend.utils.doctor import _redact
 
         text = "Version: 2.1.0\nHTTP 403\nmpv: available\nconfig: /tmp/ytm/config.toml"
         assert _redact(text) == text
@@ -49,9 +49,9 @@ class TestDiagnosticUrlRedaction:
     def test_public_report_redacts_synthetic_logs_and_crash_without_rewriting(
         self, monkeypatch, tmp_path
     ):
-        from ytm_player.config import paths
-        from ytm_player.utils import doctor
-        from ytm_player.utils import logging as log_utils
+        from muse_backend.config import paths
+        from muse_backend.utils import doctor
+        from muse_backend.utils import logging as log_utils
 
         for name in ("CONFIG_FILE", "THEME_FILE", "SESSION_STATE_FILE", "LOG_FILE"):
             monkeypatch.setattr(paths, name, tmp_path / name)
@@ -82,8 +82,8 @@ class TestDiagnosticUrlRedaction:
 
     def test_report_keeps_and_redacts_an_error_traceback(self, monkeypatch, tmp_path):
         """#181: the traceback under an ERROR entry reaches the report, redacted."""
-        from ytm_player.config import paths
-        from ytm_player.utils import doctor
+        from muse_backend.config import paths
+        from muse_backend.utils import doctor
 
         for name in ("CONFIG_FILE", "THEME_FILE", "SESSION_STATE_FILE", "LOG_FILE"):
             monkeypatch.setattr(paths, name, tmp_path / name)
@@ -91,7 +91,7 @@ class TestDiagnosticUrlRedaction:
         for name in ("_mpv_version", "_libmpv_status", "_running_status", "_mpris_status"):
             monkeypatch.setattr(doctor, name, lambda: "synthetic collector")
         paths.LOG_FILE.write_text(
-            "2026-04-30 01:00:00 [ERROR] [MainThread] ytm_player.app._app: "
+            "2026-04-30 01:00:00 [ERROR] [MainThread] muse_backend.app._app: "
             "Failed to initialize services\n"
             "Traceback (most recent call last):\n"
             '  File "ytmusic.py", line 1, in connect\n'
@@ -111,17 +111,17 @@ class TestGatherDiagnosticsExisting:
     """v1 sections must still work."""
 
     def test_includes_version(self):
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
-        from ytm_player import __version__
+        from muse_backend import __version__
 
         assert __version__ in report
 
     def test_includes_python_version(self):
         import sys
 
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
         assert f"{sys.version_info.major}.{sys.version_info.minor}" in report
@@ -129,7 +129,7 @@ class TestGatherDiagnosticsExisting:
     def test_includes_platform(self):
         import platform
 
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
         assert platform.system() in report
@@ -139,7 +139,7 @@ class TestGatherDiagnosticsV2:
     """v2 must include 8 sections in order, with redaction."""
 
     def test_section_headers_present(self):
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
         assert "=== muse-backend diagnostics ===" in report
@@ -153,7 +153,7 @@ class TestGatherDiagnosticsV2:
         assert "=== Active hooks ===" in report
 
     def test_section_order(self):
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
         order = [
@@ -171,8 +171,8 @@ class TestGatherDiagnosticsV2:
         assert positions == sorted(positions), f"Sections out of order: {positions}"
 
     def test_redacts_authorization_header(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         log = tmp_path / "ytm.log"
         log.write_text("2026-04-30 [WARNING] foo: Authorization: Bearer abc123secret\n")
@@ -183,8 +183,8 @@ class TestGatherDiagnosticsV2:
         assert "[REDACTED]" in report
 
     def test_redacts_cookie_header(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         log = tmp_path / "ytm.log"
         log.write_text("2026-04-30 [WARNING] foo: Cookie: SAPISID=secret\n")
@@ -194,14 +194,14 @@ class TestGatherDiagnosticsV2:
         assert "SAPISID=secret" not in report
 
     def test_mpv_section_filters_for_mpv_prefix(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         log = tmp_path / "ytm.log"
         log.write_text(
-            "2026-04-30 [WARNING] ytm_player: regular warning\n"
-            "2026-04-30 [WARNING] ytm_player.services.player: mpv[ao]: format mismatch\n"
-            "2026-04-30 [ERROR] ytm_player.services.player: mpv[file]: cannot open\n"
+            "2026-04-30 [WARNING] muse_backend: regular warning\n"
+            "2026-04-30 [WARNING] muse_backend.services.player: mpv[ao]: format mismatch\n"
+            "2026-04-30 [ERROR] muse_backend.services.player: mpv[file]: cannot open\n"
         )
         monkeypatch.setattr(paths, "LOG_FILE", log)
 
@@ -214,8 +214,8 @@ class TestGatherDiagnosticsV2:
         assert "regular warning" not in mpv_section
 
     def test_faulthandler_section_shows_last_block_when_present(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         crash_dir = tmp_path / "crashes"
         crash_dir.mkdir()
@@ -234,8 +234,8 @@ class TestGatherDiagnosticsV2:
         assert "Fatal Python error: Segmentation fault" in section
 
     def test_faulthandler_section_when_absent(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         crash_dir = tmp_path / "crashes"
         crash_dir.mkdir()
@@ -249,7 +249,7 @@ class TestGatherDiagnosticsV2:
         assert "no faulthandler trace" in body or "(empty" in body
 
     def test_active_hooks_section_lists_all(self):
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.utils.doctor import gather_diagnostics
 
         report = gather_diagnostics()
         start = report.index("=== Active hooks ===")
@@ -264,7 +264,7 @@ class TestCrashStaleness:
     """A stale crash from an older build must not read as a live bug (#89)."""
 
     def test_flags_crash_from_older_version(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         note = _crash_staleness_note("=== Crash ===\nversion: 1.0.0\ntrace", "1.9.4")
         assert note is not None
@@ -272,24 +272,24 @@ class TestCrashStaleness:
         assert "may already be fixed" in note
 
     def test_no_note_for_current_version(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         assert _crash_staleness_note("version: 1.9.4\ntrace", "1.9.4") is None
 
     def test_no_note_for_newer_version(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         assert _crash_staleness_note("version: 2.0.0\ntrace", "1.9.4") is None
 
     def test_soft_note_when_version_unrecorded(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         note = _crash_staleness_note("=== Crash ===\ntrace only, no version line", "1.9.4")
         assert note is not None
         assert "no version recorded" in note
 
     def test_no_note_for_unknown_sentinel(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         assert _crash_staleness_note("=== Crash ===\nversion: unknown\ntrace", "1.9.4") is None
 
@@ -299,8 +299,8 @@ class TestMprisStatus:
 
     @pytest.mark.skipif(sys.platform != "linux", reason="Linux-only MPRIS path")
     def test_unavailable_reports_fix(self, monkeypatch):
-        import ytm_player.services.mpris as mpris_mod
-        from ytm_player.utils.doctor import _mpris_status
+        import muse_backend.services.mpris as mpris_mod
+        from muse_backend.utils.doctor import _mpris_status
 
         monkeypatch.setattr(mpris_mod, "DBUS_AVAILABLE", False)
         status = _mpris_status()
@@ -310,8 +310,8 @@ class TestMprisStatus:
 
     @pytest.mark.skipif(sys.platform != "linux", reason="Linux-only MPRIS path")
     def test_available_reports_bus_name(self, monkeypatch):
-        import ytm_player.services.mpris as mpris_mod
-        from ytm_player.utils.doctor import _mpris_status
+        import muse_backend.services.mpris as mpris_mod
+        from muse_backend.utils.doctor import _mpris_status
 
         monkeypatch.setattr(mpris_mod, "DBUS_AVAILABLE", True)
         status = _mpris_status()
@@ -320,12 +320,12 @@ class TestMprisStatus:
 
     @pytest.mark.skipif(sys.platform == "linux", reason="non-Linux native-integration path")
     def test_non_linux_is_not_applicable(self):
-        from ytm_player.utils.doctor import _mpris_status
+        from muse_backend.utils.doctor import _mpris_status
 
         assert "n/a" in _mpris_status()
 
     def test_no_note_for_invalid_version_string(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         # An unparseable version must not crash diagnostics or emit a verdict.
         assert (
@@ -333,7 +333,7 @@ class TestMprisStatus:
         )
 
     def test_ignores_version_line_inside_traceback_body(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         # A version-shaped line buried in the traceback must not be parsed as
         # the crash version — only the metadata header counts (Codex nit #1).
@@ -348,7 +348,7 @@ class TestMprisStatus:
         assert "no version recorded" in note
 
     def test_ignores_exception_shaped_first_line_in_old_crash(self):
-        from ytm_player.utils.doctor import _crash_staleness_note
+        from muse_backend.utils.doctor import _crash_staleness_note
 
         # Old unstamped crash whose first body line is itself "Word: value"
         # shaped (an exception line) must not be walked as metadata down to a
@@ -359,8 +359,8 @@ class TestMprisStatus:
         assert "no version recorded" in note
 
     def test_diagnostics_report_flags_stale_crash(self, monkeypatch, tmp_path: Path):
-        from ytm_player.config import paths
-        from ytm_player.utils.doctor import gather_diagnostics
+        from muse_backend.config import paths
+        from muse_backend.utils.doctor import gather_diagnostics
 
         crash_dir = tmp_path / "crashes"
         crash_dir.mkdir()
@@ -380,33 +380,33 @@ class TestArgvIsYtm:
     def test_console_script_launch(self):
         # Console scripts run as `python /…/bin/ytm`: interpreter in argv[0],
         # script path in argv[1]. This is the shape every pip/AUR install has.
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
         assert _argv_is_ytm(
             ["/home/u/.venv/bin/python3", "/home/u/.venv/bin/muse-backend", "serve"]
         )
 
     def test_bare_ytm(self):
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
         assert _argv_is_ytm(["/usr/bin/muse-backend", "serve"])
 
     def test_python_dash_m(self):
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
-        assert _argv_is_ytm(["/usr/bin/python3", "-m", "ytm_player", "serve"])
+        assert _argv_is_ytm(["/usr/bin/python3", "-m", "muse_backend", "serve"])
 
     def test_short_lived_command_is_not_server(self):
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
         assert not _argv_is_ytm(["/usr/bin/muse-backend", "status"])
 
     def test_editor_on_repo_is_not_ytm(self):
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
-        assert not _argv_is_ytm(["nvim", "/home/u/AI/ytm-player/src/ytm_player/cli.py"])
+        assert not _argv_is_ytm(["nvim", "/home/u/AI/ytm-player/src/muse_backend/cli.py"])
 
     def test_unrelated_process(self):
-        from ytm_player.utils.doctor import _argv_is_ytm
+        from muse_backend.utils.doctor import _argv_is_ytm
 
         assert not _argv_is_ytm(["/usr/bin/firefox", "--new-window"])

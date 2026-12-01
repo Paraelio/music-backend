@@ -27,10 +27,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
-from tests.conftest import make_ytmusic_service
-from tests.test_services.test_auth_identity import account_menu, channel_link
-from ytm_player.services import auth as auth_module
-from ytm_player.services.auth import (
+from muse_backend.services import auth as auth_module
+from muse_backend.services.auth import (
     AuthManager,
     SessionBusyError,
     SessionError,
@@ -42,6 +40,8 @@ from ytm_player.services.auth import (
     _SessionOwner,
     read_vouched_stream_jar,
 )
+from tests.conftest import make_ytmusic_service
+from tests.test_services.test_auth_identity import account_menu, channel_link
 
 A_ID = "UC" + "a" * 22
 B_ID = "UC" + "b" * 22
@@ -194,8 +194,8 @@ def _no_real_browser_or_network(monkeypatch):
     def _no_network(*args, **kwargs):
         raise RuntimeError("network isolation: YTMusic constructed in a test")
 
-    monkeypatch.setattr("ytm_player.services.auth._extract_browser_jar", _no_extraction)
-    monkeypatch.setattr("ytm_player.services.auth.YTMusic", _no_network)
+    monkeypatch.setattr("muse_backend.services.auth._extract_browser_jar", _no_extraction)
+    monkeypatch.setattr("muse_backend.services.auth.YTMusic", _no_network)
 
 
 @pytest.fixture
@@ -205,8 +205,8 @@ def browser(monkeypatch):
         "_detect_browser",
         staticmethod(lambda: ("brave", [_cookie("a")], [_cookie("a")])),
     )
-    monkeypatch.setattr("ytm_player.services.auth.sapisid_from_cookie", lambda s: "sapisid")
-    monkeypatch.setattr("ytm_player.services.auth.get_authorization", lambda s: "SAPISIDHASH x")
+    monkeypatch.setattr("muse_backend.services.auth.sapisid_from_cookie", lambda s: "sapisid")
+    monkeypatch.setattr("muse_backend.services.auth.get_authorization", lambda s: "SAPISIDHASH x")
 
 
 # ── Setup wins, and binds its identity to the bytes it probed ───────────────
@@ -232,7 +232,7 @@ class TestSetupBindsItsOwnBytes:
 
         assert mgr._setup_manual() is True
 
-        with patch("ytm_player.services.auth.YTMusic", side_effect=lambda h, **kw: h):
+        with patch("muse_backend.services.auth.YTMusic", side_effect=lambda h, **kw: h):
             client, identity = mgr.create_bound_client()
         assert (client, identity) == (HEADERS_A, A_ID)
         assert mgr.auth_file.read_bytes() == probed[0]  # committed == probed bytes
@@ -277,7 +277,7 @@ class TestRenewalOwnership:
 
         monkeypatch.setattr(mgr, "_probe_payload", probe)
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert mgr.try_auto_refresh(A_ID) is False
 
         assert json.loads(mgr.auth_file.read_bytes()) == HEADERS_B
@@ -343,7 +343,7 @@ class TestRenewalOwnership:
         probe = MagicMock()
         monkeypatch.setattr(mgr, "_probe_payload", probe)
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert mgr.try_auto_refresh(A_ID) is False
         probe.assert_not_called()
         assert "another ytm process is updating the sign-in" in caplog.text
@@ -393,7 +393,7 @@ class TestAtomicWrite:
                 pytest.skip(f"cannot create a symlink here: {exc}")
             return real_replace(src, dst)
 
-        monkeypatch.setattr("ytm_player.services.auth.os.replace", plant_then_replace)
+        monkeypatch.setattr("muse_backend.services.auth.os.replace", plant_then_replace)
 
         _atomic_write(target, "wb", lambda f: f.write(b"new"))
 
@@ -405,7 +405,7 @@ class TestAtomicWrite:
         self, tmp_path, monkeypatch
     ):
         target = tmp_path / "auth.json"
-        monkeypatch.setattr("ytm_player.services.auth.os.urandom", lambda n: b"\0" * n)
+        monkeypatch.setattr("muse_backend.services.auth.os.urandom", lambda n: b"\0" * n)
         foreign = tmp_path / f"auth.json.tmp-{os.getpid()}-00000000"
         foreign.write_text("theirs", encoding="utf-8")
 
@@ -461,7 +461,7 @@ class TestPartialPublication:
         assert mgr.auth_file.read_bytes() == a_auth
         recorded = mgr._load_recorded_identity()
         assert recorded is not None and recorded.channel_id == A_ID
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert _vouched(mgr) is None
         assert "does not match the saved sign-in" in caplog.text
         assert _temps(mgr) == []
@@ -476,7 +476,7 @@ class TestPartialPublication:
             assert _commit(mgr, HEADERS_B, B) is False
 
         assert json.loads(mgr.auth_file.read_bytes()) == HEADERS_B
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert mgr._load_recorded_identity() is None  # permanent path, no SessionBusyError
         assert "does not describe the current auth.json" in caplog.text
         probe = MagicMock()
@@ -547,7 +547,7 @@ class TestLegacyExit:
         assert record["stream_sha256"] == _sha(b"# old jar\n")
         assert record["channel_id"] == (A_ID if form == "record_without_key" else None)
         assert mgr._stream_cookies_file.read_bytes() != b"# old jar\n"
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert _vouched(mgr) is None
         assert "does not match the saved sign-in" in caplog.text
         assert (mgr._load_recorded_identity() is not None) == (form == "record_without_key")
@@ -603,7 +603,7 @@ class TestLegacyExit:
         mgr._account_file.write_bytes(content)
         assert _vouched(mgr) is None
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             with _interrupted_after(1):  # transition record published, jar ✗
                 assert _commit(mgr, HEADERS_B, B, [_cookie("b")]) is False
 
@@ -626,7 +626,7 @@ class TestLegacyExit:
             mgr, "_read_record_raw", MagicMock(side_effect=PermissionError("unreadable"))
         )
 
-        with caplog.at_level("ERROR", logger="ytm_player.services.auth"):
+        with caplog.at_level("ERROR", logger="muse_backend.services.auth"):
             assert _commit(mgr, HEADERS_B, B) is False
 
         assert _files(mgr) == before
@@ -662,9 +662,9 @@ class TestFreshInstall:
         assert (record["channel_id"], record["verified"]) == (None, False)
         assert (record["auth_sha256"], record["stream_sha256"]) == (None, None)
         assert "revision" not in record
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert _vouched(fresh) is None
-            with patch("ytm_player.services.auth.YTMusic", side_effect=lambda h, **kw: h) as ctor:
+            with patch("muse_backend.services.auth.YTMusic", side_effect=lambda h, **kw: h) as ctor:
                 client, identity = fresh.create_bound_client()
         assert identity is None
         if published >= 3:  # auth.json is there: unbound, never busy
@@ -696,7 +696,7 @@ class TestRecoveryThroughTheService:
         refresh = MagicMock(return_value=True)
         monkeypatch.setattr(fresh, "try_auto_refresh", refresh)
         service = make_ytmusic_service(_ytm=None, _auth_manager=fresh)
-        monkeypatch.setattr("ytm_player.services.auth.YTMusic", _fake_ytmusic({}))
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({}))
 
         with caplog.at_level("WARNING"):
             assert await service.rate_song("vid", "LIKE") == "auth_expired"
@@ -721,7 +721,7 @@ class TestRecoveryThroughTheService:
 
         fresh = _mgr(tmp_path)
         assert _vouched(fresh) is None
-        monkeypatch.setattr("ytm_player.services.auth.YTMusic", _fake_ytmusic({0: A}))
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({0: A}))
 
         assert fresh.try_auto_refresh(A_ID) is True
 
@@ -742,7 +742,7 @@ class TestReaders:
 
     def test_missing_auth_file_keeps_the_path_based_fallback(self, tmp_path):
         mgr = _mgr(tmp_path)
-        with patch("ytm_player.services.auth.YTMusic", side_effect=lambda h, **kw: h) as ctor:
+        with patch("muse_backend.services.auth.YTMusic", side_effect=lambda h, **kw: h) as ctor:
             client, identity = mgr.create_bound_client()
         assert (client, identity) == (str(mgr.auth_file), None)
         ctor.assert_called_once()
@@ -771,7 +771,7 @@ class TestReaders:
             thread.start()
             assert held.wait(5)
         try:
-            with patch("ytm_player.services.auth.YTMusic") as ctor:
+            with patch("muse_backend.services.auth.YTMusic") as ctor:
                 with pytest.raises(SessionUnreadableError) as excinfo:
                     mgr.create_bound_client()
             ctor.assert_not_called()
@@ -799,8 +799,8 @@ class TestReaders:
         assert _commit(mgr, HEADERS_A, A)
         mgr._account_file.write_bytes(b"{broken")
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
-            with patch("ytm_player.services.auth.YTMusic", side_effect=lambda h, **kw: h):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
+            with patch("muse_backend.services.auth.YTMusic", side_effect=lambda h, **kw: h):
                 client, identity = mgr.create_bound_client()
         assert (client, identity) == (HEADERS_A, None)
         assert "account.json is malformed; ignoring it" in caplog.text
@@ -826,7 +826,7 @@ class TestReaders:
         thread.start()
         try:
             assert held.wait(5)
-            with patch("ytm_player.services.auth.YTMusic") as ctor:
+            with patch("muse_backend.services.auth.YTMusic") as ctor:
                 with pytest.raises(SessionBusyError):
                     mgr.create_bound_client()
             ctor.assert_not_called()
@@ -835,7 +835,7 @@ class TestReaders:
             thread.join(5)
 
         # Lock free again: the same pair is a permanent leftover → unbound.
-        with patch("ytm_player.services.auth.YTMusic", side_effect=lambda h, **kw: h):
+        with patch("muse_backend.services.auth.YTMusic", side_effect=lambda h, **kw: h):
             client, identity = mgr.create_bound_client()
         assert (client, identity) == (HEADERS_B, None)
 
@@ -929,7 +929,7 @@ class TestInProcessLock:
         except OSError as exc:  # pragma: no cover
             pytest.skip(f"cannot create a symlink here: {exc}")
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             assert _commit(mgr, HEADERS_A, A) is False
         assert "Cannot lock the sign-in files" in caplog.text
         assert not mgr.auth_file.exists()
@@ -1015,7 +1015,7 @@ class TestReadVouchedStreamJar:
             jar_path, session = self._files(tmp_path)
             session = None
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             result = read_vouched_stream_jar(jar_path, session)
         assert result.payload is None
         assert reason in caplog.text
@@ -1043,7 +1043,7 @@ class TestReadVouchedStreamJar:
 
         monkeypatch.setattr(auth_module, "open", unreadable, raising=False)
 
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             result = read_vouched_stream_jar(jar_path, session)
         assert result.payload is None
         expected = {
@@ -1067,7 +1067,7 @@ class TestReadVouchedStreamJar:
             return read
 
         monkeypatch.setattr(auth_module, "_read_with_stat", flip)
-        with caplog.at_level("WARNING", logger="ytm_player.services.auth"):
+        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
             result = read_vouched_stream_jar(jar_path, session)
         assert result.payload is None
         assert "changed while they were being checked" in caplog.text

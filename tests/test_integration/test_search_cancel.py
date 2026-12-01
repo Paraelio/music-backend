@@ -9,7 +9,7 @@ lived outside the try/finally and never ran when the worker was
 cancelled mid-flight (e.g. when the user typed a new query, triggering
 ``run_worker(..., exclusive=True)`` to cancel the previous task).
 
-The fix in ``src/ytm_player/ui/pages/search.py`` (``_execute_search``,
+The fix in ``src/muse_backend/ui/pages/search.py`` (``_execute_search``,
 ~lines 652-689) added an explicit ``except asyncio.CancelledError``
 branch that clears the indicator before re-raising, so the worker
 tears down cleanly.

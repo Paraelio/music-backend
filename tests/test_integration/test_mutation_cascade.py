@@ -21,8 +21,8 @@ from unittest.mock import AsyncMock
 import requests
 from ytmusicapi.exceptions import YTMusicServerError
 
+from muse_backend.services.ytmusic import mutation_failure_suffix
 from tests.conftest import make_ytmusic_service
-from ytm_player.services.ytmusic import mutation_failure_suffix
 
 
 async def test_rate_song_returns_success_on_ok(monkeypatch):

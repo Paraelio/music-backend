@@ -2,7 +2,7 @@
 
 import pytest
 
-from ytm_player.services.lastfm import _SCROBBLE_MAX_SECONDS, _SCROBBLE_PERCENT, LastFMService
+from muse_backend.services.lastfm import _SCROBBLE_MAX_SECONDS, _SCROBBLE_PERCENT, LastFMService
 
 
 class TestLastFMInit:

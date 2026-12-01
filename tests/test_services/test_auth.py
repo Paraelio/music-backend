@@ -1,10 +1,10 @@
-"""Tests for ytm_player.services.auth."""
+"""Tests for muse_backend.services.auth."""
 
 import hashlib
 import json
 from unittest.mock import MagicMock
 
-from ytm_player.services.auth import AuthManager, _normalize_raw_headers, _SessionOwner
+from muse_backend.services.auth import AuthManager, _normalize_raw_headers, _SessionOwner
 
 
 class TestAutoRefresh:
@@ -59,7 +59,7 @@ class TestAutoRefresh:
             probed.append(int(json.loads(open(path).read())["x-goog-authuser"]))
             return MagicMock()
 
-        monkeypatch.setattr("ytm_player.services.auth.YTMusic", fake_ytmusic)
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", fake_ytmusic)
         manager = AuthManager(config_dir=tmp_path, auth_file=auth_file)
 
         assert manager._save_youtube_cookies([Cookie()]) is False

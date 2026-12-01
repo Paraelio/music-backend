@@ -13,7 +13,7 @@ import pytest
 
 class TestSetupLogging:
     def test_creates_rotating_file_handler(self, tmp_path: Path):
-        from ytm_player.utils.logging import setup_logging
+        from muse_backend.utils.logging import setup_logging
 
         log_file = tmp_path / "ytm.log"
         setup_logging(level="INFO", log_file=log_file, max_bytes=1024, backup_count=2)
@@ -27,14 +27,14 @@ class TestSetupLogging:
         assert h.backupCount == 2
 
     def test_respects_level(self, tmp_path: Path):
-        from ytm_player.utils.logging import setup_logging
+        from muse_backend.utils.logging import setup_logging
 
         setup_logging(level="DEBUG", log_file=tmp_path / "ytm.log")
         assert logging.getLogger().getEffectiveLevel() == logging.DEBUG
 
     def test_idempotent(self, tmp_path: Path):
         """Calling setup_logging twice must not duplicate handlers."""
-        from ytm_player.utils.logging import setup_logging
+        from muse_backend.utils.logging import setup_logging
 
         log_file = tmp_path / "ytm.log"
         setup_logging(level="INFO", log_file=log_file)
@@ -43,7 +43,7 @@ class TestSetupLogging:
         assert len(rotating) == 1
 
     def test_writes_to_file(self, tmp_path: Path):
-        from ytm_player.utils.logging import setup_logging
+        from muse_backend.utils.logging import setup_logging
 
         log_file = tmp_path / "ytm.log"
         setup_logging(level="DEBUG", log_file=log_file)
@@ -69,7 +69,7 @@ class TestSetupLogging:
 
 class TestInstallExcepthooks:
     def test_main_thread_excepthook_writes_crash_file(self, tmp_path: Path):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -89,7 +89,7 @@ class TestInstallExcepthooks:
         assert "Traceback" in text
 
     def test_thread_excepthook_writes_crash_file(self, tmp_path: Path):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -109,7 +109,7 @@ class TestInstallExcepthooks:
         assert "thread boom" in files[0].read_text()
 
     def test_keep_caps_old_crash_files(self, tmp_path: Path):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         crash_dir.mkdir()
@@ -132,7 +132,7 @@ class TestInstallExcepthooks:
         assert len(files) == 3, f"expected 3, got {len(files)}: {files}"
 
     def test_keyboard_interrupt_does_not_create_crash_file(self, tmp_path: Path):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -148,7 +148,7 @@ class TestInstallExcepthooks:
         assert files == []
 
     def test_thread_hook_chains_to_default(self, tmp_path: Path, capsys):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -188,7 +188,7 @@ class TestWriteCrashFileFallback:
 
     @pytest.fixture(autouse=True)
     def _reset_module_state(self, monkeypatch):
-        from ytm_player.utils import logging as logmod
+        from muse_backend.utils import logging as logmod
 
         monkeypatch.setattr(logmod, "_crash_dir", None)
         yield
@@ -198,8 +198,8 @@ class TestWriteCrashFileFallback:
         still produce a file using config.paths.CRASH_DIR rather than silently
         returning None.
         """
-        from ytm_player.config import paths
-        from ytm_player.utils.logging import write_crash_file
+        from muse_backend.config import paths
+        from muse_backend.utils.logging import write_crash_file
 
         crash_dir = tmp_path / "crashes"
         monkeypatch.setattr(paths, "CRASH_DIR", crash_dir)
@@ -217,9 +217,9 @@ class TestWriteCrashFileFallback:
         """
         import re
 
-        from ytm_player import __version__
-        from ytm_player.config import paths
-        from ytm_player.utils.logging import write_crash_file
+        from muse_backend import __version__
+        from muse_backend.config import paths
+        from muse_backend.utils.logging import write_crash_file
 
         crash_dir = tmp_path / "crashes"
         monkeypatch.setattr(paths, "CRASH_DIR", crash_dir)
@@ -244,7 +244,7 @@ class TestWriteCrashFileFallback:
         """When the write fails, we must log the reason — silent failure
         is what hid the original ``crashes dir empty`` symptom for hours.
         """
-        from ytm_player.utils import logging as logmod
+        from muse_backend.utils import logging as logmod
 
         # Point at a non-writable path so os.open raises OSError.
         crash_dir = tmp_path / "ro-crashes"
@@ -253,7 +253,7 @@ class TestWriteCrashFileFallback:
         monkeypatch.setattr(logmod, "_crash_dir", crash_dir)
 
         try:
-            with caplog.at_level("ERROR", logger="ytm_player.utils.logging"):
+            with caplog.at_level("ERROR", logger="muse_backend.utils.logging"):
                 result = logmod.write_crash_file("body", label="ReadOnly")
 
             assert result is None
@@ -302,7 +302,7 @@ class TestUnraisableHook:
         sys.unraisablehook = original
 
     def test_unraisable_hook_writes_crash_file(self, tmp_path: Path, monkeypatch):
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -336,7 +336,7 @@ class TestUnraisableHook:
 
     def test_unraisable_hook_chains_to_default(self, tmp_path: Path, monkeypatch):
         """Our hook chains to sys.__unraisablehook__ after writing the crash file."""
-        from ytm_player.utils.logging import install_excepthooks
+        from muse_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
         install_excepthooks(crash_dir=crash_dir, keep=5)
@@ -372,7 +372,7 @@ class TestGetRecentLogLinesFilter:
     """get_recent_log_lines must support filtering by level >= threshold."""
 
     def test_no_filter_returns_all_recent(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
@@ -388,7 +388,7 @@ class TestGetRecentLogLinesFilter:
         assert "err 1" in out
 
     def test_min_level_warning_filters_below(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
@@ -406,7 +406,7 @@ class TestGetRecentLogLinesFilter:
         assert "critical 1" in out
 
     def test_min_level_error_filters_warning(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
@@ -418,7 +418,7 @@ class TestGetRecentLogLinesFilter:
         assert "err 1" in out
 
     def test_unknown_level_returns_all(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text("2026-04-30 [DEBUG] foo\n")
@@ -427,7 +427,7 @@ class TestGetRecentLogLinesFilter:
 
     def test_min_level_lowercase_accepted(self, tmp_path: Path):
         """min_level should be case-insensitive."""
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text("2026-04-30 [INFO] foo: info 1\n2026-04-30 [WARNING] foo: warn 1\n")
@@ -437,11 +437,11 @@ class TestGetRecentLogLinesFilter:
 
     def test_keeps_the_traceback_under_a_kept_record(self, tmp_path: Path):
         """#181: doctor dropped the traceback of a logger.exception call."""
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
-            "2026-04-30 01:00:00 [ERROR] [MainThread] ytm_player.app._app: Failed to initialize services\n"
+            "2026-04-30 01:00:00 [ERROR] [MainThread] muse_backend.app._app: Failed to initialize services\n"
             "Traceback (most recent call last):\n"
             '  File "auth.py", line 10, in load\n'
             "    raise ValueError(...)\n"
@@ -450,7 +450,7 @@ class TestGetRecentLogLinesFilter:
         )
         out = get_recent_log_lines(log, n=10, min_level="WARNING")
         assert out.splitlines() == [
-            "2026-04-30 01:00:00 [ERROR] [MainThread] ytm_player.app._app: Failed to initialize services",
+            "2026-04-30 01:00:00 [ERROR] [MainThread] muse_backend.app._app: Failed to initialize services",
             "Traceback (most recent call last):",
             '  File "auth.py", line 10, in load',
             "    raise ValueError(...)",
@@ -458,7 +458,7 @@ class TestGetRecentLogLinesFilter:
         ]
 
     def test_drops_the_traceback_under_a_filtered_record(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
@@ -471,7 +471,7 @@ class TestGetRecentLogLinesFilter:
         assert out == "2026-04-30 01:00:01 [WARNING] [MainThread] foo: warn 1\n"
 
     def test_a_long_traceback_keeps_its_end(self, tmp_path: Path):
-        from ytm_player.utils.logging import _MAX_CONTINUATION_LINES, get_recent_log_lines
+        from muse_backend.utils.logging import _MAX_CONTINUATION_LINES, get_recent_log_lines
 
         frames = [f'  File "f{i}.py", line {i}, in f{i}\n' for i in range(100)]
         log = tmp_path / "ytm.log"
@@ -486,7 +486,7 @@ class TestGetRecentLogLinesFilter:
         assert lines[-1] == "RuntimeError: the end"
 
     def test_n_counts_records_when_filtering(self, tmp_path: Path):
-        from ytm_player.utils.logging import get_recent_log_lines
+        from muse_backend.utils.logging import get_recent_log_lines
 
         log = tmp_path / "ytm.log"
         log.write_text(
@@ -506,7 +506,7 @@ class TestGetRecentLogLinesFilter:
 
 class TestListActiveHooks:
     def test_reports_all_four_hook_categories(self):
-        from ytm_player.utils.logging import list_active_hooks
+        from muse_backend.utils.logging import list_active_hooks
 
         out = list_active_hooks()
         # The output must always mention all four hook categories.
@@ -517,7 +517,7 @@ class TestListActiveHooks:
 
     def test_reports_default_when_unhooked(self, monkeypatch):
         """When hooks haven't been installed, report 'default' explicitly."""
-        from ytm_player.utils.logging import list_active_hooks
+        from muse_backend.utils.logging import list_active_hooks
 
         # Reset all hooks to the defaults
         monkeypatch.setattr(sys, "excepthook", sys.__excepthook__)

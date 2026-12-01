@@ -91,8 +91,8 @@ binary = [
 ]
 
 [project.scripts]
-ytm = "ytm_player.cli:main"
-muse-backend = "ytm_player.cli:main"
+ytm = "muse_backend.cli:main"
+muse-backend = "muse_backend.cli:main"
 
 [tool.hatch.build]
 exclude = ["**/*.local.md"]
@@ -103,7 +103,7 @@ exclude = ["**/*.local.md"]
 # tests/test_packaging reports untracked files inside them.
 [tool.hatch.build.targets.sdist]
 only-include = [
-    "src/ytm_player",
+    "src/muse_backend",
     "tests",
     "scripts",
     "README.md",
@@ -113,10 +113,10 @@ only-include = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ytm_player"]
+packages = ["src/muse_backend"]
 
 [tool.hatch.version]
-path = "src/ytm_player/__init__.py"
+path = "src/muse_backend/__init__.py"
 
 [tool.ruff]
 target-version = "py310"
@@ -127,14 +127,14 @@ select = ["E", "F", "I", "N", "W"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/ytm_player/services/mpris.py" = ["N802", "N803", "F821", "F722"]
+"src/muse_backend/services/mpris.py" = ["N802", "N803", "F821", "F722"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
-source = ["ytm_player"]
+source = ["muse_backend"]
 
 [tool.coverage.report]
 fail_under = 47
@@ -145,7 +145,7 @@ exclude_lines = [
     "if TYPE_CHECKING:",
 ]
 omit = [
-    "src/ytm_player/__main__.py",
+    "src/muse_backend/__main__.py",
 ]
 
 [tool.pyright]
