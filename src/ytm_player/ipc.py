@@ -1,9 +1,8 @@
 """IPC utilities: PID-file single-instance enforcement and command channel.
 
-The CLI launch path claims the PID file atomically via ``try_claim_pid()``
-before starting the TUI (refusing when another live instance holds it), the
-app calls ``remove_pid()`` on shutdown, and creates an ``IPCServer`` so CLI
-commands can talk to the running TUI via ``ipc_request()``.
+The CLI claims the PID file atomically via ``try_claim_pid()`` before
+starting the backend, removes it on shutdown, and exposes an ``IPCServer``
+for local clients.
 
 On Linux/macOS, uses Unix domain sockets.  On Windows, uses TCP on localhost.
 """
@@ -263,8 +262,8 @@ def get_running_pid() -> int | None:
     return None
 
 
-def is_tui_running() -> bool:
-    """Return True if a ytm-player TUI process is alive."""
+def is_backend_running() -> bool:
+    """Return True if a backend process is alive."""
     return get_running_pid() is not None
 
 
@@ -621,10 +620,10 @@ def ipc_request(
     args: dict[str, Any] | None = None,
     timeout: float = _CLIENT_TIMEOUT,
 ) -> dict[str, Any]:
-    """Send a command to the running TUI and return the response dict.
+    """Send a command to the running backend and return the response dict.
 
     Raises ``ConnectionRefusedError`` or ``FileNotFoundError`` when the
-    TUI is unreachable.
+    backend is unreachable.
     """
     if sys.platform == "win32":
         return _ipc_request_tcp(command, args, timeout)
@@ -675,12 +674,12 @@ def _ipc_request_tcp(
     from ytm_player.config.paths import IPC_PORT_FILE
 
     if IPC_PORT_FILE is None or not IPC_PORT_FILE.exists():
-        raise FileNotFoundError("IPC port file not found — is ytm-player running?")
+        raise FileNotFoundError("IPC port file not found — is muse-backend running?")
 
     port = int(IPC_PORT_FILE.read_text(encoding="utf-8").strip())
     token = _read_token()
     if token is None:
-        raise FileNotFoundError("IPC token file not found — is ytm-player running?")
+        raise FileNotFoundError("IPC token file not found — is muse-backend running?")
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.settimeout(timeout)

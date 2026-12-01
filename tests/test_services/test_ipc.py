@@ -16,7 +16,7 @@ from ytm_player.ipc import (
     _ipc_request_unix,
     _try_create_pid_file,
     get_running_pid,
-    is_tui_running,
+    is_backend_running,
     remove_pid,
     reply_now,
     try_claim_pid,
@@ -79,11 +79,11 @@ class TestGetRunningPid:
         assert get_running_pid() is None
         assert not pid_file.exists()
 
-    def test_is_tui_running_delegates(self, pid_file, monkeypatch):
+    def test_is_backend_running_delegates(self, pid_file, monkeypatch):
         pid_file.write_text("777", encoding="utf-8")
         monkeypatch.setattr("ytm_player.ipc._is_pid_alive", lambda pid: True)
         monkeypatch.setattr("ytm_player.ipc._is_ytm_process", lambda pid: True)
-        assert is_tui_running() is True
+        assert is_backend_running() is True
 
 
 class TestTryClaimPid:

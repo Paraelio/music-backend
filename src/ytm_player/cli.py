@@ -1,8 +1,4 @@
-"""CLI entry point for ytm-player.
-
-Provides both the Textual TUI launcher (default) and headless subcommands
-for scripting and shell integration.
-"""
+"""Command-line entry point for muse-backend."""
 
 from __future__ import annotations
 
@@ -37,7 +33,7 @@ from ytm_player.config.paths import (
     ensure_dirs,
 )
 from ytm_player.config.settings import get_settings
-from ytm_player.ipc import get_running_pid, ipc_request, is_tui_running, try_claim_pid
+from ytm_player.ipc import get_running_pid, ipc_request, is_backend_running, try_claim_pid
 from ytm_player.services.auth import (
     DEFAULT_ACCOUNT_PROBE_SLOTS,
     MAX_ACCOUNT_PROBE_SLOTS,
@@ -62,9 +58,9 @@ def _error(msg: str) -> NoReturn:
     sys.exit(1)
 
 
-def _require_tui() -> None:
+def _require_backend() -> None:
     """Exit with an error if the backend is not currently running."""
-    if not is_tui_running():
+    if not is_backend_running():
         _error("muse-backend is not running. Launch with `muse-backend serve` first.")
 
 
@@ -77,8 +73,8 @@ def _ipc(command: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def _ipc_action(command: str, success: str, args: dict[str, Any] | None = None) -> None:
-    """Run a TUI-only IPC command and echo *success*, or exit on error."""
-    _require_tui()
+    """Run an IPC command and echo *success*, or exit on error."""
+    _require_backend()
     resp = _ipc(command, args)
     if resp.get("ok"):
         click.echo(success)
@@ -108,7 +104,7 @@ def _require_auth() -> Path:
     yt_dlp = get_settings().yt_dlp
     auth = AuthManager(cookies_file=yt_dlp.cookies_file, cookie_browser=yt_dlp.cookie_browser)
     if not auth.is_authenticated():
-        _error("Not authenticated. Run `ytm setup` to configure YouTube Music credentials.")
+        _error("Not authenticated. Run `muse-backend setup` to configure YouTube Music credentials.")
     return auth.auth_file
 
 
@@ -232,7 +228,7 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
     running = get_running_pid()
     if running is not None:
         click.echo(
-            f"ytm is running (PID {running}). Restart it after setup so it uses the new sign-in."
+            f"muse-backend is running (PID {running}). Restart it after setup to use the new sign-in."
         )
 
     if auth.is_authenticated():
@@ -252,21 +248,21 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
         else:
             click.echo(
                 "Warning: Could not validate authentication. "
-                "Try launching `ytm` anyway — cookies were saved and may still work.\n"
-                "If it doesn't work, run `ytm setup --manual` to paste headers directly.",
+                "Try `muse-backend serve` anyway — cookies were saved and may still work.\n"
+                "If it doesn't work, run `muse-backend setup --manual` to paste headers directly.",
                 err=True,
             )
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         click.echo(
             "Warning: Could not reach YouTube Music servers to validate.\n"
             "Your credentials were saved but could not be verified. "
-            "They may still work — try launching `ytm`.",
+            "They may still work — try `muse-backend serve`.",
             err=True,
         )
 
 
 # ---------------------------------------------------------------------------
-# Playback controls (require TUI running)
+# Playback controls
 # ---------------------------------------------------------------------------
 
 
@@ -311,7 +307,7 @@ def request_command(ctx: click.Context, command: str, arguments: str) -> None:
         _error(f"Invalid JSON arguments: {exc}")
     if not isinstance(args, dict):
         _error("Arguments must be a JSON object.")
-    _require_tui()
+    _require_backend()
     response = _ipc(command, args)
     if not response.get("ok"):
         _error(response.get("error", "unknown error"))
@@ -347,7 +343,7 @@ def seek(offset: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Now playing / status (require TUI running)
+# Now playing / status
 # ---------------------------------------------------------------------------
 
 
@@ -355,7 +351,7 @@ def seek(offset: str) -> None:
 @click.pass_context
 def now(ctx: click.Context) -> None:
     """Show current track info (JSON)."""
-    _require_tui()
+    _require_backend()
     resp = _ipc("now")
     if resp.get("ok"):
         compact = ctx.obj.get("compact", False)
@@ -368,7 +364,7 @@ def now(ctx: click.Context) -> None:
 @click.pass_context
 def status(ctx: click.Context) -> None:
     """Show player status (JSON)."""
-    _require_tui()
+    _require_backend()
     resp = _ipc("status")
     if resp.get("ok"):
         compact = ctx.obj.get("compact", False)
@@ -396,7 +392,7 @@ def unlike() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Search (standalone -- does not require TUI)
+# Search (standalone)
 # ---------------------------------------------------------------------------
 
 
@@ -435,7 +431,7 @@ def search(query: tuple[str, ...], filter_type: str | None, limit: int, compact_
 
 
 # ---------------------------------------------------------------------------
-# Queue group (require TUI running)
+# Queue group
 # ---------------------------------------------------------------------------
 
 
@@ -444,7 +440,7 @@ def search(query: tuple[str, ...], filter_type: str | None, limit: int, compact_
 def queue(ctx: click.Context) -> None:
     """Show or manage the play queue."""
     if ctx.invoked_subcommand is None:
-        _require_tui()
+        _require_backend()
         resp = _ipc("queue")
         if resp.get("ok"):
             compact = ctx.obj.get("compact", False)
@@ -705,7 +701,7 @@ def config() -> None:
 def play_index(index: int) -> None:
     """Play the track at zero-based INDEX in the current queue.
 
-    INDEX follows the playback order shown by `ytm queue`, including shuffle.
-    Requires a running TUI.
+    INDEX follows the playback order shown by `muse-backend queue`, including shuffle.
+    Requires a running backend.
     """
     _ipc_action("play_index", f"Playing track at index {index}.", {"index": index})

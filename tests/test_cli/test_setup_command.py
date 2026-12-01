@@ -29,7 +29,7 @@ def test_setup_says_to_restart_a_running_instance(monkeypatch):
     result = CliRunner().invoke(main, ["setup"])
 
     assert result.exit_code == 0, result.output
-    assert "ytm is running (PID 4242). Restart it after setup" in result.output
+    assert "muse-backend is running (PID 4242). Restart it after setup" in result.output
     manager.setup_interactive.assert_called_once_with(
         manual=False, browser=None, slots=DEFAULT_ACCOUNT_PROBE_SLOTS
     )
