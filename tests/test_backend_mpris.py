@@ -1,0 +1,43 @@
+"""MPRIS forwards controls and receives player state."""
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+from ytm_player.backend_mpris import BackendMPRIS
+from ytm_player.services.player import PlayerEvent
+
+
+async def test_mpris_forwards_controls_and_player_events():
+    player = MagicMock(volume=30, current_track=None, is_playing=False)
+    player.pause = AsyncMock()
+    player.seek = AsyncMock()
+    player.seek_absolute = AsyncMock()
+    player.set_volume = AsyncMock()
+    track = {"video_id": "a", "title": "Song", "artist": "Artist", "duration": 100}
+    backend = SimpleNamespace(
+        player=player,
+        queue=SimpleNamespace(current_track=track),
+        session=SimpleNamespace(resume={"position": 12}),
+        play=AsyncMock(),
+        next=AsyncMock(),
+        previous=AsyncMock(),
+        stop=AsyncMock(),
+    )
+    service = MagicMock(
+        start=AsyncMock(), update_metadata=AsyncMock(), update_playback_status=AsyncMock()
+    )
+    stop = asyncio.Event()
+    bridge = BackendMPRIS(backend, service, stop)
+    await bridge.start()
+    callbacks = service.start.await_args.args[0]
+    service.update_metadata.assert_awaited_once_with("Song", "Artist", "", "", 100_000_000)
+    service.update_position.assert_called_once_with(12_000_000)
+    service.update_playback_status.assert_awaited_once_with("Paused")
+    await callbacks["seek"](2_000_000)
+    player.seek.assert_awaited_once_with(2)
+    await callbacks["set_volume"](0.5)
+    player.set_volume.assert_awaited_once_with(50)
+    await callbacks["quit"]()
+    assert stop.is_set()
+    assert PlayerEvent.TRACK_CHANGE in [call.args[0] for call in player.on.call_args_list]

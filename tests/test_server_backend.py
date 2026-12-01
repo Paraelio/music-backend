@@ -22,6 +22,7 @@ async def test_failed_restore_cleans_up_without_overwriting_session(tmp_path):
         yt_dlp=SimpleNamespace(cookies_file="", cookie_browser=""),
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
+        mpris=SimpleNamespace(enabled=False),
         playback=SimpleNamespace(audio_quality="high", default_volume=80),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")
@@ -49,6 +50,7 @@ async def test_cancelled_server_closes_resources(tmp_path):
         yt_dlp=SimpleNamespace(cookies_file="", cookie_browser=""),
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
+        mpris=SimpleNamespace(enabled=False),
         playback=SimpleNamespace(audio_quality="high", default_volume=80),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")

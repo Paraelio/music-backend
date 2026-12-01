@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import signal
+import sys
 from typing import Any
 
 from ytm_player.backend import Backend
 from ytm_player.backend_ipc import BackendCommands
+from ytm_player.backend_mpris import BackendMPRIS
 from ytm_player.ipc import IPCServer
 from ytm_player.services.auth import AuthManager
 from ytm_player.services.cache import CacheManager
+from ytm_player.services.mpris import MPRISService
 from ytm_player.services.player import Player
 from ytm_player.services.stream import StreamResolver
 from ytm_player.services.ytmusic import YTMusicService
@@ -33,6 +36,7 @@ async def run_server(settings: Any) -> None:
     cache: CacheManager | None = None
     server: IPCServer | None = None
     server_started = False
+    mpris: MPRISService | None = None
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals: list[signal.Signals] = []
@@ -43,6 +47,9 @@ async def run_server(settings: Any) -> None:
             await cache.init()
         backend = Backend(player, StreamResolver(settings.playback.audio_quality), Session(), cache)
         await backend.restore(settings.playback.default_volume)
+        if sys.platform == "linux" and settings.mpris.enabled:
+            mpris = MPRISService()
+            await BackendMPRIS(backend, mpris, stop).start()
         server = IPCServer(BackendCommands(backend, music).handle)
         await server.start()
         server_started = True
@@ -57,8 +64,12 @@ async def run_server(settings: Any) -> None:
         for sig in signals:
             loop.remove_signal_handler(sig)
         try:
-            if server_started and server is not None:
-                await server.stop()
+            try:
+                if server_started and server is not None:
+                    await server.stop()
+            finally:
+                if mpris is not None:
+                    await mpris.stop()
         finally:
             try:
                 if server_started and backend is not None and backend.session.restored:

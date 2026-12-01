@@ -47,7 +47,7 @@ if sys.platform == "linux":
 else:
     _DBUS_AVAILABLE = False
 
-BUS_NAME = "org.mpris.MediaPlayer2.ytm_player"
+BUS_NAME = "org.mpris.MediaPlayer2.muse_backend"
 OBJECT_PATH = "/org/mpris/MediaPlayer2"
 
 
@@ -80,7 +80,7 @@ try:
 
         @dbus_property(access=PropertyAccess.READ)
         def Identity(self) -> "s":  # type: ignore[override]
-            return "ytm-player"
+            return "muse-backend"
 
         @dbus_property(access=PropertyAccess.READ)
         def CanQuit(self) -> "b":  # type: ignore[override]
@@ -96,7 +96,7 @@ try:
 
         @dbus_property(access=PropertyAccess.READ)
         def DesktopEntry(self) -> "s":  # type: ignore[override]
-            return "ytm-player"
+            return "muse-backend"
 
         @dbus_property(access=PropertyAccess.READ)
         def SupportedUriSchemes(self) -> "as":  # type: ignore[override]

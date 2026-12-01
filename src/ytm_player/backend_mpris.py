@@ -1,0 +1,89 @@
+"""Connect player events and backend controls to MPRIS."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ytm_player.services.player import PlayerEvent
+
+
+class BackendMPRIS:
+    def __init__(self, backend: Any, service: Any, stop: Any) -> None:
+        self.backend = backend
+        self.service = service
+        self.stop = stop
+
+    async def start(self) -> None:
+        player = self.backend.player
+        callbacks = {
+            "play": self.backend.play,
+            "pause": player.pause,
+            "play_pause": self.play_pause,
+            "stop": self.stop_playback,
+            "next": self.backend.next,
+            "previous": self.backend.previous,
+            "seek": self.seek,
+            "set_position": self.set_position,
+            "set_volume": self.set_volume,
+            "quit": self.quit,
+        }
+        await self.service.start(callbacks)
+        player.on(PlayerEvent.TRACK_CHANGE, self.track_changed)
+        player.on(PlayerEvent.PAUSE_CHANGE, self.pause_changed)
+        player.on(PlayerEvent.POSITION_CHANGE, self.position_changed)
+        player.on(PlayerEvent.VOLUME_CHANGE, self.volume_changed)
+        player.on(PlayerEvent.SEEK, self.seeked)
+        self.service.update_volume(player.volume / 100)
+        track = player.current_track or self.backend.queue.current_track
+        if track:
+            await self._metadata(track)
+            await self.service.update_playback_status("Playing" if player.is_playing else "Paused")
+            resume = self.backend.session.resume or {}
+            self.service.update_position(int(float(resume.get("position", 0)) * 1_000_000))
+
+    async def _metadata(self, track: dict) -> None:
+        await self.service.update_metadata(
+            track.get("title") or "",
+            track.get("artist") or "",
+            track.get("album") or "",
+            track.get("thumbnail_url") or "",
+            int((track.get("duration") or 0) * 1_000_000),
+        )
+
+    async def track_changed(self, track: dict) -> None:
+        await self._metadata(track)
+        await self.service.update_playback_status("Playing")
+
+    async def pause_changed(self, paused: bool) -> None:
+        await self.service.update_playback_status("Paused" if paused else "Playing")
+
+    def position_changed(self, position: float) -> None:
+        self.service.update_position(int(position * 1_000_000))
+
+    def volume_changed(self, volume: int) -> None:
+        self.service.update_volume(volume / 100)
+
+    def seeked(self, position: float) -> None:
+        self.service.emit_seeked(int(position * 1_000_000))
+
+    async def play_pause(self) -> None:
+        if self.backend.player.is_playing:
+            await self.backend.player.pause()
+        else:
+            await self.backend.play()
+
+    async def stop_playback(self) -> None:
+        await self.backend.stop()
+        await self.service.update_playback_status("Stopped")
+
+    async def seek(self, offset: int) -> None:
+        await self.backend.player.seek(offset / 1_000_000)
+
+    async def set_position(self, position: int) -> None:
+        await self.backend.player.seek_absolute(position / 1_000_000)
+
+    async def set_volume(self, volume: float) -> None:
+        await self.backend.player.set_volume(round(volume * 100))
+
+    async def quit(self) -> None:
+        self.stop.set()
