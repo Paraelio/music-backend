@@ -26,7 +26,8 @@ from ytm_player.config.paths import PID_FILE, SECURE_FILE_MODE, secure_chmod
 logger = logging.getLogger(__name__)
 
 _MAX_MSG = 65536  # 64 KB
-_CLIENT_TIMEOUT = 5  # seconds
+_REQUEST_READ_TIMEOUT = 5  # seconds to receive a request from a client
+_CLIENT_TIMEOUT = 120  # API requests can require several network round trips
 
 # Auth-token file for the TCP transport (Windows). Lives next to the IPC port
 # file; the Unix-socket transport relies on 0600 socket perms instead.
@@ -52,6 +53,19 @@ _VALID_COMMANDS = frozenset(
         "volume",
         "shuffle",
         "repeat",
+        "library_playlists",
+        "library_albums",
+        "library_artists",
+        "library_songs",
+        "album",
+        "artist",
+        "playlist",
+        "search",
+        "playlist_create",
+        "playlist_edit",
+        "playlist_delete",
+        "playlist_add",
+        "playlist_remove",
     }
 )
 
@@ -158,7 +172,11 @@ def _looks_like_ytm(argv: list[str]) -> bool:
         # Separator-agnostic basename: Windows image paths must also parse
         # when this rule is exercised off-Windows (tests, ps output quirks).
         name = arg.replace("\\", "/").rsplit("/", 1)[-1].lower()
-        if name in {"ytm", "muse-backend", "muse-backend.exe"} or name.startswith("ytm.") or "ytm_player" in arg:
+        if (
+            name in {"ytm", "muse-backend", "muse-backend.exe"}
+            or name.startswith("ytm.")
+            or "ytm_player" in arg
+        ):
             return True
     if len(argv) == 1:
         # Windows image-name-only probe: a bare interpreter path cannot
@@ -510,7 +528,7 @@ class IPCServer:
             # reassembled instead of parsed as truncated JSON. It raises when a
             # single line exceeds the stream limit (_MAX_MSG).
             try:
-                raw = await asyncio.wait_for(reader.readline(), timeout=_CLIENT_TIMEOUT)
+                raw = await asyncio.wait_for(reader.readline(), timeout=_REQUEST_READ_TIMEOUT)
             except (ValueError, asyncio.LimitOverrunError):
                 await self._respond(writer, {"ok": False, "error": "payload too large"})
                 return

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from ytm_player.library_ipc import dispatch_library
 from ytm_player.services.queue import RepeatMode
 from ytm_player.utils.formatting import normalize_tracks
 
@@ -132,6 +133,22 @@ class BackendCommands:
             if result != "success":
                 raise RuntimeError(result)
             track["likeStatus"] = rating
+        elif command in {
+            "library_playlists",
+            "library_albums",
+            "library_artists",
+            "library_songs",
+            "album",
+            "artist",
+            "playlist",
+            "search",
+            "playlist_create",
+            "playlist_edit",
+            "playlist_delete",
+            "playlist_add",
+            "playlist_remove",
+        }:
+            return {"data": await dispatch_library(self.music, command, args)}
         else:
             raise ValueError(f"unknown command: {command}")
         return {}

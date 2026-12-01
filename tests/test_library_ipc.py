@@ -1,0 +1,37 @@
+"""Library protocol returns data and reports validation and service errors."""
+
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from ytm_player.library_ipc import dispatch_library
+
+
+async def test_library_query_propagates_service_errors():
+    music = MagicMock()
+    music._call = AsyncMock(side_effect=RuntimeError("connection failed"))
+    with pytest.raises(RuntimeError, match="connection failed"):
+        await dispatch_library(music, "library_albums", {"limit": 10})
+    music._call.assert_awaited_once_with(music.client.get_library_albums, limit=10)
+
+
+async def test_playlist_creation_returns_id_and_checks_errors():
+    music = MagicMock()
+    music.create_playlist = AsyncMock(return_value=("success", "PL123"))
+    assert await dispatch_library(music, "playlist_create", {"title": "Test"}) == {
+        "playlist_id": "PL123"
+    }
+    music.create_playlist.return_value = ("auth_expired", "")
+    with pytest.raises(RuntimeError, match="auth_expired"):
+        await dispatch_library(music, "playlist_create", {"title": "Test"})
+
+
+async def test_playlist_remove_requires_occurrence_id():
+    music = MagicMock()
+    music.remove_playlist_items = AsyncMock(return_value="success")
+    args = {"playlist_id": "PL", "videos": [{"videoId": "v"}]}
+    with pytest.raises(ValueError, match="setVideoId"):
+        await dispatch_library(music, "playlist_remove", args)
+    args["videos"][0]["setVideoId"] = "occurrence"
+    assert await dispatch_library(music, "playlist_remove", args) == {"result": "success"}
+    music.remove_playlist_items.assert_awaited_once_with("PL", args["videos"])

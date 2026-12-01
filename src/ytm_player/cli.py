@@ -291,6 +291,25 @@ def repeat(mode: str) -> None:
     _ipc_action("repeat", f"Repeat {mode}.", {"mode": mode})
 
 
+@main.command("request")
+@click.argument("command")
+@click.argument("arguments", default="{}")
+@click.pass_context
+def request_command(ctx: click.Context, command: str, arguments: str) -> None:
+    """Send COMMAND and a JSON object of ARGUMENTS to the backend."""
+    try:
+        args = json.loads(arguments)
+    except ValueError as exc:
+        _error(f"Invalid JSON arguments: {exc}")
+    if not isinstance(args, dict):
+        _error("Arguments must be a JSON object.")
+    _require_tui()
+    response = _ipc(command, args)
+    if not response.get("ok"):
+        _error(response.get("error", "unknown error"))
+    _json_output(response.get("data"), compact=ctx.obj.get("compact", False))
+
+
 @main.command()
 def pause() -> None:
     """Pause playback."""
