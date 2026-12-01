@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class _Play:
     track: dict
+    attempt: int | None = None
     last_position: float | None = None
     last_time: float = 0.0
     listened: float = 0.0
@@ -29,6 +30,7 @@ class PlaybackHistory:
 
     def __init__(self, player: Any, history: Any, music: Any, threshold: int, sync: bool) -> None:
         self.history = history
+        self.player = player
         self.music = music
         self.threshold = max(0, threshold)
         self.sync = sync
@@ -38,6 +40,7 @@ class PlaybackHistory:
         player.on(PlayerEvent.POSITION_CHANGE, self.position_changed)
         player.on(PlayerEvent.SEEK, self.seeked)
         player.on(PlayerEvent.TRACK_END, self.ended)
+        player.on(PlayerEvent.STOP, self.ended)
         player.on(PlayerEvent.ERROR, self.ended)
 
     def _spawn(self, coroutine: Any) -> None:
@@ -47,7 +50,7 @@ class PlaybackHistory:
 
     def track_changed(self, track: dict) -> None:
         self.ended()
-        self.current = _Play(dict(track))
+        self.current = _Play(dict(track), self.player.current_attempt)
 
     def position_changed(self, position: float) -> None:
         play = self.current
@@ -69,6 +72,13 @@ class PlaybackHistory:
 
     def ended(self, _event: Any = None) -> None:
         play = self.current
+        if (
+            play is not None
+            and isinstance(_event, dict)
+            and _event.get("attempt") is not None
+            and _event["attempt"] != play.attempt
+        ):
+            return
         self.current = None
         if play is None:
             return

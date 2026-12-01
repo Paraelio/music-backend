@@ -39,3 +39,12 @@ async def test_skips_and_resume_position_do_not_count(monkeypatch):
     await reporter.close()
     history.log_play.assert_not_awaited()
     music.add_history_item.assert_not_awaited()
+
+
+async def test_old_end_event_does_not_end_new_track():
+    player = MagicMock(current_attempt=2)
+    reporter = PlaybackHistory(player, None, None, threshold=5, sync=False)
+    reporter.track_changed({"video_id": "new"})
+    reporter.ended({"attempt": 1})
+    assert reporter.current.track["video_id"] == "new"
+    await reporter.close()

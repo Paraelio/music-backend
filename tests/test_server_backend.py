@@ -23,6 +23,8 @@ async def test_failed_restore_cleans_up_without_overwriting_session(tmp_path):
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
         mpris=SimpleNamespace(enabled=False),
+        lastfm=SimpleNamespace(enabled=False),
+        discord=SimpleNamespace(enabled=False),
         playback=SimpleNamespace(
             audio_quality="high",
             default_volume=80,
@@ -56,6 +58,8 @@ async def test_cancelled_server_closes_resources(tmp_path):
         general=SimpleNamespace(brand_account_id=""),
         cache=SimpleNamespace(enabled=False),
         mpris=SimpleNamespace(enabled=False),
+        lastfm=SimpleNamespace(enabled=False),
+        discord=SimpleNamespace(enabled=False),
         playback=SimpleNamespace(
             audio_quality="high",
             default_volume=80,

@@ -141,6 +141,7 @@ class PlayerEvent(StrEnum):
 
     TRACK_CHANGE = auto()
     TRACK_END = auto()
+    STOP = auto()
     POSITION_CHANGE = auto()
     ERROR = auto()
     VOLUME_CHANGE = auto()
@@ -641,12 +642,17 @@ class Player:
 
     async def stop(self) -> None:
         with self._skip_lock:
+            attempt = self._current_attempt
             self._command_generation += 1
             command = self._command_generation
             self._current_track = None
             self._current_attempt = None
             self._current_entry_id = None
         await asyncio.to_thread(self._stop_owned, command)
+        with self._skip_lock:
+            current = command == self._command_generation
+        if current:
+            self._dispatch(PlayerEvent.STOP, {"attempt": attempt})
 
     def _stop_owned(self, command: int) -> None:
         with self._command_lock:

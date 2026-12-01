@@ -33,6 +33,7 @@ class BackendMPRIS:
         player.on(PlayerEvent.POSITION_CHANGE, self.position_changed)
         player.on(PlayerEvent.VOLUME_CHANGE, self.volume_changed)
         player.on(PlayerEvent.SEEK, self.seeked)
+        player.on(PlayerEvent.STOP, self.stopped)
         self.service.update_volume(player.volume / 100)
         track = player.current_track or self.backend.queue.current_track
         if track:
@@ -56,6 +57,14 @@ class BackendMPRIS:
 
     async def pause_changed(self, paused: bool) -> None:
         await self.service.update_playback_status("Paused" if paused else "Playing")
+
+    async def stopped(self, event: Any = None) -> None:
+        attempt = event.get("attempt") if isinstance(event, dict) else None
+        if self.backend.player.current_track is not None:
+            return
+        if attempt is not None and attempt != self.backend._generation - 1:
+            return
+        await self.service.update_playback_status("Stopped")
 
     def position_changed(self, position: float) -> None:
         self.service.update_position(int(position * 1_000_000))
