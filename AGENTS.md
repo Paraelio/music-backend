@@ -22,9 +22,11 @@
 - Keep code, identifiers, comments, and technical documentation in English.
   Respond to the user in Brazilian Portuguese unless asked otherwise.
 - Follow the user's instructions and higher-priority repository or environment
-  instructions. Obtain explicit authorization before destructive operations or
-  Git history changes. When commits are authorized, use concise English
-  Conventional Commit messages and group only coherent changes.
+  instructions. Obtain explicit authorization before destructive operations,
+  pushes, or rewriting Git history.
+- Always commit your own changes locally before completing the task. Follow
+  the global Git guidelines. Use short, descriptive English Conventional
+  Commit messages and keep each commit small, atomic, and focused.
 
 ## Architecture
 
