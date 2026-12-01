@@ -95,3 +95,41 @@ async def test_failed_resolution_does_not_disable_current_track_end(tmp_path):
     await backend._on_track_end({"attempt": 1})
     assert backend.queue.current_track["video_id"] == "b"
     assert backend.player.play.await_args.args[0] == "next"
+
+
+async def test_autoplay_adds_radio_after_the_last_track(tmp_path):
+    backend = make_backend(tmp_path)
+    backend.autoplay = True
+    backend.music = MagicMock(
+        get_radio=AsyncMock(return_value=[{"video_id": "a"}, {"video_id": "b"}])
+    )
+    backend.queue.add({"video_id": "a"})
+    backend.queue.jump_to(0)
+    await backend.play_track({"video_id": "a"})
+    await backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}})
+    backend.music.get_radio.assert_awaited_once_with("a")
+    assert [track["video_id"] for track in backend.queue.tracks] == ["a", "b"]
+    assert backend.queue.current_track["video_id"] == "b"
+
+
+async def test_late_autoplay_result_cannot_replace_a_new_queue(tmp_path):
+    backend = make_backend(tmp_path)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def radio(_video_id):
+        entered.set()
+        await release.wait()
+        return [{"video_id": "radio"}]
+
+    backend.autoplay = True
+    backend.music = MagicMock(get_radio=AsyncMock(side_effect=radio))
+    backend.queue.add({"video_id": "a"})
+    backend.queue.jump_to(0)
+    await backend.play_track({"video_id": "a"})
+    ended = asyncio.create_task(backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}}))
+    await entered.wait()
+    backend.queue.clear()
+    backend.queue.add({"video_id": "new"})
+    release.set()
+    await ended
+    assert [track["video_id"] for track in backend.queue.tracks] == ["new"]

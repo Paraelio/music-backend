@@ -59,7 +59,14 @@ async def run_server(settings: Any) -> None:
         if settings.cache.enabled:
             cache = CacheManager()
             await cache.init()
-        backend = Backend(player, StreamResolver(settings.playback.audio_quality), Session(), cache)
+        backend = Backend(
+            player,
+            StreamResolver(settings.playback.audio_quality),
+            Session(),
+            cache,
+            music=music,
+            autoplay=settings.playback.autoplay,
+        )
         await backend.restore(settings.playback.default_volume)
         history = HistoryManager()
         try:

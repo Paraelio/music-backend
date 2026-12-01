@@ -16,11 +16,21 @@ logger = logging.getLogger(__name__)
 class Backend:
     """Coordinate queue navigation, stream resolution and player events."""
 
-    def __init__(self, player: Any, resolver: Any, session: Session, cache: Any = None) -> None:
+    def __init__(
+        self,
+        player: Any,
+        resolver: Any,
+        session: Session,
+        cache: Any = None,
+        music: Any = None,
+        autoplay: bool = False,
+    ) -> None:
         self.player = player
         self.resolver = resolver
         self.session = session
         self.cache = cache
+        self.music = music
+        self.autoplay = autoplay
         self.queue = QueueManager()
         self._generation = 0
         self._active_attempt: int | None = None
@@ -122,7 +132,26 @@ class Backend:
         if self._pending:
             return
         try:
-            await self.next()
+            track = self.queue.next_track()
+            seed = event.get("track") if isinstance(event, dict) else None
+            if track is None and self.autoplay and self.music and isinstance(seed, dict):
+                video_id = seed.get("video_id")
+                if isinstance(video_id, str) and video_id:
+                    generation, queue_generation = self._generation, self.queue.generation
+                    recommendations = await self.music.get_radio(video_id)
+                    if (
+                        self._closed
+                        or generation != self._generation
+                        or queue_generation != self.queue.generation
+                    ):
+                        return
+                    if self.queue.peek_next() is None:
+                        self.queue.set_radio_tracks(recommendations)
+                    track = self.queue.next_track()
+            if track is None:
+                await self.stop()
+            else:
+                await self.play_track(track)
         except Exception:
             logger.exception("Failed to advance queue")
 
