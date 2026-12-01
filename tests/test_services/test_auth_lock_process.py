@@ -22,7 +22,7 @@ import pytest
 
 from muse_backend.services import auth as auth_module
 from muse_backend.services.auth import AuthManager, SessionBusyError, _ProbedAccount
-from tests.conftest import make_ytmusic_service
+from tests.conftest import make_youtube_music_service
 
 A_ID = "UC" + "a" * 22
 B_ID = "UC" + "b" * 22
@@ -213,7 +213,7 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
 
         refresh = MagicMock(return_value=True)
         monkeypatch.setattr(mgr, "try_auto_refresh", refresh)
-        service = make_ytmusic_service(_ytm=None, _auth_manager=mgr)
+        service = make_youtube_music_service(_music=None, _auth_manager=mgr)
         assert await service.get_home() is None
         refresh.assert_not_called()
 

@@ -105,8 +105,8 @@ class TestTryClaimPid:
         """Our own PID is genuinely alive, so no liveness mocking needed.
 
         Identity is pinned to "ours" because the recorded PID here is the
-        pytest process, not a real ytm entry point (in production the
-        holder IS a ytm process).
+        pytest process, not a real music entry point (in production the
+        holder IS a music process).
         """
         import os
 
@@ -165,7 +165,7 @@ class TestTryClaimPid:
 
 
 class TestPidIdentityCheck:
-    """Recycled-PID handling: a live PID that is not a ytm process is stale.
+    """Recycled-PID handling: a live PID that is not a music process is stale.
 
     After a crash leaves muse-backend.pid behind, the OS may hand the recorded PID to
     an unrelated process; the guard must not block launch forever on it
@@ -203,7 +203,7 @@ class TestPidIdentityCheck:
         assert try_claim_pid() is None
         assert pid_file.read_text(encoding="utf-8") == str(os.getpid())
 
-    def test_live_ytm_process_still_blocks(self, pid_file, monkeypatch):
+    def test_live_music_process_still_blocks(self, pid_file, monkeypatch):
         pid_file.write_text("12345", encoding="utf-8")
         monkeypatch.setattr(
             "muse_backend.ipc._cmdline_of",
@@ -213,7 +213,7 @@ class TestPidIdentityCheck:
         assert get_running_pid() == 12345
         assert pid_file.exists()
 
-    def test_unknown_cmdline_counts_as_ytm(self, pid_file, monkeypatch):
+    def test_unknown_cmdline_counts_as_music(self, pid_file, monkeypatch):
         """Only positive evidence of NOT-ours may unblock; unknown blocks."""
         pid_file.write_text("12345", encoding="utf-8")
         monkeypatch.setattr("muse_backend.ipc._cmdline_of", lambda pid: None, raising=False)
@@ -423,7 +423,7 @@ class TestIPCServerHandler:
         # plus pytest-of-runner/pytest-N/test_xxx0/) blows past that. Use the
         # system tempdir with a short basename so the socket path stays small
         # on every platform.
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         socket_path = tmp_dir / "s"
 
         async def handler(command: str, args: dict) -> dict:
@@ -511,7 +511,7 @@ class TestIPCUnixFraming:
     @pytest.fixture
     async def unix_env(self, monkeypatch):
         # Short socket path (AF_UNIX sun_path is capped at 104 bytes on macOS).
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         socket_path = tmp_dir / "s"
         calls: list[str] = []
 
@@ -588,7 +588,7 @@ class TestIPCUnixFraming:
 
     async def test_unix_client_roundtrip(self, monkeypatch):
         """The real blocking Unix client talks to the real server end-to-end."""
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         socket_path = tmp_dir / "s"
 
         async def handler(command: str, args: dict) -> dict:
@@ -616,7 +616,7 @@ class TestIPCTcpAuth:
 
     @pytest.fixture
     async def tcp_env(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         port_file = tmp_dir / "ipc_port"
         calls: list[str] = []
 
@@ -675,7 +675,7 @@ class TestIPCTcpAuth:
 
     async def test_tcp_client_roundtrip_reads_token(self, monkeypatch):
         """The real blocking TCP client reads the token file and authenticates."""
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         port_file = tmp_dir / "ipc_port"
 
         async def handler(command: str, args: dict) -> dict:
@@ -701,7 +701,7 @@ class TestIPCTcpAuth:
                 pass
 
     async def test_start_tcp_writes_files_and_stop_removes_them(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         port_file = tmp_dir / "ipc_port"
         token_file = port_file.with_name("ipc_token")
 
@@ -726,7 +726,7 @@ class TestIPCTcpAuth:
 
     @pytest.mark.skipif(sys.platform == "win32", reason="NTFS ignores POSIX mode bits")
     async def test_token_file_is_owner_only(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         port_file = tmp_dir / "ipc_port"
 
         async def handler(command: str, args: dict) -> dict:
@@ -753,7 +753,7 @@ class TestIPCEarlyReply:
 
     @pytest.fixture
     async def tcp_server(self, monkeypatch):
-        tmp_dir = Path(tempfile.mkdtemp(prefix="ytm-ipc-"))
+        tmp_dir = Path(tempfile.mkdtemp(prefix="music-ipc-"))
         port_file = tmp_dir / "ipc_port"
         release = asyncio.Event()
         finished: list[str] = []

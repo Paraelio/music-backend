@@ -51,106 +51,106 @@ class TestValidate:
 
     def test_returns_true_on_successful_validation(self, tmp_path):
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.return_value = {
+        mock_music = MagicMock()
+        mock_music.get_account_info.return_value = {
             "accountName": "Test User",
             "channelHandle": "@TestUser",
             "accountPhotoUrl": "https://example.com/photo.jpg",
         }
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is True
 
     def test_returns_false_when_account_name_is_none(self, tmp_path):
         """Expired or invalid credentials — server returns no account name."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.return_value = {
+        mock_music = MagicMock()
+        mock_music.get_account_info.return_value = {
             "accountName": None,
             "channelHandle": None,
             "accountPhotoUrl": None,
         }
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
     def test_returns_false_when_account_name_empty_string(self, tmp_path):
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.return_value = {"accountName": ""}
+        mock_music = MagicMock()
+        mock_music.get_account_info.return_value = {"accountName": ""}
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
     def test_returns_false_when_account_name_missing(self, tmp_path):
         """get_account_info() returns dict without accountName key."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.return_value = {}
+        mock_music = MagicMock()
+        mock_music.get_account_info.return_value = {}
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
     def test_returns_true_with_channel_handle_none(self, tmp_path):
         """Some accounts lack a channel handle — validation should still pass."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.return_value = {
+        mock_music = MagicMock()
+        mock_music.get_account_info.return_value = {
             "accountName": "Test User",
             "channelHandle": None,
             "accountPhotoUrl": "https://example.com/photo.jpg",
         }
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is True
 
     def test_reraises_connection_error(self, tmp_path):
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.side_effect = requests.exceptions.ConnectionError(
+        mock_music = MagicMock()
+        mock_music.get_account_info.side_effect = requests.exceptions.ConnectionError(
             "Connection reset by peer"
         )
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             with pytest.raises(requests.exceptions.ConnectionError):
                 auth.validate()
 
     def test_reraises_timeout(self, tmp_path):
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.side_effect = requests.exceptions.Timeout("timed out")
+        mock_music = MagicMock()
+        mock_music.get_account_info.side_effect = requests.exceptions.Timeout("timed out")
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             with pytest.raises(requests.exceptions.Timeout):
                 auth.validate()
 
     def test_returns_false_on_generic_exception(self, tmp_path):
         """e.g. JSON decode error, ytmusicapi internal error, etc."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.side_effect = json.JSONDecodeError("bad json", "", 0)
+        mock_music = MagicMock()
+        mock_music.get_account_info.side_effect = json.JSONDecodeError("bad json", "", 0)
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
     def test_returns_false_on_runtime_error(self, tmp_path):
         """Covers ytmusicapi raising RuntimeError for malformed responses."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.side_effect = RuntimeError("unexpected response")
+        mock_music = MagicMock()
+        mock_music.get_account_info.side_effect = RuntimeError("unexpected response")
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
     def test_returns_false_on_check_auth_error(self, tmp_path):
         """YTMusic._check_auth() raises if auth type is UNAUTHORIZED."""
         auth = _make_auth(tmp_path)
-        mock_ytm = MagicMock()
-        mock_ytm.get_account_info.side_effect = Exception(
+        mock_music = MagicMock()
+        mock_music.get_account_info.side_effect = Exception(
             "Please provide authentication before using this function"
         )
 
-        with patch.object(auth, "create_ytmusic_client", return_value=mock_ytm):
+        with patch.object(auth, "create_youtube_music_client", return_value=mock_music):
             assert auth.validate() is False
 
 

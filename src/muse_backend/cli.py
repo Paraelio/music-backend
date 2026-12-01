@@ -427,9 +427,9 @@ def search(query: tuple[str, ...], filter_type: str | None, limit: int, compact_
         cookie_browser=settings.yt_dlp.cookie_browser,
     )
     try:
-        ytm = auth.create_ytmusic_client(user=settings.general.brand_account_id or None)
+        music = auth.create_youtube_music_client(user=settings.general.brand_account_id or None)
         # click.Choice guarantees one of ytmusicapi's accepted filter literals
-        results = ytm.search(search_query, filter=cast("Any", filter_type), limit=limit)
+        results = music.search(search_query, filter=cast("Any", filter_type), limit=limit)
     except Exception as exc:
         _error(f"Search failed: {exc}")
 

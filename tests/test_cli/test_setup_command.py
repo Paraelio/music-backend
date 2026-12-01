@@ -1,4 +1,4 @@
-"""`muse-backend setup` tells the user when a ytm instance is running."""
+"""`muse-backend setup` tells the user when a music instance is running."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def test_setup_is_quiet_when_no_instance_is_running(monkeypatch):
     result = CliRunner().invoke(main, ["setup"])
 
     assert result.exit_code == 0, result.output
-    assert "ytm is running" not in result.output
+    assert "music is running" not in result.output
 
 
 def test_setup_passes_custom_slots(monkeypatch):

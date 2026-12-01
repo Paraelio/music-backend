@@ -10,10 +10,8 @@ graphical interface. Linux is the primary validated platform.
 Authenticate once with `muse-backend setup`, then start `muse-backend serve` in
 the foreground. Only one server instance can run for the same configuration.
 `Ctrl+C` and `SIGTERM` request a clean shutdown. Configuration and authentication
-use the `muse-backend` directory. Existing data from the former application is
-copied on first use when the new directory does not exist; the originals remain.
-Stop any previous backend before migration. A restored session is staged in the
-paused state; it plays only after a command.
+use the `muse-backend` directory. A restored session is staged in the paused
+state; it plays only after a command.
 
 On Linux and macOS connect to the Unix domain socket:
 

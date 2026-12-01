@@ -8,23 +8,23 @@ from unittest.mock import MagicMock
 import pytest
 
 
-def make_ytmusic_service(**overrides):
-    """Construct a ``YTMusicService`` bypassing ``__init__`` for tests.
+def make_youtube_music_service(**overrides):
+    """Construct a ``YouTubeMusicService`` bypassing ``__init__`` for tests.
 
-    Mirrors the real ``YTMusicService.__init__`` attribute shape (real
+    Mirrors the real ``YouTubeMusicService.__init__`` attribute shape (real
     ``threading.Lock`` / ``asyncio.Lock`` / set ``asyncio.Event``s, a fake
-    ``_ytm`` client) so unit tests don't hand-roll the boilerplate. Pass
+    ``_music`` client) so unit tests don't hand-roll the boilerplate. Pass
     keyword ``overrides`` to deviate a single attribute, e.g.
-    ``make_ytmusic_service(_ytm=None)`` to exercise the lazy client path.
+    ``make_youtube_music_service(_music=None)`` to exercise the lazy client path.
     """
-    from muse_backend.services.ytmusic import YTMusicService
+    from muse_backend.services.youtube_music import YouTubeMusicService
 
-    svc = YTMusicService.__new__(YTMusicService)
+    svc = YouTubeMusicService.__new__(YouTubeMusicService)
     svc._auth_path = MagicMock()
     svc._auth_manager = None
     svc._user = None
     svc._on_auth_refresh = None
-    svc._ytm = MagicMock(name="fake-ytm-client")
+    svc._music = MagicMock(name="fake-music-client")
     svc._consecutive_api_failures = 0
     svc._client_init_lock = threading.Lock()
     svc._auth_refresh_lock = asyncio.Lock()
@@ -45,9 +45,9 @@ def make_ytmusic_service(**overrides):
 
 
 @pytest.fixture
-def ytmusic_service():
-    """A ``YTMusicService`` with a fake client (bypasses ``__init__``)."""
-    return make_ytmusic_service()
+def youtube_music_service():
+    """A ``YouTubeMusicService`` with a fake client (bypasses ``__init__``)."""
+    return make_youtube_music_service()
 
 
 @pytest.fixture

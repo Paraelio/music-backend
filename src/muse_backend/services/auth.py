@@ -855,15 +855,15 @@ def _probe_account(auth_path: str, slot: int) -> _ProbedAccount | None:
     account-menu endpoint ``get_account_info`` reads, requested again in
     raw form because ytmusicapi only parses the display fields out of it.
     """
-    ytm = YTMusic(auth_path)
-    account = ytm.get_account_info()
+    music = YTMusic(auth_path)
+    account = music.get_account_info()
     name = account.get("accountName")
     if not name:
         return None
     handle = account.get("channelHandle") or ""
     channel_id: str | None = None
     try:
-        channel_id = _channel_id_from_account_menu(ytm._send_request("account/account_menu", {}))
+        channel_id = _channel_id_from_account_menu(music._send_request("account/account_menu", {}))
     except Exception:
         logger.debug("Could not read the account menu for a channel ID", exc_info=True)
     return _ProbedAccount(slot=slot, name=str(name), handle=str(handle), channel_id=channel_id)
@@ -929,7 +929,7 @@ class AuthManager:
         except (json.JSONDecodeError, OSError):
             return False
 
-    def create_ytmusic_client(self, user: str | None = None) -> YTMusic:
+    def create_youtube_music_client(self, user: str | None = None) -> YTMusic:
         """Create a YTMusic client from the stored auth file."""
         return YTMusic(str(self._auth_file), user=user)
 
@@ -943,7 +943,7 @@ class AuthManager:
         session than the one the record was checked against (another
         process's ``muse-backend setup`` landing in between), and a client tagged
         with the wrong identity would defeat the retry guard in
-        YTMusicService.
+        YouTubeMusicService.
 
         Raises SessionBusyError while another writer is mid-replacement; that is
         not an OSError and is never turned into an unbound client here.
@@ -967,8 +967,8 @@ class AuthManager:
         if not self.is_authenticated():
             return False
         try:
-            ytm = self.create_ytmusic_client()
-            account = ytm.get_account_info()
+            music = self.create_youtube_music_client()
+            account = music.get_account_info()
             return bool(account.get("accountName"))
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             logger.debug("Auth validation failed — network error: %s", exc)

@@ -1,4 +1,4 @@
-"""Tests for YTMusicService.get_radio."""
+"""Tests for YouTubeMusicService.get_radio."""
 
 from __future__ import annotations
 
@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from tests.conftest import make_ytmusic_service
+from tests.conftest import make_youtube_music_service
 
 
 @pytest.fixture
 def svc():
-    """Construct YTMusicService bypassing __init__."""
-    return make_ytmusic_service()
+    """Construct YouTubeMusicService bypassing __init__."""
+    return make_youtube_music_service()
 
 
 def _watch_result(video_ids: list[str]) -> dict:

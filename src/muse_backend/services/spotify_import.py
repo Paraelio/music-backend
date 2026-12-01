@@ -222,8 +222,8 @@ def extract_spotify_tracks(url: str) -> tuple[str, list[dict]]:
         client.close()
 
 
-def _fuzzy_score(spotify_track: dict, ytm_track: dict) -> int:
-    """Compute a fuzzy match score between a Spotify track and a YTM result."""
+def _fuzzy_score(spotify_track: dict, music_track: dict) -> int:
+    """Compute a fuzzy match score between a Spotify track and a MUSIC result."""
     if not _HAS_SPOTIFY_DEPS:
         raise ImportError(
             "thefuzz is required for Spotify playlist import. Install with: pip install 'muse-backend[spotify]'"
@@ -232,15 +232,15 @@ def _fuzzy_score(spotify_track: dict, ytm_track: dict) -> int:
     sp_title = spotify_track.get("name", "").lower()
     sp_artist = spotify_track.get("artist", "").lower()
 
-    ytm_title = (ytm_track.get("title", "") or "").lower()
-    ytm_artist = extract_artist(ytm_track).lower()
+    music_title = (music_track.get("title", "") or "").lower()
+    music_artist = extract_artist(music_track).lower()
 
     # fuzz / Console / Progress / etc. are conditionally imported under
     # _HAS_SPOTIFY_DEPS at module top. Callers gate on _HAS_SPOTIFY_DEPS
     # before reaching this code path; Pyright can't narrow through that
     # so we suppress the possibly-unbound warning on each usage site.
-    title_score = fuzz.ratio(sp_title, ytm_title)  # type: ignore[possibly-unbound]
-    artist_score = fuzz.ratio(sp_artist, ytm_artist)  # type: ignore[possibly-unbound]
+    title_score = fuzz.ratio(sp_title, music_title)  # type: ignore[possibly-unbound]
+    artist_score = fuzz.ratio(sp_artist, music_artist)  # type: ignore[possibly-unbound]
 
     # Weighted: title matters more but artist is still important.
     return int(title_score * TITLE_MATCH_WEIGHT + artist_score * ARTIST_MATCH_WEIGHT)
@@ -249,8 +249,8 @@ def _fuzzy_score(spotify_track: dict, ytm_track: dict) -> int:
 _MATCH_MAX_WORKERS = 5
 
 
-def _search_and_score(ytmusic: YTMusic, sp_track: dict, index: int) -> tuple[int, MatchResult]:
-    """Search YTM for a single Spotify track and return (original_index, result).
+def _search_and_score(youtube_music: YTMusic, sp_track: dict, index: int) -> tuple[int, MatchResult]:
+    """Search MUSIC for a single Spotify track and return (original_index, result).
 
     Designed to run inside a thread pool.  All data it touches is either
     thread-local (search_results, scored) or read-only (sp_track), so no
@@ -258,7 +258,7 @@ def _search_and_score(ytmusic: YTMusic, sp_track: dict, index: int) -> tuple[int
     """
     query = f"{sp_track['name']} {sp_track['artist']}"
     try:
-        search_results = ytmusic.search(query, filter="songs", limit=5)
+        search_results = youtube_music.search(query, filter="songs", limit=5)
     except Exception:
         search_results = []
 
@@ -288,9 +288,9 @@ def _search_and_score(ytmusic: YTMusic, sp_track: dict, index: int) -> tuple[int
 
 
 def match_tracks(
-    ytmusic: YTMusic, spotify_tracks: list[dict], console: Console
+    youtube_music: YTMusic, spotify_tracks: list[dict], console: Console
 ) -> list[MatchResult]:
-    """Search YTM for each Spotify track and categorize matches."""
+    """Search MUSIC for each Spotify track and categorize matches."""
     if not _HAS_SPOTIFY_DEPS:
         click.echo(
             "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
@@ -311,7 +311,7 @@ def match_tracks(
 
         with ThreadPoolExecutor(max_workers=_MATCH_MAX_WORKERS) as executor:
             futures = {
-                executor.submit(_search_and_score, ytmusic, sp_track, idx): idx
+                executor.submit(_search_and_score, youtube_music, sp_track, idx): idx
                 for idx, sp_track in enumerate(spotify_tracks)
             }
 
@@ -325,7 +325,7 @@ def match_tracks(
 
 
 def _display_candidate(idx: int, candidate: dict) -> str:
-    """Format a single YTM candidate for display."""
+    """Format a single MUSIC candidate for display."""
     title = candidate.get("title", "?")
     artist_str = extract_artist(candidate)
     dur_sec = extract_duration(candidate)
@@ -356,7 +356,7 @@ def _summarize_results(
 
 
 def run_import(spotify_url: str, auth_file: Path) -> None:
-    """Orchestrate the full interactive Spotify → YTM import flow."""
+    """Orchestrate the full interactive Spotify → MUSIC import flow."""
     if not _HAS_SPOTIFY_DEPS:
         click.echo(
             "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
@@ -385,18 +385,18 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
     console.print(f'Fetched [bold]"{playlist_name}"[/bold] ({len(spotify_tracks)} tracks)')
     console.print()
 
-    # Step 2: Initialize YTM client.
+    # Step 2: Initialize MUSIC client.
     try:
         from muse_backend.config.settings import get_settings
 
         brand_account = get_settings().general.brand_account_id or None
-        ytmusic = YTMusic(str(auth_file), user=brand_account)
+        youtube_music = YTMusic(str(auth_file), user=brand_account)
     except Exception as exc:
         console.print(f"[red]Failed to initialize YouTube Music client:[/red] {exc}")
         return
 
     # Step 3: Search & match.
-    results = match_tracks(ytmusic, spotify_tracks, console)
+    results = match_tracks(youtube_music, spotify_tracks, console)
 
     exact = [r for r in results if r.match_type == MatchType.EXACT]
     multiple = [r for r in results if r.match_type == MatchType.MULTIPLE]
@@ -450,7 +450,7 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
         if choice == 1:
             custom_query = click.prompt("Search query")
             try:
-                custom_results = ytmusic.search(custom_query, filter="songs", limit=5)
+                custom_results = youtube_music.search(custom_query, filter="songs", limit=5)
             except Exception:
                 custom_results = []
 
@@ -490,11 +490,11 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
         show_default=True,
     )
 
-    # Step 8: Create the YTM playlist and add tracks.
+    # Step 8: Create the MUSIC playlist and add tracks.
     console.print()
     with console.status(f'Creating playlist "{final_name}" on YouTube Music...'):
         try:
-            playlist_id = ytmusic.create_playlist(
+            playlist_id = youtube_music.create_playlist(
                 final_name,
                 f"Imported from Spotify: {playlist_name}",
                 privacy_status="PRIVATE",

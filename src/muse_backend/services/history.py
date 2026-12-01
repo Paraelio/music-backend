@@ -344,7 +344,7 @@ class HistoryManager:
 
         Used by the Recently Played page to filter TUI plays out of the
         YT Music tab — the account feed mixes genuine online plays with
-        plays this app synced there (sync_history_to_ytmusic).
+        plays this app synced there (sync_history_to_youtube_music).
         """
         if self._db is None:
             raise RuntimeError("Database not initialized")

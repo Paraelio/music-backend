@@ -60,7 +60,7 @@ def _sp_track(name: str = "Song A", artist: str = "Artist A") -> dict:
     return {"name": name, "artist": artist, "album": "Album A", "duration_ms": 200_000}
 
 
-def _ytm_candidate(
+def _music_candidate(
     title: str = "Song A",
     artist: str = "Artist A",
     duration: int = 200,
@@ -195,7 +195,7 @@ class TestParsing:
 class TestFuzzyScore:
     def test_identical_title_and_artist_scores_max(self):
         score = si._fuzzy_score(
-            _sp_track("Bohemian Rhapsody", "Queen"), _ytm_candidate("Bohemian Rhapsody", "Queen")
+            _sp_track("Bohemian Rhapsody", "Queen"), _music_candidate("Bohemian Rhapsody", "Queen")
         )
         assert score == 100
 
@@ -203,23 +203,23 @@ class TestFuzzyScore:
         # Perfect title, wrong artist vs wrong title, perfect artist.
         title_only = si._fuzzy_score(
             _sp_track("Exactly This Title", "Right Artist"),
-            _ytm_candidate("Exactly This Title", "zzzzzzzzzzzz"),
+            _music_candidate("Exactly This Title", "zzzzzzzzzzzz"),
         )
         artist_only = si._fuzzy_score(
             _sp_track("Exactly This Title", "Right Artist"),
-            _ytm_candidate("qqqqqqqqqqqq", "Right Artist"),
+            _music_candidate("qqqqqqqqqqqq", "Right Artist"),
         )
         assert title_only > artist_only, "title weight (0.6) must dominate artist (0.4)"
 
     def test_disjoint_strings_score_low(self):
         score = si._fuzzy_score(
             _sp_track("aaaaaaaa", "bbbbbbbb"),
-            _ytm_candidate("wxyzwxyz", "qpqpqpqp"),
+            _music_candidate("wxyzwxyz", "qpqpqpqp"),
         )
         assert score < si.AUTO_MATCH_THRESHOLD
 
-    def test_missing_ytm_title_does_not_raise(self):
-        # ytm_track with None title must be coerced, not crash.
+    def test_missing_music_title_does_not_raise(self):
+        # music_track with None title must be coerced, not crash.
         score = si._fuzzy_score(_sp_track("X", "Y"), {"title": None, "artists": []})
         assert isinstance(score, int)
 
@@ -229,51 +229,51 @@ class TestFuzzyScore:
 
 class TestSearchAndScore:
     def test_no_results_yields_none_match(self):
-        ytm = MagicMock()
-        ytm.search.return_value = []
-        idx, result = si._search_and_score(ytm, _sp_track(), 3)
+        music = MagicMock()
+        music.search.return_value = []
+        idx, result = si._search_and_score(music, _sp_track(), 3)
         assert idx == 3
         assert result.match_type is si.MatchType.NONE
         assert result.selected is None
 
     def test_search_exception_is_treated_as_no_results(self):
-        ytm = MagicMock()
-        ytm.search.side_effect = RuntimeError("network boom")
-        idx, result = si._search_and_score(ytm, _sp_track(), 0)
+        music = MagicMock()
+        music.search.side_effect = RuntimeError("network boom")
+        idx, result = si._search_and_score(music, _sp_track(), 0)
         assert result.match_type is si.MatchType.NONE
 
     def test_high_score_yields_exact_with_selection(self):
-        ytm = MagicMock()
-        ytm.search.return_value = [_ytm_candidate("Song A", "Artist A", video_id="perfect")]
-        _, result = si._search_and_score(ytm, _sp_track("Song A", "Artist A"), 0)
+        music = MagicMock()
+        music.search.return_value = [_music_candidate("Song A", "Artist A", video_id="perfect")]
+        _, result = si._search_and_score(music, _sp_track("Song A", "Artist A"), 0)
         assert result.match_type is si.MatchType.EXACT
         assert result.selected is not None
         assert result.selected["videoId"] == "perfect"
 
     def test_low_score_yields_multiple_without_selection(self):
-        ytm = MagicMock()
-        ytm.search.return_value = [_ytm_candidate("nothing alike", "different too")]
-        _, result = si._search_and_score(ytm, _sp_track("Song A", "Artist A"), 0)
+        music = MagicMock()
+        music.search.return_value = [_music_candidate("nothing alike", "different too")]
+        _, result = si._search_and_score(music, _sp_track("Song A", "Artist A"), 0)
         assert result.match_type is si.MatchType.MULTIPLE
         assert result.selected is None
         assert len(result.candidates) == 1
 
     def test_candidates_sorted_best_first(self):
-        ytm = MagicMock()
-        ytm.search.return_value = [
-            _ytm_candidate("totally wrong", "totally wrong", video_id="bad"),
-            _ytm_candidate("Song A", "Artist A", video_id="good"),
+        music = MagicMock()
+        music.search.return_value = [
+            _music_candidate("totally wrong", "totally wrong", video_id="bad"),
+            _music_candidate("Song A", "Artist A", video_id="good"),
         ]
-        _, result = si._search_and_score(ytm, _sp_track("Song A", "Artist A"), 0)
+        _, result = si._search_and_score(music, _sp_track("Song A", "Artist A"), 0)
         assert result.match_type is si.MatchType.EXACT
         assert result.candidates[0]["videoId"] == "good"
         assert result.selected["videoId"] == "good"
 
     def test_query_combines_name_and_artist(self):
-        ytm = MagicMock()
-        ytm.search.return_value = []
-        si._search_and_score(ytm, _sp_track("My Song", "My Artist"), 0)
-        called_query = ytm.search.call_args[0][0]
+        music = MagicMock()
+        music.search.return_value = []
+        si._search_and_score(music, _sp_track("My Song", "My Artist"), 0)
+        called_query = music.search.call_args[0][0]
         assert "My Song" in called_query and "My Artist" in called_query
 
 
@@ -295,7 +295,7 @@ class TestMatchTracks:
         monkeypatch.setattr(si, "_HAS_SPOTIFY_DEPS", True)
         tracks = [_sp_track(f"Song {i}", f"Artist {i}") for i in range(6)]
 
-        ytm = MagicMock()
+        music = MagicMock()
 
         def fake_search(query, **_kw):
             # Echo back a candidate whose title matches the queried song.
@@ -305,10 +305,10 @@ class TestMatchTracks:
             name = query.rsplit(" ", 2)[0]
             idx = int(name.split()[-1])
             time.sleep((len(tracks) - idx) * 0.01)
-            return [_ytm_candidate(name, "x")]
+            return [_music_candidate(name, "x")]
 
-        ytm.search.side_effect = fake_search
-        results = si.match_tracks(ytm, tracks, _quiet_console())
+        music.search.side_effect = fake_search
+        results = si.match_tracks(music, tracks, _quiet_console())
 
         assert len(results) == len(tracks)
         assert [r.spotify_track["name"] for r in results] == [t["name"] for t in tracks]
@@ -317,15 +317,15 @@ class TestMatchTracks:
         monkeypatch.setattr(si, "_HAS_SPOTIFY_DEPS", True)
         tracks = [_sp_track("Hit", "Star"), _sp_track("Miss", "Nobody")]
 
-        ytm = MagicMock()
+        music = MagicMock()
 
         def fake_search(query, **_kw):
             if query.startswith("Hit"):
-                return [_ytm_candidate("Hit", "Star")]
+                return [_music_candidate("Hit", "Star")]
             return []  # "Miss" finds nothing
 
-        ytm.search.side_effect = fake_search
-        results = si.match_tracks(ytm, tracks, _quiet_console())
+        music.search.side_effect = fake_search
+        results = si.match_tracks(music, tracks, _quiet_console())
         by_name = {r.spotify_track["name"]: r for r in results}
         assert by_name["Hit"].match_type is si.MatchType.EXACT
         assert by_name["Miss"].match_type is si.MatchType.NONE
@@ -336,7 +336,7 @@ class TestMatchTracks:
 
 class TestDisplayCandidate:
     def test_formats_title_artist_and_duration(self):
-        line = si._display_candidate(1, _ytm_candidate("Track", "Band", duration=125))
+        line = si._display_candidate(1, _music_candidate("Track", "Band", duration=125))
         assert "1." in line and "Track" in line and "Band" in line and "2:05" in line
 
     def test_unknown_duration_renders_question_mark(self):
@@ -345,11 +345,11 @@ class TestDisplayCandidate:
         assert "(?)" in line
 
     def test_non_song_result_type_gets_suffix(self):
-        line = si._display_candidate(1, _ytm_candidate(result_type="video"))
+        line = si._display_candidate(1, _music_candidate(result_type="video"))
         assert "[video]" in line
 
     def test_song_result_type_has_no_suffix(self):
-        line = si._display_candidate(1, _ytm_candidate(result_type="song"))
+        line = si._display_candidate(1, _music_candidate(result_type="song"))
         assert "[song]" not in line
 
 

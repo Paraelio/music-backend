@@ -21,12 +21,12 @@ from unittest.mock import AsyncMock
 import requests
 from ytmusicapi.exceptions import YTMusicServerError
 
-from muse_backend.services.ytmusic import mutation_failure_suffix
-from tests.conftest import make_ytmusic_service
+from muse_backend.services.youtube_music import mutation_failure_suffix
+from tests.conftest import make_youtube_music_service
 
 
 async def test_rate_song_returns_success_on_ok(monkeypatch):
-    svc = make_ytmusic_service()
+    svc = make_youtube_music_service()
 
     fake_call = AsyncMock(return_value=None)
     monkeypatch.setattr(svc, "_call", fake_call)
@@ -36,7 +36,7 @@ async def test_rate_song_returns_success_on_ok(monkeypatch):
 
 
 async def test_rate_song_returns_network_on_connection_failure(monkeypatch):
-    svc = make_ytmusic_service()
+    svc = make_youtube_music_service()
 
     fake_call = AsyncMock(side_effect=requests.ConnectionError("network unreachable"))
     monkeypatch.setattr(svc, "_call", fake_call)
@@ -51,7 +51,7 @@ async def test_rate_song_returns_auth_expired_on_http_401(monkeypatch):
     """Auth-expired must map to the dedicated Literal, not "server_error",
     so cascade sites can prompt the user to re-run `muse-backend setup`.
     """
-    svc = make_ytmusic_service()
+    svc = make_youtube_music_service()
 
     fake_call = AsyncMock(
         side_effect=YTMusicServerError(
@@ -69,7 +69,7 @@ async def test_add_playlist_items_returns_kind_per_batch(monkeypatch):
     """Verifies the spotify-import flow's per-batch failure tracking still
     works under the typed contract — three batches: ok, network-fail, ok.
     """
-    svc = make_ytmusic_service()
+    svc = make_youtube_music_service()
 
     call_count = 0
 
@@ -97,7 +97,7 @@ async def test_add_playlist_items_uniform_failure_reports_kind(monkeypatch):
     service-side contract; the popup-side composition is tested implicitly
     by relying on the same suffix helper.
     """
-    svc = make_ytmusic_service()
+    svc = make_youtube_music_service()
 
     fake_call = AsyncMock(
         side_effect=YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")

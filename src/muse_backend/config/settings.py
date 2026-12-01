@@ -52,7 +52,7 @@ class PlaybackSettings:
     # Report plays back to your YouTube Music account history (so tracks
     # played in the TUI show up in YT Music like any other client). Opt-out:
     # set to false to keep TUI listening off your account.
-    sync_history_to_ytmusic: bool = True
+    sync_history_to_youtube_music: bool = True
 
 
 @dataclass
@@ -188,6 +188,18 @@ class Settings:
                     )
                     continue
                 setattr(section_instance, f_info.name, value)
+
+        playback = data.get("playback")
+        if (
+            isinstance(playback, dict)
+            and "sync_history_to_youtube_music" not in playback
+            and any(key.startswith("sync_history_to_") for key in playback)
+        ):
+            settings.playback.sync_history_to_youtube_music = False
+            logger.warning(
+                "Unknown history sync setting; sync is disabled until "
+                "sync_history_to_youtube_music is configured."
+            )
 
         legacy_ui = data.get("ui")
         general = data.get("general")

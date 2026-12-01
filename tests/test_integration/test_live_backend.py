@@ -48,7 +48,7 @@ def test_live_authenticated_lookup_and_public_playback(tmp_path):
     config.mkdir(parents=True)
     (config / "auth.json").symlink_to(auth)
     (config / "config.toml").write_text(
-        "[playback]\nsync_history_to_ytmusic = false\n[mpris]\nenabled = false\n"
+        "[playback]\nsync_history_to_youtube_music = false\n[mpris]\nenabled = false\n"
     )
     runtime = Path.cwd() / ".test-tmp" / f"live-runtime-{os.getpid()}"
     runtime.mkdir(parents=True, exist_ok=True)

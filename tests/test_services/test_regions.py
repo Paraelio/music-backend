@@ -97,11 +97,11 @@ class TestNormaliseRegion:
         assert normalise_region("en_GB") == "GB"
 
     @pytest.mark.parametrize("value", ["en-GB", "en_GB", " EN_gb "])
-    async def test_charts_receives_territory_not_language(self, ytmusic_service, value):
-        ytmusic_service._ytm.get_charts.return_value = {"songs": []}
+    async def test_charts_receives_territory_not_language(self, youtube_music_service, value):
+        youtube_music_service._music.get_charts.return_value = {"songs": []}
 
-        assert await ytmusic_service.get_charts(value) == {"songs": []}
-        ytmusic_service._ytm.get_charts.assert_called_once_with(country="GB")
+        assert await youtube_music_service.get_charts(value) == {"songs": []}
+        youtube_music_service._music.get_charts.assert_called_once_with(country="GB")
 
     def test_existing_bare_values_are_preserved(self):
         from muse_backend.services.regions import CHART_REGIONS, normalise_region

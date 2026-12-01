@@ -1,11 +1,11 @@
-"""Tests for YTMusicService._call() error handling and client thread-safety.
+"""Tests for YouTubeMusicService._call() error handling and client thread-safety.
 
 These tests cover Tasks 4.1 + 4.2 of the audit-driven cleanup:
 
 - 4.1: ``_call()`` narrows its outer ``except`` so that programming-error
   exceptions (TypeError, AttributeError, etc.) propagate without bumping the
   consecutive-failure counter or triggering a spurious client reinit.
-- 4.2: ``YTMusicService.client`` lazy init is guarded by a ``threading.Lock``
+- 4.2: ``YouTubeMusicService.client`` lazy init is guarded by a ``threading.Lock``
   with double-checked locking so concurrent first-accesses from
   ``asyncio.to_thread`` workers don't both build a fresh ``YTMusic`` instance.
 """
@@ -19,33 +19,33 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 import requests
 
-from tests.conftest import make_ytmusic_service
+from tests.conftest import make_youtube_music_service
 
 
 class TestCallNarrowedCatch:
     """Task 4.1: ``_call()`` outer except is narrowed to expected types."""
 
-    async def test_call_propagates_unexpected_exceptions_unmasked(self, ytmusic_service):
+    async def test_call_propagates_unexpected_exceptions_unmasked(self, youtube_music_service):
         """A TypeError (programming bug) must propagate without bumping the
-        failure counter or clearing _ytm.
+        failure counter or clearing _music.
         """
 
         def boom(*_args, **_kwargs):
             raise TypeError("expected str, got None")
 
-        original_client = ytmusic_service._ytm
+        original_client = youtube_music_service._music
 
         with pytest.raises(TypeError, match="expected str"):
-            await ytmusic_service._call(boom)
+            await youtube_music_service._call(boom)
 
-        assert ytmusic_service._consecutive_api_failures == 0, (
+        assert youtube_music_service._consecutive_api_failures == 0, (
             "Programming-error exceptions must NOT increment the failure counter."
         )
-        assert ytmusic_service._ytm is original_client, (
+        assert youtube_music_service._music is original_client, (
             "Programming-error exceptions must NOT trigger a client reinit."
         )
 
-    async def test_call_increments_counter_only_on_expected_api_errors(self, ytmusic_service):
+    async def test_call_increments_counter_only_on_expected_api_errors(self, youtube_music_service):
         """A requests.ConnectionError IS expected — it bumps the counter, but
         below threshold the client is NOT cleared.
         """
@@ -53,19 +53,19 @@ class TestCallNarrowedCatch:
         def network_failure(*_args, **_kwargs):
             raise requests.ConnectionError("network unreachable")
 
-        original_client = ytmusic_service._ytm
+        original_client = youtube_music_service._music
 
         for _ in range(2):
             with pytest.raises(requests.ConnectionError):
-                await ytmusic_service._call(network_failure)
+                await youtube_music_service._call(network_failure)
 
-        assert ytmusic_service._consecutive_api_failures == 2
-        assert ytmusic_service._ytm is original_client, (
+        assert youtube_music_service._consecutive_api_failures == 2
+        assert youtube_music_service._music is original_client, (
             "Below the reinit threshold, the client must not be cleared."
         )
 
-    async def test_call_reinits_client_after_threshold(self, ytmusic_service):
-        """After 3 consecutive expected failures, _ytm is cleared (reinit
+    async def test_call_reinits_client_after_threshold(self, youtube_music_service):
+        """After 3 consecutive expected failures, _music is cleared (reinit
         signal) and the counter is reset.
         """
 
@@ -74,13 +74,13 @@ class TestCallNarrowedCatch:
 
         for _ in range(3):
             with pytest.raises(asyncio.TimeoutError):
-                await ytmusic_service._call(timeout_failure)
+                await youtube_music_service._call(timeout_failure)
 
-        assert ytmusic_service._ytm is None, (
-            "After the failure threshold, _ytm must be cleared so the next "
+        assert youtube_music_service._music is None, (
+            "After the failure threshold, _music must be cleared so the next "
             ".client access rebuilds it."
         )
-        assert ytmusic_service._consecutive_api_failures == 0, (
+        assert youtube_music_service._consecutive_api_failures == 0, (
             "The failure counter must be reset after a reinit."
         )
 
@@ -103,8 +103,8 @@ class TestAuthAutoRefresh:
         auth_manager.create_bound_client.return_value = (fresh_client, _CHANNEL)
         on_auth_refresh = AsyncMock()
         expired = ExpiredClient()
-        service = make_ytmusic_service(
-            _ytm=expired,
+        service = make_youtube_music_service(
+            _music=expired,
             _auth_manager=auth_manager,
             _on_auth_refresh=on_auth_refresh,
         )
@@ -128,7 +128,7 @@ class TestAuthAutoRefresh:
         auth_manager = MagicMock()
         auth_manager.try_auto_refresh.return_value = False
         expired = ExpiredClient()
-        service = make_ytmusic_service(_ytm=expired, _auth_manager=auth_manager)
+        service = make_youtube_music_service(_music=expired, _auth_manager=auth_manager)
         service._client_identities[expired] = _CHANNEL
 
         assert await service.rate_song("abc", "LIKE") == "auth_expired"
@@ -144,7 +144,7 @@ class TestAuthAutoRefresh:
         auth_manager.try_auto_refresh.return_value = True
         auth_manager.create_bound_client.return_value = (fresh_client, _CHANNEL)
         expired = ExpiredClient()
-        service = make_ytmusic_service(_ytm=expired, _auth_manager=auth_manager)
+        service = make_youtube_music_service(_music=expired, _auth_manager=auth_manager)
         service._client_identities[expired] = _CHANNEL
 
         result = await service._call(service.client.get_liked_songs)
@@ -157,28 +157,28 @@ class TestClientThreadSafety:
     """Task 4.2: ``client`` property is thread-safe under concurrent first-access."""
 
     def test_client_property_is_thread_safe_under_concurrent_first_access(self, monkeypatch):
-        """Four threads call ``service.client`` simultaneously when ``_ytm`` is
+        """Four threads call ``service.client`` simultaneously when ``_music`` is
         ``None``. Only one ``YTMusic`` instance must be created and all four
         threads must see the same instance.
         """
         construction_count = 0
         construction_lock = threading.Lock()
 
-        def fake_ytmusic_ctor(*_args, **_kwargs):
+        def fake_youtube_music_ctor(*_args, **_kwargs):
             nonlocal construction_count
             with construction_lock:
                 construction_count += 1
             # Sleep briefly so a second thread is very likely to enter the
-            # outer ``if self._ytm is None`` check while the first is still
+            # outer ``if self._music is None`` check while the first is still
             # constructing — this is exactly the race the lock prevents.
             import time
 
             time.sleep(0.05)
-            return MagicMock(name=f"ytm-mock-{construction_count}")
+            return MagicMock(name=f"music-mock-{construction_count}")
 
-        monkeypatch.setattr("muse_backend.services.ytmusic.YTMusic", fake_ytmusic_ctor)
+        monkeypatch.setattr("muse_backend.services.youtube_music.YTMusic", fake_youtube_music_ctor)
 
-        svc = make_ytmusic_service(_ytm=None)
+        svc = make_youtube_music_service(_music=None)
 
         n_threads = 4
         barrier = threading.Barrier(n_threads)
@@ -217,33 +217,33 @@ class TestMutationMethodsReturnTypedResult:
     ``"network"`` | ``"server_error"``) so the UI can show per-cause toasts.
     """
 
-    async def test_rate_song_returns_success_on_ok(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_returns_success_on_ok(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             return None  # ytmusicapi.rate_song's actual return is irrelevant
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "success"
 
     async def test_rate_song_returns_network_on_connection_error(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             raise requests.ConnectionError("network down")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "network"
 
-    async def test_rate_song_returns_timeout_on_timeout(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_returns_timeout_on_timeout(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             raise asyncio.TimeoutError("api timed out")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "timeout"
 
-    async def test_rate_song_returns_auth_expired_on_http_401(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_returns_auth_expired_on_http_401(self, youtube_music_service, monkeypatch):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
@@ -251,11 +251,11 @@ class TestMutationMethodsReturnTypedResult:
                 "Server returned HTTP 401: Unauthorized.\nRequest had invalid authentication credentials."
             )
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "auth_expired"
 
-    async def test_rate_song_returns_auth_expired_on_http_403(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_returns_auth_expired_on_http_403(self, youtube_music_service, monkeypatch):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
@@ -263,11 +263,11 @@ class TestMutationMethodsReturnTypedResult:
                 "Server returned HTTP 403: Forbidden.\nThe request is missing a valid API key."
             )
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "auth_expired"
 
-    async def test_rate_song_returns_server_error_on_http_500(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_returns_server_error_on_http_500(self, youtube_music_service, monkeypatch):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
@@ -275,12 +275,12 @@ class TestMutationMethodsReturnTypedResult:
                 "Server returned HTTP 500: Internal Server Error.\nbackend exploded"
             )
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "server_error"
 
     async def test_rate_song_returns_server_error_on_unparseable_message(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         """If ytmusicapi changes the message format, fall through to server_error."""
         from ytmusicapi.exceptions import YTMusicServerError
@@ -288,49 +288,49 @@ class TestMutationMethodsReturnTypedResult:
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicServerError("totally different format")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "server_error"
 
     async def test_rate_song_returns_auth_required_on_user_error(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         from ytmusicapi.exceptions import YTMusicUserError
 
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicUserError("Please provide authentication before using this function")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.rate_song("abc123", "LIKE")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.rate_song("abc123", "LIKE")
         assert result == "auth_required"
 
-    async def test_rate_song_propagates_unexpected_exceptions(self, ytmusic_service, monkeypatch):
+    async def test_rate_song_propagates_unexpected_exceptions(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             raise TypeError("programming bug")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
         with pytest.raises(TypeError, match="programming bug"):
-            await ytmusic_service.rate_song("abc123", "LIKE")
+            await youtube_music_service.rate_song("abc123", "LIKE")
 
-    async def test_add_playlist_items_returns_success_on_ok(self, ytmusic_service, monkeypatch):
+    async def test_add_playlist_items_returns_success_on_ok(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             return None
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1", "v2"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1", "v2"])
         assert result == "success"
 
     async def test_add_playlist_items_returns_success_on_succeeded_dict(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             return {"status": "STATUS_SUCCEEDED", "playlistEditResults": []}
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "success"
 
-    async def test_add_playlist_items_captures_set_video_ids(self, ytmusic_service, monkeypatch):
+    async def test_add_playlist_items_captures_set_video_ids(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             return {
                 "status": "STATUS_SUCCEEDED",
@@ -340,110 +340,110 @@ class TestMutationMethodsReturnTypedResult:
                 ],
             }
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1", "v2"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1", "v2"])
         assert result == "success"
-        assert ytmusic_service.last_added_set_video_ids == {"v1": "s1", "v2": "s2"}
+        assert youtube_music_service.last_added_set_video_ids == {"v1": "s1", "v2": "s2"}
 
     async def test_add_playlist_items_resets_set_video_ids_on_duplicate(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
-        ytmusic_service.last_added_set_video_ids = {"stale": "x"}
+        youtube_music_service.last_added_set_video_ids = {"stale": "x"}
 
         async def fake_call(func, *_args, **_kwargs):
             return {"status": "STATUS_FAILED"}
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "duplicate"
-        assert ytmusic_service.last_added_set_video_ids == {}
+        assert youtube_music_service.last_added_set_video_ids == {}
 
     async def test_add_playlist_items_returns_duplicate_on_failed_status(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
-        # YTM returns HTTP 200 + STATUS_FAILED when a duplicate add is rejected.
+        # MUSIC returns HTTP 200 + STATUS_FAILED when a duplicate add is rejected.
         async def fake_call(func, *_args, **_kwargs):
             return {"status": "STATUS_FAILED"}
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "duplicate"
 
     async def test_add_playlist_items_returns_server_error_on_unexpected_status(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         # An exotic non-success status must not be mislabeled as a duplicate.
         async def fake_call(func, *_args, **_kwargs):
             return {"status": "STATUS_SOMETHING_ELSE"}
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "server_error"
 
-    async def test_add_playlist_items_forwards_duplicates_flag(self, ytmusic_service, monkeypatch):
+    async def test_add_playlist_items_forwards_duplicates_flag(self, youtube_music_service, monkeypatch):
         seen = {}
 
         async def fake_call(func, *_args, **kwargs):
             seen.update(kwargs)
             return None
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        await ytmusic_service.add_playlist_items("PL_test", ["v1"], duplicates=True)
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        await youtube_music_service.add_playlist_items("PL_test", ["v1"], duplicates=True)
         assert seen.get("duplicates") is True
 
     async def test_add_playlist_items_returns_network_on_connection_error(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             raise requests.ConnectionError("api down")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "network"
 
     async def test_add_playlist_items_returns_auth_expired_on_http_401(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.add_playlist_items("PL_test", ["v1"])
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.add_playlist_items("PL_test", ["v1"])
         assert result == "auth_expired"
 
-    async def test_remove_playlist_items_returns_success_on_ok(self, ytmusic_service, monkeypatch):
+    async def test_remove_playlist_items_returns_success_on_ok(self, youtube_music_service, monkeypatch):
         # ytmusicapi hands back the response's status string.
         async def fake_call(func, *_args, **_kwargs):
             return "STATUS_SUCCEEDED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.remove_playlist_items(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.remove_playlist_items(
             "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
         )
         assert result == "success"
 
     async def test_remove_playlist_items_returns_rejected_on_failed_status(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         """A refused removal is HTTP 200 + ``STATUS_FAILED``, no exception:
         the row is no longer in the playlist, or the account can't edit it.
         """
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         async def fake_call(func, *_args, **_kwargs):
             return "STATUS_FAILED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.remove_playlist_items(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.remove_playlist_items(
             "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
         )
         assert result == "rejected"
         assert "reload" in mutation_failure_suffix(result)
 
     async def test_remove_playlist_items_returns_server_error_on_missing_status(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         """No status at all (ytmusicapi returns the whole response then, or
         nothing) is a malformed answer, not a success."""
@@ -452,14 +452,14 @@ class TestMutationMethodsReturnTypedResult:
             async def fake_call(func, *_args, _answer=answer, **_kwargs):
                 return _answer
 
-            monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-            result = await ytmusic_service.remove_playlist_items(
+            monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+            result = await youtube_music_service.remove_playlist_items(
                 "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
             )
             assert result == "server_error", answer
 
     async def test_remove_playlist_items_only_recognises_the_exact_failed_status(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         """Only ``STATUS_FAILED`` is the server's refusal; any other string
         is an answer we don't understand."""
@@ -467,105 +467,105 @@ class TestMutationMethodsReturnTypedResult:
         async def fake_call(func, *_args, **_kwargs):
             return "SOMETHING_FAILED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.remove_playlist_items(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.remove_playlist_items(
             "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
         )
         assert result == "server_error"
 
     async def test_remove_playlist_items_returns_timeout_on_timeout(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             raise asyncio.TimeoutError("timed out")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.remove_playlist_items(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.remove_playlist_items(
             "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
         )
         assert result == "timeout"
 
     async def test_remove_playlist_items_returns_server_error_on_http_503(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicServerError("Server returned HTTP 503: Service Unavailable.\n")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.remove_playlist_items(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.remove_playlist_items(
             "PL_test", [{"videoId": "v1", "setVideoId": "s1"}]
         )
         assert result == "server_error"
 
-    async def test_edit_playlist_returns_success_on_ok(self, ytmusic_service, monkeypatch):
+    async def test_edit_playlist_returns_success_on_ok(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             return "STATUS_SUCCEEDED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", title="New Name")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", title="New Name")
         assert result == "success"
 
     async def test_edit_playlist_returns_success_on_truthy_result(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             return True
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", description="desc")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", description="desc")
         assert result == "success"
 
     async def test_edit_playlist_returns_server_error_on_non_success(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             return "SOME_OTHER_STATUS"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", privacy_status="PUBLIC")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", privacy_status="PUBLIC")
         assert result == "server_error"
 
-    async def test_edit_playlist_returns_timeout_on_timeout(self, ytmusic_service, monkeypatch):
+    async def test_edit_playlist_returns_timeout_on_timeout(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             raise asyncio.TimeoutError("timed out")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", title="Name")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", title="Name")
         assert result == "timeout"
 
     async def test_edit_playlist_returns_auth_expired_on_http_401(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", title="Name")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", title="Name")
         assert result == "auth_expired"
 
     async def test_edit_playlist_propagates_unexpected_exceptions(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             raise TypeError("programming bug")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
         with pytest.raises(TypeError, match="programming bug"):
-            await ytmusic_service.edit_playlist("PL_test", title="Name")
+            await youtube_music_service.edit_playlist("PL_test", title="Name")
 
-    async def test_edit_playlist_sends_all_kwargs(self, ytmusic_service, monkeypatch):
+    async def test_edit_playlist_sends_all_kwargs(self, youtube_music_service, monkeypatch):
         calls = []
 
         async def fake_call(func, playlist_id, **kwargs):
             calls.append((func, playlist_id, kwargs))
             return "STATUS_SUCCEEDED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist(
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist(
             "PL_test", title="T", description="D", privacy_status="PUBLIC"
         )
         assert result == "success"
@@ -574,65 +574,65 @@ class TestMutationMethodsReturnTypedResult:
         assert pid == "PL_test"
         assert kwargs == {"title": "T", "description": "D", "privacyStatus": "PUBLIC"}
 
-    async def test_edit_playlist_omits_none_kwargs(self, ytmusic_service, monkeypatch):
+    async def test_edit_playlist_omits_none_kwargs(self, youtube_music_service, monkeypatch):
         calls = []
 
         async def fake_call(func, playlist_id, **kwargs):
             calls.append(kwargs)
             return "STATUS_SUCCEEDED"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.edit_playlist("PL_test", title="T")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.edit_playlist("PL_test", title="T")
         assert result == "success"
         assert calls == [{"title": "T"}]
 
-    async def test_create_playlist_returns_success_with_id(self, ytmusic_service, monkeypatch):
+    async def test_create_playlist_returns_success_with_id(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             return "PL_new_123"
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.create_playlist("My Playlist")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.create_playlist("My Playlist")
         assert result == ("success", "PL_new_123")
 
     async def test_create_playlist_returns_server_error_on_non_str(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             return {"unexpected": "shape"}
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.create_playlist("My Playlist")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.create_playlist("My Playlist")
         assert result == ("server_error", "")
 
-    async def test_create_playlist_returns_timeout_on_timeout(self, ytmusic_service, monkeypatch):
+    async def test_create_playlist_returns_timeout_on_timeout(self, youtube_music_service, monkeypatch):
         async def fake_call(func, *_args, **_kwargs):
             raise asyncio.TimeoutError("timed out")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.create_playlist("My Playlist")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.create_playlist("My Playlist")
         assert result == ("timeout", "")
 
     async def test_create_playlist_returns_auth_expired_on_http_401(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         from ytmusicapi.exceptions import YTMusicServerError
 
         async def fake_call(func, *_args, **_kwargs):
             raise YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
-        result = await ytmusic_service.create_playlist("My Playlist")
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
+        result = await youtube_music_service.create_playlist("My Playlist")
         assert result == ("auth_expired", "")
 
     async def test_create_playlist_propagates_unexpected_exceptions(
-        self, ytmusic_service, monkeypatch
+        self, youtube_music_service, monkeypatch
     ):
         async def fake_call(func, *_args, **_kwargs):
             raise TypeError("programming bug")
 
-        monkeypatch.setattr(ytmusic_service, "_call", fake_call)
+        monkeypatch.setattr(youtube_music_service, "_call", fake_call)
         with pytest.raises(TypeError, match="programming bug"):
-            await ytmusic_service.create_playlist("My Playlist")
+            await youtube_music_service.create_playlist("My Playlist")
 
 
 class TestClassifyMutationFailure:
@@ -645,22 +645,22 @@ class TestClassifyMutationFailure:
     """
 
     def test_wait_for_timeout_is_a_timeout(self):
-        from muse_backend.services.ytmusic import _classify_mutation_failure
+        from muse_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(asyncio.TimeoutError()) == "timeout"
 
     def test_read_timeout_is_a_timeout(self):
-        from muse_backend.services.ytmusic import _classify_mutation_failure
+        from muse_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(requests.exceptions.ReadTimeout()) == "timeout"
 
     def test_connect_timeout_and_connection_error_stay_network(self):
-        from muse_backend.services.ytmusic import _classify_mutation_failure
+        from muse_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(requests.exceptions.ConnectTimeout()) == "network"
         assert _classify_mutation_failure(requests.exceptions.ConnectionError()) == "network"
 
-    async def test_the_write_can_land_after_the_timeout_was_reported(self, ytmusic_service):
+    async def test_the_write_can_land_after_the_timeout_was_reported(self, youtube_music_service):
         """The mechanism behind the kind: the thread finishes the write."""
         gate = threading.Event()
         finished = threading.Event()
@@ -672,7 +672,7 @@ class TestClassifyMutationFailure:
             finished.set()
 
         with pytest.raises(asyncio.TimeoutError):
-            await ytmusic_service._call(mutation, timeout=0.02)
+            await youtube_music_service._call(mutation, timeout=0.02)
         assert mutations == []
         gate.set()
         await asyncio.to_thread(finished.wait, 2)
@@ -683,7 +683,7 @@ class TestMutationFailureSuffix:
     """Task 4.11: cascade sites compose toast text via mutation_failure_suffix."""
 
     def test_suffix_is_empty_for_success(self):
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         assert mutation_failure_suffix("success") == ""
 
@@ -691,7 +691,7 @@ class TestMutationFailureSuffix:
         """Each non-success kind has a non-empty, distinct suffix so users
         can tell them apart in the UI.
         """
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         kinds = ("auth_required", "auth_expired", "network", "timeout", "rejected", "server_error")
         suffixes = [mutation_failure_suffix(k) for k in kinds]  # type: ignore[arg-type]
@@ -702,7 +702,7 @@ class TestMutationFailureSuffix:
         """Auth failures must point users at `muse-backend setup` so they know how
         to fix it.
         """
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         assert "setup" in mutation_failure_suffix("auth_required").lower()
         assert "setup" in mutation_failure_suffix("auth_expired").lower()
@@ -710,7 +710,7 @@ class TestMutationFailureSuffix:
     def test_timeout_suffix_says_the_change_may_have_gone_through(self):
         """The agreed wording: no claim that the request reached the server,
         no claim that it didn't."""
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         assert mutation_failure_suffix("timeout") == (
             "No confirmation in time; the change may have gone through. "
@@ -718,7 +718,7 @@ class TestMutationFailureSuffix:
         )
 
     def test_rejected_suffix_says_to_reload_and_check_access(self):
-        from muse_backend.services.ytmusic import mutation_failure_suffix
+        from muse_backend.services.youtube_music import mutation_failure_suffix
 
         suffix = mutation_failure_suffix("rejected")
         assert "reload" in suffix
@@ -726,104 +726,104 @@ class TestMutationFailureSuffix:
 
 
 class TestHistory:
-    async def test_get_history_returns_none_on_failure(self, ytmusic_service):
-        ytmusic_service._ytm.get_history = MagicMock(side_effect=RuntimeError("boom"))
+    async def test_get_history_returns_none_on_failure(self, youtube_music_service):
+        youtube_music_service._music.get_history = MagicMock(side_effect=RuntimeError("boom"))
 
         # None (not []) so callers can tell an error from a genuinely empty
         # history without relying on shared service state.
-        assert await ytmusic_service.get_history() is None
+        assert await youtube_music_service.get_history() is None
 
-    async def test_get_history_returns_rows_on_success(self, ytmusic_service):
-        ytmusic_service._ytm.get_history = MagicMock(return_value=[{"videoId": "vid123"}])
+    async def test_get_history_returns_rows_on_success(self, youtube_music_service):
+        youtube_music_service._music.get_history = MagicMock(return_value=[{"videoId": "vid123"}])
 
-        assert await ytmusic_service.get_history() == [{"videoId": "vid123"}]
+        assert await youtube_music_service.get_history() == [{"videoId": "vid123"}]
 
-    async def test_get_history_returns_empty_list_for_empty_history(self, ytmusic_service):
-        ytmusic_service._ytm.get_history = MagicMock(return_value=[])
+    async def test_get_history_returns_empty_list_for_empty_history(self, youtube_music_service):
+        youtube_music_service._music.get_history = MagicMock(return_value=[])
 
-        assert await ytmusic_service.get_history() == []
+        assert await youtube_music_service.get_history() == []
 
 
 class TestBrowseFetchers:
-    async def test_get_home_returns_none_on_failure(self, ytmusic_service):
-        ytmusic_service._ytm.get_home = MagicMock(side_effect=RuntimeError("boom"))
+    async def test_get_home_returns_none_on_failure(self, youtube_music_service):
+        youtube_music_service._music.get_home = MagicMock(side_effect=RuntimeError("boom"))
 
         # None (not []) so Browse can tell an outage from an account with
         # no recommendations — mirrors get_history.
-        assert await ytmusic_service.get_home() is None
+        assert await youtube_music_service.get_home() is None
 
-    async def test_get_charts_returns_none_on_failure(self, ytmusic_service):
-        ytmusic_service._ytm.get_charts = MagicMock(side_effect=RuntimeError("boom"))
+    async def test_get_charts_returns_none_on_failure(self, youtube_music_service):
+        youtube_music_service._music.get_charts = MagicMock(side_effect=RuntimeError("boom"))
 
-        assert await ytmusic_service.get_charts(country="GB") is None
+        assert await youtube_music_service.get_charts(country="GB") is None
 
 
 class TestAddHistoryItem:
     """Piece 2: report TUI plays back to the YT Music account history."""
 
-    async def test_returns_true_on_204(self, ytmusic_service):
+    async def test_returns_true_on_204(self, youtube_music_service):
         song = {"playbackTracking": {"videostatsPlaybackUrl": {"baseUrl": "u"}}}
-        ytmusic_service._ytm.get_song = MagicMock(return_value=song)
-        ytmusic_service._ytm.add_history_item = MagicMock(return_value=MagicMock(status_code=204))
+        youtube_music_service._music.get_song = MagicMock(return_value=song)
+        youtube_music_service._music.add_history_item = MagicMock(return_value=MagicMock(status_code=204))
 
-        ok = await ytmusic_service.add_history_item("vid123")
+        ok = await youtube_music_service.add_history_item("vid123")
 
         assert ok is True
-        ytmusic_service._ytm.get_song.assert_called_once_with("vid123")
-        ytmusic_service._ytm.add_history_item.assert_called_once_with(song)
+        youtube_music_service._music.get_song.assert_called_once_with("vid123")
+        youtube_music_service._music.add_history_item.assert_called_once_with(song)
 
-    async def test_returns_false_on_non_204(self, ytmusic_service):
-        ytmusic_service._ytm.get_song = MagicMock(return_value={"playbackTracking": {}})
-        ytmusic_service._ytm.add_history_item = MagicMock(return_value=MagicMock(status_code=200))
+    async def test_returns_false_on_non_204(self, youtube_music_service):
+        youtube_music_service._music.get_song = MagicMock(return_value={"playbackTracking": {}})
+        youtube_music_service._music.add_history_item = MagicMock(return_value=MagicMock(status_code=200))
 
-        assert await ytmusic_service.add_history_item("vid123") is False
+        assert await youtube_music_service.add_history_item("vid123") is False
 
-    async def test_empty_video_id_short_circuits(self, ytmusic_service):
-        ytmusic_service._ytm.get_song = MagicMock()
+    async def test_empty_video_id_short_circuits(self, youtube_music_service):
+        youtube_music_service._music.get_song = MagicMock()
 
-        assert await ytmusic_service.add_history_item("") is False
-        ytmusic_service._ytm.get_song.assert_not_called()
+        assert await youtube_music_service.add_history_item("") is False
+        youtube_music_service._music.get_song.assert_not_called()
 
-    async def test_swallows_errors_and_returns_false(self, ytmusic_service):
-        ytmusic_service._ytm.get_song = MagicMock(side_effect=RuntimeError("boom"))
+    async def test_swallows_errors_and_returns_false(self, youtube_music_service):
+        youtube_music_service._music.get_song = MagicMock(side_effect=RuntimeError("boom"))
 
-        assert await ytmusic_service.add_history_item("vid123") is False
+        assert await youtube_music_service.add_history_item("vid123") is False
 
-    async def test_skips_when_playback_tracking_missing(self, ytmusic_service):
+    async def test_skips_when_playback_tracking_missing(self, youtube_music_service):
         # Unavailable tracks come back without playbackTracking; we must skip
         # explicitly rather than let a KeyError surface from add_history_item.
-        ytmusic_service._ytm.get_song = MagicMock(return_value={"videoDetails": {}})
-        ytmusic_service._ytm.add_history_item = MagicMock()
+        youtube_music_service._music.get_song = MagicMock(return_value={"videoDetails": {}})
+        youtube_music_service._music.add_history_item = MagicMock()
 
-        assert await ytmusic_service.add_history_item("vid123") is False
-        ytmusic_service._ytm.add_history_item.assert_not_called()
+        assert await youtube_music_service.add_history_item("vid123") is False
+        youtube_music_service._music.add_history_item.assert_not_called()
 
-    async def test_returns_false_when_add_raises(self, ytmusic_service):
+    async def test_returns_false_when_add_raises(self, youtube_music_service):
         song = {"playbackTracking": {"videostatsPlaybackUrl": {"baseUrl": "u"}}}
-        ytmusic_service._ytm.get_song = MagicMock(return_value=song)
-        ytmusic_service._ytm.add_history_item = MagicMock(side_effect=RuntimeError("boom"))
+        youtube_music_service._music.get_song = MagicMock(return_value=song)
+        youtube_music_service._music.add_history_item = MagicMock(side_effect=RuntimeError("boom"))
 
-        assert await ytmusic_service.add_history_item("vid123") is False
+        assert await youtube_music_service.add_history_item("vid123") is False
 
 
 class TestGetArtistAlbums:
     async def test_passes_limit_none_and_returns_list(self):
-        service = make_ytmusic_service()
-        service._ytm.get_artist_albums = MagicMock(return_value=[{"title": "A"}])
+        service = make_youtube_music_service()
+        service._music.get_artist_albums = MagicMock(return_value=[{"title": "A"}])
 
         result = await service.get_artist_albums("MPAD_x", "params")
 
         assert result == [{"title": "A"}]
-        service._ytm.get_artist_albums.assert_called_once_with("MPAD_x", "params", limit=None)
+        service._music.get_artist_albums.assert_called_once_with("MPAD_x", "params", limit=None)
 
     async def test_non_list_result_becomes_empty(self):
-        service = make_ytmusic_service()
-        service._ytm.get_artist_albums = MagicMock(return_value=None)
+        service = make_youtube_music_service()
+        service._music.get_artist_albums = MagicMock(return_value=None)
 
         assert await service.get_artist_albums("MPAD_x", "params") == []
 
     async def test_failure_returns_empty(self):
-        service = make_ytmusic_service()
-        service._ytm.get_artist_albums = MagicMock(side_effect=RuntimeError("boom"))
+        service = make_youtube_music_service()
+        service._music.get_artist_albums = MagicMock(side_effect=RuntimeError("boom"))
 
         assert await service.get_artist_albums("MPAD_x", "params") == []

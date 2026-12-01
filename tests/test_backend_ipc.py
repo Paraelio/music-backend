@@ -82,10 +82,10 @@ async def test_library_timeout_is_explicit_and_following_requests_work(tmp_path)
     }
 
 
-async def test_music_service_strict_lookup_propagates_failure(ytmusic_service):
-    ytmusic_service._call = AsyncMock(side_effect=RuntimeError("network unavailable"))
+async def test_music_service_strict_lookup_propagates_failure(youtube_music_service):
+    youtube_music_service._call = AsyncMock(side_effect=RuntimeError("network unavailable"))
     try:
-        await ytmusic_service.get_watch_playlist("a", raise_errors=True)
+        await youtube_music_service.get_watch_playlist("a", raise_errors=True)
     except RuntimeError as exc:
         assert str(exc) == "network unavailable"
     else:

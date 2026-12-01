@@ -46,14 +46,14 @@ def _commit(auth: AuthManager, jar) -> bool:
     return auth._commit_session(_PAYLOAD, _ACCOUNT, jar)
 
 
-def _slot_zero_only(mock_ytm):
+def _slot_zero_only(mock_music):
     """YTMusic stand-in that is a valid account in browser slot 0 only, so the
     interactive selection auto-picks it instead of prompting."""
 
     def factory(path, user=None):
         if json.loads(Path(path).read_text(encoding="utf-8")).get("x-goog-authuser") != "0":
             raise Exception("no account in this slot")
-        return mock_ytm
+        return mock_music
 
     return factory
 
@@ -212,13 +212,13 @@ def test_extract_and_save_threads_wide_jar_to_stream_cookiejar(tmp_path):
         _cookie(".chase.com", name="chase_cookie"),
     ]
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {"accountName": "Alice"}
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {"accountName": "Alice"}
 
     with (
         _PATCH_SAPISID,
         patch("yt_dlp.cookies.extract_cookies_from_browser", return_value=jar),
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save("vivaldi", interactive=True)
 
@@ -249,12 +249,12 @@ def test_extract_and_save_from_cookies_file_threads_wide_jar_to_stream_cookiejar
 
     auth = _make_auth(tmp_path)
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {"accountName": "Alice"}
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {"accountName": "Alice"}
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save_from_cookies_file(cookies_file, interactive=True)
 
@@ -295,13 +295,13 @@ def test_cookiejar_write_failure_stops_the_commit_before_auth_json(tmp_path):
     )
     jar = [_cookie(".youtube.com", name="SAPISID", value="secret")]
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {"accountName": "Alice"}
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {"accountName": "Alice"}
 
     with (
         _PATCH_SAPISID,
         patch("yt_dlp.cookies.extract_cookies_from_browser", return_value=jar),
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save("vivaldi", interactive=True)
 
@@ -436,12 +436,12 @@ def test_no_valid_account_skips_stream_cookiejar_write(tmp_path):
     cookies = [_cookie(".youtube.com", name="SAPISID", value="secret")]
     stream_jar = [_cookie(".youtube.com", name="SAPISID", value="secret")]
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {}  # no accountName at any index
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {}  # no accountName at any index
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
         patch.object(auth, "_commit_session", wraps=auth._commit_session) as mock_commit,
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, stream_jar=stream_jar)
@@ -465,12 +465,12 @@ def test_refresh_from_cookies_file_refused_probe_leaves_auth_and_jar_untouched(t
 
     auth = _make_auth(tmp_path, auth_file=auth_file, stream_cookies_file=stream_cookies_file)
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {}  # no account in any slot
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {}  # no account in any slot
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._refresh_from_cookies_file(cookies_file, interactive=True)
 
@@ -489,12 +489,12 @@ def test_refresh_from_cookies_file_refused_probe_on_fresh_install_writes_nothing
 
     auth = _make_auth(tmp_path, auth_file=auth_file, stream_cookies_file=stream_cookies_file)
 
-    mock_ytm = MagicMock()
-    mock_ytm.get_account_info.return_value = {}
+    mock_music = MagicMock()
+    mock_music.get_account_info.return_value = {}
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_ytm)),
+        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._refresh_from_cookies_file(cookies_file, interactive=True)
 

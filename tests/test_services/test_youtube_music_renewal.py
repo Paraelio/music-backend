@@ -1,4 +1,4 @@
-"""Session renewal driven from YTMusicService: sorted playlist loads and the cooldown.
+"""Session renewal driven from YouTubeMusicService: sorted playlist loads and the cooldown.
 
 Sorted playlist loads (the Library page's ``order="recently_added"``) run
 inside the sort-param patch window and used to bypass the renewal in
@@ -15,14 +15,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
-from muse_backend.services import ytmusic as ytmusic_module
-from tests.conftest import make_ytmusic_service
+from muse_backend.services import youtube_music as youtube_music_module
+from tests.conftest import make_youtube_music_service
 
 CHANNEL = "UCa1b2c3d4e5f6g7h8i9j0k1"
 OTHER = "UCz9y8x7w6v5u4t3s2r1q0p9"
 EXPIRED = YTMusicServerError("Server returned HTTP 401: Unauthorized.\n")
-RECENTLY_ADDED = ytmusic_module.YTMusicService._ORDER_PARAMS["recently_added"]
-A_TO_Z = ytmusic_module.YTMusicService._ORDER_PARAMS["a_to_z"]
+RECENTLY_ADDED = youtube_music_module.YouTubeMusicService._ORDER_PARAMS["recently_added"]
+A_TO_Z = youtube_music_module.YouTubeMusicService._ORDER_PARAMS["a_to_z"]
 
 
 class _Client:
@@ -79,7 +79,7 @@ def _service(client, *, renew=True, replacement=None, replacement_identity=CHANN
     manager.try_auto_refresh.return_value = renew
     replacement = _Client() if replacement is None else replacement
     manager.create_bound_client.return_value = (replacement, replacement_identity)
-    svc = make_ytmusic_service(_ytm=client, _auth_manager=manager)
+    svc = make_youtube_music_service(_music=client, _auth_manager=manager)
     svc._client_identities[client] = CHANNEL
     return svc, manager, replacement
 
@@ -100,7 +100,7 @@ class _Clock:
 @pytest.fixture
 def clock(monkeypatch):
     fake = _Clock()
-    monkeypatch.setattr(ytmusic_module, "time", fake)
+    monkeypatch.setattr(youtube_music_module, "time", fake)
     return fake
 
 
@@ -150,7 +150,7 @@ class TestSortedPlaylistRenewal:
 
         def swap_then_fail(*args, **kwargs):
             # `muse-backend setup` for another account landed while the sorted load was in flight.
-            svc._ytm = switched
+            svc._music = switched
             svc._client_identities[switched] = OTHER
             raise EXPIRED
 
@@ -207,12 +207,12 @@ class TestRenewalCooldown:
             _Client(**expired_keyerror),
             CHANNEL,
         )
-        burst = ytmusic_module._MAX_API_FAILURES_BEFORE_REINIT * 3
+        burst = youtube_music_module._MAX_API_FAILURES_BEFORE_REINIT * 3
 
         results = await asyncio.gather(*(svc.rate_song(f"v{i}", "LIKE") for i in range(burst)))
 
         assert results == ["server_error"] * burst  # how rate_song labels a KeyError
-        assert svc._ytm is not expired  # the consecutive-failure reinit replaced the client
+        assert svc._music is not expired  # the consecutive-failure reinit replaced the client
         manager.try_auto_refresh.assert_called_once_with(CHANNEL)
 
     async def test_attempt_allowed_again_after_cooldown(self, clock):
@@ -241,7 +241,7 @@ class TestRenewalCooldown:
         assert await svc.rate_song("v3", "LIKE") == "success"  # no cooldown after the success
 
         assert manager.try_auto_refresh.call_count == 3
-        assert svc._ytm is later
+        assert svc._music is later
 
     async def test_cooldown_does_not_block_ordinary_or_sorted_calls(self, clock):
         client = _Client()
@@ -262,7 +262,7 @@ class TestRenewalCooldown:
 
         assert await svc.rate_song("v1", "LIKE") == "auth_expired"
         with svc._client_init_lock:
-            svc._ytm = None  # what _run does after consecutive failures
+            svc._music = None  # what _run does after consecutive failures
         assert await svc.rate_song("v2", "LIKE") == "auth_expired"
 
         manager.try_auto_refresh.assert_called_once_with(CHANNEL)

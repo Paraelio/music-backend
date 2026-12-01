@@ -1,6 +1,6 @@
 """Integration test: search -> queue -> play -> history flow.
 
-Wires fresh_ytmusic + fresh_queue + a real Player (with mocked mpv FFI)
+Wires fresh_youtube_music + fresh_queue + a real Player (with mocked mpv FFI)
 + StreamResolver.resolve mock + HistoryManager.log_play mock. Asserts
 the full chain executes correctly: a user searching, the result landing
 in the queue, the stream URL being resolved, mpv being asked to play
@@ -22,7 +22,7 @@ from muse_backend.utils.formatting import normalize_tracks
 
 
 async def test_search_then_queue_then_play_logs_history(
-    fresh_ytmusic, fresh_queue, mock_mpv, monkeypatch, tmp_path
+    fresh_youtube_music, fresh_queue, mock_mpv, monkeypatch, tmp_path
 ):
     # ---- Arrange ----------------------------------------------------------
 
@@ -40,11 +40,11 @@ async def test_search_then_queue_then_play_logs_history(
     ]
 
     # Mock the underlying ytmusicapi client's search method — keeps the
-    # whole YTMusicService.search async path real (including _call's
+    # whole YouTubeMusicService.search async path real (including _call's
     # asyncio.to_thread + timeout wrapper), but stops short of HTTP.
-    fake_client = MagicMock(name="fake_ytm_client")
+    fake_client = MagicMock(name="fake_music_client")
     fake_client.search = MagicMock(return_value=raw_search_results)
-    fresh_ytmusic._ytm = fake_client
+    fresh_youtube_music._music = fake_client
 
     # Mock StreamResolver.resolve to return a fake StreamInfo without yt-dlp.
     fake_stream_info = StreamInfo(
@@ -72,7 +72,7 @@ async def test_search_then_queue_then_play_logs_history(
     # 1. Search via the real async service — fake_client.search returns the
     #    raw ytmusicapi shape. Then run normalize_tracks (the standard
     #    ingest helper for ytmusicapi responses).
-    raw = await fresh_ytmusic.search("test query")
+    raw = await fresh_youtube_music.search("test query")
     fake_client.search.assert_called_once()
     results = normalize_tracks(raw)
     assert len(results) == 1

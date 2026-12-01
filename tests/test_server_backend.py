@@ -30,7 +30,7 @@ async def test_failed_restore_cleans_up_without_overwriting_session(tmp_path):
             default_volume=80,
             autoplay=False,
             history_min_listen_seconds=5,
-            sync_history_to_ytmusic=False,
+            sync_history_to_youtube_music=False,
         ),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")
@@ -66,7 +66,7 @@ async def test_cancelled_server_closes_resources(tmp_path):
             default_volume=80,
             autoplay=False,
             history_min_listen_seconds=5,
-            sync_history_to_ytmusic=False,
+            sync_history_to_youtube_music=False,
         ),
     )
     auth = MagicMock(is_authenticated=MagicMock(return_value=True), auth_file=tmp_path / "auth")

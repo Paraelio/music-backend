@@ -4,78 +4,78 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from muse_backend.services.ytmusic import YTMusicService
+from muse_backend.services.youtube_music import YouTubeMusicService
 
 
-async def test_subscribe_artist_success(ytmusic_service: YTMusicService):
-    ytmusic_service.client.subscribe_artists = MagicMock(return_value=None)
-    result = await ytmusic_service.subscribe_artist("UC_channel_123")
+async def test_subscribe_artist_success(youtube_music_service: YouTubeMusicService):
+    youtube_music_service.client.subscribe_artists = MagicMock(return_value=None)
+    result = await youtube_music_service.subscribe_artist("UC_channel_123")
     assert result == "success"
-    ytmusic_service.client.subscribe_artists.assert_called_once_with(["UC_channel_123"])
+    youtube_music_service.client.subscribe_artists.assert_called_once_with(["UC_channel_123"])
 
 
-async def test_subscribe_artist_network_failure(ytmusic_service: YTMusicService):
+async def test_subscribe_artist_network_failure(youtube_music_service: YouTubeMusicService):
     import requests.exceptions
 
-    ytmusic_service.client.subscribe_artists = MagicMock(
+    youtube_music_service.client.subscribe_artists = MagicMock(
         side_effect=requests.exceptions.ConnectionError("no network")
     )
-    result = await ytmusic_service.subscribe_artist("UC_channel_123")
+    result = await youtube_music_service.subscribe_artist("UC_channel_123")
     assert result == "network"
 
 
-async def test_subscribe_artist_server_error(ytmusic_service: YTMusicService):
+async def test_subscribe_artist_server_error(youtube_music_service: YouTubeMusicService):
     from ytmusicapi.exceptions import YTMusicServerError
 
-    ytmusic_service.client.subscribe_artists = MagicMock(
+    youtube_music_service.client.subscribe_artists = MagicMock(
         side_effect=YTMusicServerError("Server returned HTTP 500: Internal Server Error")
     )
-    result = await ytmusic_service.subscribe_artist("UC_channel_123")
+    result = await youtube_music_service.subscribe_artist("UC_channel_123")
     assert result == "server_error"
 
 
-async def test_subscribe_artist_auth_expired(ytmusic_service: YTMusicService):
+async def test_subscribe_artist_auth_expired(youtube_music_service: YouTubeMusicService):
     from ytmusicapi.exceptions import YTMusicServerError
 
-    ytmusic_service.client.subscribe_artists = MagicMock(
+    youtube_music_service.client.subscribe_artists = MagicMock(
         side_effect=YTMusicServerError("Server returned HTTP 401: Unauthorized")
     )
-    result = await ytmusic_service.subscribe_artist("UC_channel_123")
+    result = await youtube_music_service.subscribe_artist("UC_channel_123")
     assert result == "auth_expired"
 
 
-async def test_unsubscribe_artist_success(ytmusic_service: YTMusicService):
-    ytmusic_service.client.unsubscribe_artists = MagicMock(return_value=None)
-    result = await ytmusic_service.unsubscribe_artist("UC_channel_123")
+async def test_unsubscribe_artist_success(youtube_music_service: YouTubeMusicService):
+    youtube_music_service.client.unsubscribe_artists = MagicMock(return_value=None)
+    result = await youtube_music_service.unsubscribe_artist("UC_channel_123")
     assert result == "success"
-    ytmusic_service.client.unsubscribe_artists.assert_called_once_with(["UC_channel_123"])
+    youtube_music_service.client.unsubscribe_artists.assert_called_once_with(["UC_channel_123"])
 
 
-async def test_unsubscribe_artist_network_failure(ytmusic_service: YTMusicService):
+async def test_unsubscribe_artist_network_failure(youtube_music_service: YouTubeMusicService):
     import requests.exceptions
 
-    ytmusic_service.client.unsubscribe_artists = MagicMock(
+    youtube_music_service.client.unsubscribe_artists = MagicMock(
         side_effect=requests.exceptions.ConnectionError("no network")
     )
-    result = await ytmusic_service.unsubscribe_artist("UC_channel_123")
+    result = await youtube_music_service.unsubscribe_artist("UC_channel_123")
     assert result == "network"
 
 
-async def test_unsubscribe_artist_server_error(ytmusic_service: YTMusicService):
+async def test_unsubscribe_artist_server_error(youtube_music_service: YouTubeMusicService):
     from ytmusicapi.exceptions import YTMusicServerError
 
-    ytmusic_service.client.unsubscribe_artists = MagicMock(
+    youtube_music_service.client.unsubscribe_artists = MagicMock(
         side_effect=YTMusicServerError("Server returned HTTP 500: Internal Server Error")
     )
-    result = await ytmusic_service.unsubscribe_artist("UC_channel_123")
+    result = await youtube_music_service.unsubscribe_artist("UC_channel_123")
     assert result == "server_error"
 
 
-async def test_unsubscribe_artist_auth_expired(ytmusic_service: YTMusicService):
+async def test_unsubscribe_artist_auth_expired(youtube_music_service: YouTubeMusicService):
     from ytmusicapi.exceptions import YTMusicServerError
 
-    ytmusic_service.client.unsubscribe_artists = MagicMock(
+    youtube_music_service.client.unsubscribe_artists = MagicMock(
         side_effect=YTMusicServerError("Server returned HTTP 401: Unauthorized")
     )
-    result = await ytmusic_service.unsubscribe_artist("UC_channel_123")
+    result = await youtube_music_service.unsubscribe_artist("UC_channel_123")
     assert result == "auth_expired"

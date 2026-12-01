@@ -55,11 +55,11 @@ class TestAutoRefresh:
             name = "__Secure-3PAPISID"
             value = "test"
 
-        def fake_ytmusic(path):
+        def fake_youtube_music(path):
             probed.append(int(json.loads(open(path).read())["x-goog-authuser"]))
             return MagicMock()
 
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", fake_ytmusic)
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", fake_youtube_music)
         manager = AuthManager(config_dir=tmp_path, auth_file=auth_file)
 
         assert manager._save_youtube_cookies([Cookie()]) is False

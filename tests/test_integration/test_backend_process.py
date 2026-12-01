@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 
-def test_binary_contains_ytmusic_translations():
+def test_binary_contains_youtube_music_translations():
     executable = os.environ.get("MUSE_TEST_BINARY")
     if not executable:
         pytest.skip("requires a built executable")
@@ -176,14 +176,13 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
     reason="requires Linux, libmpv, dbus-run-session and playerctl",
 )
 @pytest.mark.parametrize("detached", [False, True])
-@pytest.mark.parametrize("legacy", [False, True])
-def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached, legacy):
+def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
     config = tmp_path / "config"
     cache = tmp_path / "cache"
     # Keep the Unix socket below the OS path-length limit.
     runtime = Path.cwd() / ".test-tmp" / f"runtime-{os.getpid()}"
     runtime.mkdir(parents=True, exist_ok=True)
-    app_config = config / ("ytm-player" if legacy else "muse-backend")
+    app_config = config / "muse-backend"
     app_config.mkdir(parents=True)
     (app_config / "auth.json").write_text('{"cookie":"test"}')
     track = {"video_id": "video-id", "title": "Song", "duration": 90}
@@ -221,9 +220,6 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached, legacy):
         timeout=30,
         check=True,
     )
-    if legacy:
-        assert (app_config / "auth.json").read_text() == '{"cookie":"test"}'
-        assert json.loads((app_config / "session.json").read_text())["resume"]["position"] == 12
 
 
 if __name__ == "__main__" and sys.argv[1] == "--child":

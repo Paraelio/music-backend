@@ -8,9 +8,7 @@ On Windows, uses %APPDATA% for config and %LOCALAPPDATA% for cache.
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 SECURE_FILE_MODE = 0o600
@@ -97,26 +95,6 @@ def secure_chmod(path: Path | str, mode: int) -> None:
         os.chmod(path, mode)
 
 
-def _migrate_legacy(source: Path, target: Path) -> None:
-    """Copy old data once, without deleting it or replacing existing data."""
-    if target.exists() or not source.is_dir():
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".muse-migration-", dir=target.parent) as tmp:
-        staged = Path(tmp) / "data"
-        shutil.copytree(
-            source,
-            staged,
-            symlinks=True,
-            ignore=shutil.ignore_patterns("ytm.pid", "ytm.sock", "ipc_port", "ipc_token"),
-        )
-        try:
-            os.rename(staged, target)
-        except OSError:
-            if not target.exists():
-                raise
-
-
 def ensure_dirs() -> None:
     """Create config and cache directories with secure permissions.
 
@@ -127,19 +105,6 @@ def ensure_dirs() -> None:
     global _dirs_ensured
     if _dirs_ensured:
         return
-    legacy_config = CONFIG_DIR.with_name("ytm-player")
-    if not CONFIG_DIR.exists() and (legacy_config / "ytm.pid").exists():
-        from muse_backend.ipc import _is_pid_alive
-
-        try:
-            pid = int((legacy_config / "ytm.pid").read_text(encoding="utf-8").strip())
-        except (OSError, ValueError):
-            pid = 0
-        if pid > 0 and _is_pid_alive(pid):
-            raise RuntimeError("Stop the previous backend before migrating its data")
-    _migrate_legacy(legacy_config, CONFIG_DIR)
-    cache_root = CACHE_DIR.parent
-    _migrate_legacy(cache_root.with_name("ytm-player"), cache_root)
     for _dir in (CONFIG_DIR, CACHE_DIR, LOG_DIR, CRASH_DIR):
         _dir.mkdir(parents=True, exist_ok=True)
         secure_chmod(_dir, SECURE_DIR_MODE)

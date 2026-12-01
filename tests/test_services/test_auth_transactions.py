@@ -40,7 +40,7 @@ from muse_backend.services.auth import (
     _SessionOwner,
     read_vouched_stream_jar,
 )
-from tests.conftest import make_ytmusic_service
+from tests.conftest import make_youtube_music_service
 from tests.test_services.test_auth_identity import account_menu, channel_link
 
 A_ID = "UC" + "a" * 22
@@ -122,7 +122,7 @@ def _files(mgr: AuthManager) -> dict[str, bytes]:
 
 class _ExpiredClient:
     """A client whose session has expired; a real class so bound methods carry
-    __self__ (YTMusicService looks the failed client up by it)."""
+    __self__ (YouTubeMusicService looks the failed client up by it)."""
 
     def get_account_info(self):
         raise EXPIRED
@@ -131,7 +131,7 @@ class _ExpiredClient:
         raise EXPIRED
 
 
-def _fake_ytmusic(slots: dict[int, _ProbedAccount]):
+def _fake_youtube_music(slots: dict[int, _ProbedAccount]):
     """YTMusic stand-in for the real probe: the account depends on the
     x-goog-authuser of the file (or dict) the client is built from."""
 
@@ -695,8 +695,8 @@ class TestRecoveryThroughTheService:
         fresh = _mgr(tmp_path)  # restart
         refresh = MagicMock(return_value=True)
         monkeypatch.setattr(fresh, "try_auto_refresh", refresh)
-        service = make_ytmusic_service(_ytm=None, _auth_manager=fresh)
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({}))
+        service = make_youtube_music_service(_music=None, _auth_manager=fresh)
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({}))
 
         with caplog.at_level("WARNING"):
             assert await service.rate_song("vid", "LIKE") == "auth_expired"
@@ -710,7 +710,7 @@ class TestRecoveryThroughTheService:
         monkeypatch.setattr(fresh, "_probe_payload", lambda payload, slot: B)
         _paste(monkeypatch, HEADERS_B)
         assert fresh._setup_manual() is True
-        service._ytm = None
+        service._music = None
         assert service._client_identities[service.client] == B_ID
 
     async def test_crash_after_the_jar_keeps_renewal_working(self, tmp_path, browser, monkeypatch):
@@ -721,7 +721,7 @@ class TestRecoveryThroughTheService:
 
         fresh = _mgr(tmp_path)
         assert _vouched(fresh) is None
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_ytmusic({0: A}))
+        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: A}))
 
         assert fresh.try_auto_refresh(A_ID) is True
 
@@ -789,10 +789,10 @@ class TestReaders:
         monkeypatch.setattr(
             mgr, "_read_record_raw", MagicMock(side_effect=PermissionError("unreadable"))
         )
-        service = make_ytmusic_service(_ytm=None, _auth_manager=mgr)
+        service = make_youtube_music_service(_music=None, _auth_manager=mgr)
 
         assert await service.get_home() is None
-        assert service._ytm is None
+        assert service._music is None
 
     def test_malformed_record_is_an_unbound_session_with_a_warning(self, tmp_path, caplog):
         mgr = _mgr(tmp_path)
@@ -847,11 +847,11 @@ class TestReaders:
         monkeypatch.setattr(mgr, "_read_session_pair", MagicMock(side_effect=SessionBusyError("x")))
         refresh = MagicMock()
         monkeypatch.setattr(mgr, "try_auto_refresh", refresh)
-        service = make_ytmusic_service(_ytm=None, _auth_manager=mgr)
+        service = make_youtube_music_service(_music=None, _auth_manager=mgr)
 
         assert await service.get_home() is None
         refresh.assert_not_called()
-        assert service._ytm is None  # the next call retries the read
+        assert service._music is None  # the next call retries the read
 
     def test_owner_snapshot_carries_hash_and_revision(self, tmp_path):
         mgr = _mgr(tmp_path)

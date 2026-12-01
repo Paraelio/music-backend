@@ -1,4 +1,4 @@
-"""Tests for `ytm config` editor invocation."""
+"""Tests for `music config` editor invocation."""
 
 from __future__ import annotations
 

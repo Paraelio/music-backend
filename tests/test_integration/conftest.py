@@ -23,7 +23,7 @@ import pytest
 
 from muse_backend.services.player import Player
 from muse_backend.services.queue import QueueManager
-from muse_backend.services.ytmusic import YTMusicService
+from muse_backend.services.youtube_music import YouTubeMusicService
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def _reset_singletons() -> Iterator[None]:
     """Reset class-level singleton state between integration tests.
 
     Only ``Player._instance`` is a class-level singleton in this codebase;
-    ``YTMusicService`` and ``QueueManager`` are constructed per test via
+    ``YouTubeMusicService`` and ``QueueManager`` are constructed per test via
     their respective fixtures so their instance state doesn't leak.
     Without resetting Player here, parallel test runs collide on shared
     state.
@@ -42,17 +42,17 @@ def _reset_singletons() -> Iterator[None]:
 
 
 @pytest.fixture
-def fresh_ytmusic() -> YTMusicService:
-    """A YTMusicService with its lazy ``_ytm`` cleared so tests can stub.
+def fresh_youtube_music() -> YouTubeMusicService:
+    """A YouTubeMusicService with its lazy ``_music`` cleared so tests can stub.
 
     Tests typically follow this pattern::
 
-        def test_something(fresh_ytmusic, monkeypatch):
-            monkeypatch.setattr(fresh_ytmusic, "search", lambda *a, **kw: [...])
+        def test_something(fresh_youtube_music, monkeypatch):
+            monkeypatch.setattr(fresh_youtube_music, "search", lambda *a, **kw: [...])
             # ...
     """
-    svc = YTMusicService()
-    svc._ytm = None
+    svc = YouTubeMusicService()
+    svc._music = None
     return svc
 
 

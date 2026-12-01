@@ -13,13 +13,16 @@ muse-backend setup
 muse-backend serve
 ```
 
-The service runs in the foreground and exits on Ctrl+C or SIGTERM. On first use,
-existing configuration and cache data are copied from the previous application
-directories when the new directories do not yet exist. The originals are kept.
-Stop any previous backend before starting the migration.
+The service runs in the foreground and exits on Ctrl+C or SIGTERM. Configuration
+and cache data are stored in the `muse-backend` directories.
 When `[playback] autoplay` is enabled (the default), reaching the end of the
 queue fetches radio recommendations. Set it to `false` in `config.toml` to
 stop at the end of the queue.
+Listening history sync is controlled by `[playback] sync_history_to_youtube_music`
+and defaults to `true`. If reusing a configuration from an earlier version,
+update the former history sync setting to this name to preserve its value. If
+an unrecognized history sync setting is present and the new one is absent,
+sync is disabled until the new setting is configured.
 
 In another terminal, run `muse-backend --help` to list commands. For example:
 

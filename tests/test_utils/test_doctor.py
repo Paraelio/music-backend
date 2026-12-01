@@ -43,7 +43,7 @@ class TestDiagnosticUrlRedaction:
     def test_normal_text_is_unchanged(self):
         from muse_backend.utils.doctor import _redact
 
-        text = "Version: 2.1.0\nHTTP 403\nmpv: available\nconfig: /tmp/ytm/config.toml"
+        text = "Version: 2.1.0\nHTTP 403\nmpv: available\nconfig: /tmp/music/config.toml"
         assert _redact(text) == text
 
     def test_public_report_redacts_synthetic_logs_and_crash_without_rewriting(
@@ -94,7 +94,7 @@ class TestDiagnosticUrlRedaction:
             "2026-04-30 01:00:00 [ERROR] [MainThread] muse_backend.app._app: "
             "Failed to initialize services\n"
             "Traceback (most recent call last):\n"
-            '  File "ytmusic.py", line 1, in connect\n'
+            '  File "youtube_music.py", line 1, in connect\n'
             "ConnectionError: https://media.invalid/x?sig=fake-signature refused\n",
             encoding="utf-8",
         )
@@ -378,7 +378,7 @@ class TestArgvIsYtm:
     bystanders (an editor with the repo open, say)."""
 
     def test_console_script_launch(self):
-        # Console scripts run as `python /…/bin/ytm`: interpreter in argv[0],
+        # Console scripts run as `python /…/bin/music`: interpreter in argv[0],
         # script path in argv[1]. This is the shape every pip/AUR install has.
         from muse_backend.utils.doctor import _argv_is_backend
 
@@ -386,7 +386,7 @@ class TestArgvIsYtm:
             ["/home/u/.venv/bin/python3", "/home/u/.venv/bin/muse-backend", "serve"]
         )
 
-    def test_bare_ytm(self):
+    def test_bare_music(self):
         from muse_backend.utils.doctor import _argv_is_backend
 
         assert _argv_is_backend(["/usr/bin/muse-backend", "serve"])
@@ -401,7 +401,7 @@ class TestArgvIsYtm:
 
         assert not _argv_is_backend(["/usr/bin/muse-backend", "status"])
 
-    def test_editor_on_repo_is_not_ytm(self):
+    def test_editor_on_repo_is_not_music(self):
         from muse_backend.utils.doctor import _argv_is_backend
 
         assert not _argv_is_backend(["nvim", "/home/u/AI/muse-backend/src/muse_backend/cli.py"])

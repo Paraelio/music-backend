@@ -168,7 +168,7 @@ def mutation_failure_suffix(kind: MutationResult) -> str:
     return _MUTATION_TOAST_SUFFIX.get(kind, "")
 
 
-class YTMusicService:
+class YouTubeMusicService:
     """Async wrapper around ytmusicapi.YTMusic.
 
     All public methods are async and delegate to ytmusicapi's synchronous API
@@ -186,9 +186,9 @@ class YTMusicService:
         self._auth_manager = auth_manager
         self._user = user or None  # normalise "" → None
         self._on_auth_refresh = on_auth_refresh
-        self._ytm: YTMusic | None = None
+        self._music: YTMusic | None = None
         self._consecutive_api_failures: int = 0
-        # Guards lazy init of self._ytm against concurrent first-access from
+        # Guards lazy init of self._music against concurrent first-access from
         # asyncio.to_thread workers.
         self._client_init_lock = threading.Lock()
         self._auth_refresh_lock = asyncio.Lock()
@@ -231,18 +231,18 @@ class YTMusicService:
 
         Thread-safe under concurrent first-access via asyncio.to_thread.
         """
-        if self._ytm is None:
+        if self._music is None:
             with self._client_init_lock:
                 # Double-check: another thread may have initialised it
                 # between our None check and acquiring the lock.
-                if self._ytm is None:
+                if self._music is None:
                     if self._auth_manager is not None:
                         client, channel_id = self._auth_manager.create_bound_client(user=self._user)
                         self._client_identities[client] = channel_id
-                        self._ytm = client
+                        self._music = client
                     else:
-                        self._ytm = YTMusic(str(self._auth_path), user=self._user)
-        return self._ytm
+                        self._music = YTMusic(str(self._auth_path), user=self._user)
+        return self._music
 
     async def _call(self, func: Any, *args: Any, timeout: int | None = None, **kwargs: Any) -> Any:
         """Run a sync ytmusicapi method in a thread with timeout.
@@ -301,7 +301,7 @@ class YTMusicService:
             )
             raise error
         async with self._auth_refresh_lock:
-            if self._ytm is failed_client or self._ytm is None:
+            if self._music is failed_client or self._music is None:
                 remaining = self._renewal_retry_after - time.monotonic()
                 if remaining > 0:
                     logger.warning(
@@ -322,7 +322,7 @@ class YTMusicService:
                     raise error
                 self._renewal_retry_after = 0.0
                 with self._client_init_lock:
-                    self._ytm = None
+                    self._music = None
                 logger.info("YouTube Music session refreshed")
 
             client = self.client
@@ -357,10 +357,10 @@ class YTMusicService:
                     "Re-initializing YTMusic client after %d consecutive API failures",
                     self._consecutive_api_failures,
                 )
-                # Hold the lock while clearing _ytm so a concurrent .client
+                # Hold the lock while clearing _music so a concurrent .client
                 # access doesn't race with the reinit signal.
                 with self._client_init_lock:
-                    self._ytm = None
+                    self._music = None
                 self._consecutive_api_failures = 0
             raise
 

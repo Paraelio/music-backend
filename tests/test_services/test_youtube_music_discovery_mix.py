@@ -1,4 +1,4 @@
-"""Tests for YTMusicService.get_discovery_mix."""
+"""Tests for YouTubeMusicService.get_discovery_mix."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from tests.conftest import make_ytmusic_service
+from tests.conftest import make_youtube_music_service
 
 # Source mapping: 1=charts, 2=trending, 3=home,
 #                 4=liked_songs, 5=artist, 6=history
@@ -15,7 +15,7 @@ from tests.conftest import make_ytmusic_service
 
 @pytest.fixture
 def svc():
-    return make_ytmusic_service()
+    return make_youtube_music_service()
 
 
 class TestGetDiscoveryMix:

@@ -93,3 +93,19 @@ def test_union_field_rejects_bad_type(tmp_config_dir, caplog):
 
     assert s.yt_dlp.remote_components == ""  # default
     assert any("remote_components" in r.getMessage() for r in caplog.records)
+
+
+def test_unknown_history_sync_setting_does_not_enable_sync(tmp_config_dir, caplog):
+    path = tmp_config_dir / "config.toml"
+    path.write_text("[playback]\nsync_history_to_previous = false\n", encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        settings = Settings.load(path)
+    assert settings.playback.sync_history_to_youtube_music is False
+    assert "Unknown history sync setting" in caplog.text
+
+    path.write_text(
+        "[playback]\nsync_history_to_previous = false\n"
+        "sync_history_to_youtube_music = true\n",
+        encoding="utf-8",
+    )
+    assert Settings.load(path).playback.sync_history_to_youtube_music is True

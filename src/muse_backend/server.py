@@ -22,7 +22,7 @@ from muse_backend.services.lastfm import LastFMService
 from muse_backend.services.mpris import MPRISService
 from muse_backend.services.player import Player
 from muse_backend.services.stream import StreamResolver
-from muse_backend.services.ytmusic import YTMusicService
+from muse_backend.services.youtube_music import YouTubeMusicService
 from muse_backend.session import Session
 from muse_backend.state_changes import StateChanges
 
@@ -37,7 +37,7 @@ async def run_server(settings: Any) -> None:
     )
     if not auth.is_authenticated():
         raise RuntimeError("Not authenticated. Run `muse-backend setup` first.")
-    music = YTMusicService(
+    music = YouTubeMusicService(
         auth.auth_file, auth_manager=auth, user=settings.general.brand_account_id
     )
     player = Player()
@@ -79,7 +79,7 @@ async def run_server(settings: Any) -> None:
             history,
             music,
             settings.playback.history_min_listen_seconds,
-            settings.playback.sync_history_to_ytmusic,
+            settings.playback.sync_history_to_youtube_music,
         )
         lastfm = None
         if settings.lastfm.enabled:

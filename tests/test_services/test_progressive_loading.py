@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from muse_backend.services.ytmusic import YTMusicService
-from tests.conftest import make_ytmusic_service
+from muse_backend.services.youtube_music import YouTubeMusicService
+from tests.conftest import make_youtube_music_service
 
 
 def _make_playlist_data(num_tracks: int, track_count: int | None = None) -> dict:
@@ -34,7 +34,7 @@ class TestCallTimeoutOverride:
 
     async def test_default_timeout_used(self):
         """_call() uses api_timeout from settings when no override is given."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         async def fake_wait_for(awaitable, **_kwargs):
             # Drain the to_thread coroutine so it doesn't warn at GC,
@@ -42,7 +42,7 @@ class TestCallTimeoutOverride:
             return await awaitable
 
         func = MagicMock(return_value="result")
-        with patch("muse_backend.services.ytmusic.get_settings") as mock_settings:
+        with patch("muse_backend.services.youtube_music.get_settings") as mock_settings:
             mock_settings.return_value.playback.api_timeout = 15
             with patch("asyncio.wait_for", side_effect=fake_wait_for) as wf:
                 result = await svc._call(func, "arg1")
@@ -52,13 +52,13 @@ class TestCallTimeoutOverride:
 
     async def test_custom_timeout_override(self):
         """_call() uses the provided timeout when explicitly given."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         async def fake_wait_for(awaitable, **_kwargs):
             return await awaitable
 
         func = MagicMock(return_value="result")
-        with patch("muse_backend.services.ytmusic.get_settings") as mock_settings:
+        with patch("muse_backend.services.youtube_music.get_settings") as mock_settings:
             mock_settings.return_value.playback.api_timeout = 15
             with patch("asyncio.wait_for", side_effect=fake_wait_for) as wf:
                 result = await svc._call(func, "arg1", timeout=120)
@@ -72,7 +72,7 @@ class TestGetPlaylistRemaining:
 
     async def test_returns_tracks_after_offset(self):
         """get_playlist_remaining slices off tracks we already have."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         full_data = _make_playlist_data(500)
 
@@ -85,7 +85,7 @@ class TestGetPlaylistRemaining:
 
     async def test_returns_empty_when_no_more(self):
         """get_playlist_remaining returns empty list when already_have >= total."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         full_data = _make_playlist_data(300)
 
@@ -95,7 +95,7 @@ class TestGetPlaylistRemaining:
 
     async def test_uses_extended_timeout(self):
         """get_playlist_remaining passes _LARGE_PLAYLIST_TIMEOUT to get_playlist."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         with patch.object(
             svc, "get_playlist", new_callable=AsyncMock, return_value={"tracks": []}
@@ -105,12 +105,12 @@ class TestGetPlaylistRemaining:
                 "PL_test",
                 limit=None,
                 order="recently_added",
-                timeout=YTMusicService._LARGE_PLAYLIST_TIMEOUT,
+                timeout=YouTubeMusicService._LARGE_PLAYLIST_TIMEOUT,
             )
 
     async def test_forwards_order_parameter(self):
         """get_playlist_remaining forwards the order parameter."""
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
 
         with patch.object(
             svc, "get_playlist", new_callable=AsyncMock, return_value={"tracks": []}
@@ -124,21 +124,21 @@ class TestGetPlaylistLimitForwarding:
 
     async def test_limit_forwarded_to_client(self):
         """get_playlist passes the limit parameter to the underlying client."""
-        svc = make_ytmusic_service()
-        svc._ytm.get_playlist = MagicMock(return_value={"tracks": []})
+        svc = make_youtube_music_service()
+        svc._music.get_playlist = MagicMock(return_value={"tracks": []})
 
         with patch.object(svc, "_call", new_callable=AsyncMock, return_value={"tracks": []}) as mc:
             await svc.get_playlist("PL_test", limit=300)
-            mc.assert_called_once_with(svc._ytm.get_playlist, "PL_test", timeout=None, limit=300)
+            mc.assert_called_once_with(svc._music.get_playlist, "PL_test", timeout=None, limit=300)
 
     async def test_timeout_forwarded(self):
         """get_playlist passes the timeout parameter to _call."""
-        svc = make_ytmusic_service()
-        svc._ytm.get_playlist = MagicMock(return_value={"tracks": []})
+        svc = make_youtube_music_service()
+        svc._music.get_playlist = MagicMock(return_value={"tracks": []})
 
         with patch.object(svc, "_call", new_callable=AsyncMock, return_value={"tracks": []}) as mc:
             await svc.get_playlist("PL_test", limit=None, timeout=120)
-            mc.assert_called_once_with(svc._ytm.get_playlist, "PL_test", timeout=120, limit=None)
+            mc.assert_called_once_with(svc._music.get_playlist, "PL_test", timeout=120, limit=None)
 
 
 class TestGetLikedSongsTimeout:
@@ -146,35 +146,35 @@ class TestGetLikedSongsTimeout:
 
     async def test_timeout_forwarded(self):
         """get_liked_songs passes timeout to _call."""
-        svc = make_ytmusic_service()
-        svc._ytm.get_liked_songs = MagicMock(return_value={"tracks": []})
+        svc = make_youtube_music_service()
+        svc._music.get_liked_songs = MagicMock(return_value={"tracks": []})
 
         with patch.object(svc, "_call", new_callable=AsyncMock, return_value={"tracks": []}) as mc:
             await svc.get_liked_songs(limit=300, timeout=120)
-            mc.assert_called_once_with(svc._ytm.get_liked_songs, timeout=120, limit=300)
+            mc.assert_called_once_with(svc._music.get_liked_songs, timeout=120, limit=300)
 
     async def test_default_timeout_is_none(self):
         """get_liked_songs passes timeout=None by default (uses api_timeout)."""
-        svc = make_ytmusic_service()
-        svc._ytm.get_liked_songs = MagicMock(return_value={"tracks": []})
+        svc = make_youtube_music_service()
+        svc._music.get_liked_songs = MagicMock(return_value={"tracks": []})
 
         with patch.object(svc, "_call", new_callable=AsyncMock, return_value={"tracks": []}) as mc:
             await svc.get_liked_songs()
-            mc.assert_called_once_with(svc._ytm.get_liked_songs, timeout=None, limit=None)
+            mc.assert_called_once_with(svc._music.get_liked_songs, timeout=None, limit=None)
 
 
 class TestGetLikedSongsFailure:
     """A failed fetch must be distinguishable from an empty playlist."""
 
     async def test_returns_none_on_failure(self):
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
         with patch.object(
             svc, "_call", new_callable=AsyncMock, side_effect=OSError("network down")
         ):
             assert await svc.get_liked_songs() is None
 
     async def test_returns_empty_list_for_empty_playlist(self):
-        svc = make_ytmusic_service()
+        svc = make_youtube_music_service()
         with patch.object(svc, "_call", new_callable=AsyncMock, return_value={"tracks": []}):
             assert await svc.get_liked_songs() == []
 
@@ -184,4 +184,4 @@ class TestLargePlaylistTimeout:
 
     def test_large_playlist_timeout_value(self):
         """Ensure _LARGE_PLAYLIST_TIMEOUT is sufficient for large playlists."""
-        assert YTMusicService._LARGE_PLAYLIST_TIMEOUT >= 60
+        assert YouTubeMusicService._LARGE_PLAYLIST_TIMEOUT >= 60

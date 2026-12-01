@@ -283,7 +283,7 @@ def list_active_hooks() -> str:
     """Return a human-readable summary of which crash hooks are installed.
 
     Used by muse-backend doctor's 'Active hooks' section as a sanity check —
-    if any hook reports 'default (unhooked)' when ytm is running, the
+    if any hook reports 'default (unhooked)' when music is running, the
     diagnostic story is broken and finalisation/fatal-signal failures
     will be invisible.
     """
