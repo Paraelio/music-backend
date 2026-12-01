@@ -18,7 +18,7 @@ from ytm_player.config.settings import Settings
 class TestDefaultValues:
     def test_defaults(self):
         s = Settings()
-        assert s.general.startup_page == "library"
+        assert s.general.region == "ZZ"
         assert s.playback.audio_quality == "high"
         assert s.playback.default_volume == 80
         assert s.playback.autoplay is True
@@ -27,44 +27,18 @@ class TestDefaultValues:
         assert s.yt_dlp.cookie_browser == ""
         assert s.cache.enabled is True
         assert s.cache.max_size_mb == 1024
-        assert s.ui.theme == "ytm-dark"
-        assert s.ui.album_art is True
-        assert s.notifications.enabled is True
         assert s.mpris.enabled is True
 
 
-def test_ui_settings_theme_default():
-    """theme defaults to the bundled ytm-dark Textual theme."""
-    from ytm_player.config.settings import UISettings
-
-    ui = UISettings()
-    assert ui.theme == "ytm-dark"
-
-
-def test_settings_load_respects_ui_theme(tmp_config_dir):
-    """theme in [ui] is honoured as the declarative default."""
+def test_settings_migrates_legacy_region(tmp_config_dir):
     config_file = tmp_config_dir / "config.toml"
-    config_file.write_text('[ui]\ntheme = "catppuccin-mocha"\n', encoding="utf-8")
-
+    config_file.write_text('[ui]\nregion = "BR"\ntheme = "old"\n', encoding="utf-8")
     s = Settings.load(config_file)
-
-    assert s.ui.theme == "catppuccin-mocha"
-
-
-def test_ui_settings_show_selection_info_default():
-    """show_selection_info defaults to True."""
-    from ytm_player.config.settings import UISettings
-
-    ui = UISettings()
-    assert ui.show_selection_info is True
-
-
-def test_settings_load_respects_show_selection_info_false(tmp_config_dir):
-    """show_selection_info = false in config.toml is honoured."""
-    config_file = tmp_config_dir / "config.toml"
-    config_file.write_text("[ui]\nshow_selection_info = false\n", encoding="utf-8")
-    s = Settings.load(config_file)
-    assert s.ui.show_selection_info is False
+    assert s.general.region == "BR"
+    assert '[ui]\nregion = "BR"\ntheme = "old"\n' == config_file.read_text()
+    s.save(config_file)
+    assert "[ui]" not in config_file.read_text()
+    assert Settings.load(config_file).general.region == "BR"
 
 
 def test_settings_load_respects_cookie_browser(tmp_config_dir):
@@ -77,20 +51,10 @@ def test_settings_load_respects_cookie_browser(tmp_config_dir):
     assert s.yt_dlp.cookie_browser == "brave"
 
 
-def test_ui_settings_show_queue_source_default():
-    """show_queue_source defaults to True."""
-    from ytm_player.config.settings import UISettings
-
-    ui = UISettings()
-    assert ui.show_queue_source is True
-
-
-def test_settings_load_respects_show_queue_source_false(tmp_config_dir):
-    """show_queue_source = false in config.toml is honoured."""
-    config_file = tmp_config_dir / "config.toml"
-    config_file.write_text("[ui]\nshow_queue_source = false\n", encoding="utf-8")
-    s = Settings.load(config_file)
-    assert s.ui.show_queue_source is False
+def test_current_region_overrides_legacy_region(tmp_config_dir):
+    path = tmp_config_dir / "config.toml"
+    path.write_text('[ui]\nregion = "BR"\n[general]\nregion = "US"\n')
+    assert Settings.load(path).general.region == "US"
 
 
 class TestSaveLoadRoundTrip:
@@ -109,17 +73,15 @@ class TestSaveLoadRoundTrip:
     def test_string_values_round_trip_without_reset(self, tmp_path, value):
         path = tmp_path / "config.toml"
         original = Settings()
-        original.notifications.format = value
-        original.ui.theme = "nord"
+        original.general.brand_account_id = value
         original.playback.default_volume = 37
         original.save(path)
 
         # Parse directly too: Settings.load recovers invalid TOML with defaults.
         with path.open("rb") as source:
-            assert tomllib.load(source)["notifications"]["format"] == value
+            assert tomllib.load(source)["general"]["brand_account_id"] == value
         loaded = Settings.load(path)
-        assert loaded.notifications.format == value
-        assert loaded.ui.theme == "nord"
+        assert loaded.general.brand_account_id == value
         assert loaded.playback.default_volume == 37
         assert not path.with_suffix(".toml.bak").exists()
 
@@ -134,19 +96,16 @@ class TestSaveLoadRoundTrip:
 
         original = Settings()
         original.playback.default_volume = 50
-        original.general.startup_page = "search"
+        original.general.region = "BR"
         original.cache.max_size_mb = 2048
-        original.ui.theme = "textual-dark"
         original.save(path)
 
         loaded = Settings.load(path)
         assert loaded.playback.default_volume == 50
-        assert loaded.general.startup_page == "search"
+        assert loaded.general.region == "BR"
         assert loaded.cache.max_size_mb == 2048
-        assert loaded.ui.theme == "textual-dark"
         # Other defaults preserved.
         assert loaded.playback.audio_quality == "high"
-        assert loaded.ui.album_art is True
 
     def test_save_creates_file(self, tmp_config_dir):
         path = tmp_config_dir / "new_config.toml"
@@ -164,7 +123,7 @@ class TestPartialToml:
         assert loaded.playback.default_volume == 42
         # All other fields should be defaults.
         assert loaded.playback.audio_quality == "high"
-        assert loaded.general.startup_page == "library"
+        assert loaded.general.region == "ZZ"
 
     def test_missing_file_creates_default(self, tmp_config_dir):
         path = tmp_config_dir / "nonexistent.toml"
@@ -229,10 +188,10 @@ class TestAtomicWrites:
         monkeypatch.setattr(os, "replace", denied_replace)
 
         s = Settings()
-        s.ui.theme = "textual-dark"
+        s.general.region = "BR"
         s.save(config_path)
 
         with open(config_path, "rb") as f:
             data = tomllib.load(f)
-        assert data["ui"]["theme"] == "textual-dark"
+        assert data["general"]["region"] == "BR"
         assert not config_path.with_suffix(config_path.suffix + ".tmp").exists()

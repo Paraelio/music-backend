@@ -32,10 +32,8 @@ MAX_HISTORY_MIN_LISTEN_SECONDS = 3600
 
 @dataclass
 class GeneralSettings:
-    startup_page: str = "library"
-    playback_bar_position: str = "bottom"
     brand_account_id: str = ""
-    check_for_updates: bool = True
+    region: str = "ZZ"
 
 
 @dataclass
@@ -86,32 +84,6 @@ class CacheSettings:
 
 
 @dataclass
-class UISettings:
-    theme: str = "ytm-dark"
-    album_art: bool = True
-    progress_style: str = "block"
-    sidebar_width: int = 30
-    col_index: int = 4
-    col_title: int = 0  # 0 = auto-fill (flexible)
-    col_artist: int = 0
-    col_album: int = 0
-    col_duration: int = 8
-    bidi_mode: str = "auto"  # "auto", "reorder", "passthrough"
-    show_selection_info: bool = True
-    home_shelves: int = 3
-    region: str = "ZZ"  # ISO 3166-1 alpha-2 (or "ZZ" = Global) — used by Browse > Charts
-    sidebar_overflow: str = "truncate"  # "truncate" or "wrap"
-    show_queue_source: bool = True
-
-
-@dataclass
-class NotificationSettings:
-    enabled: bool = True
-    timeout_seconds: int = 5
-    format: str = "{title} — {artist}"
-
-
-@dataclass
 class MPRISSettings:
     enabled: bool = True
 
@@ -122,11 +94,6 @@ class DiscordSettings:
     # Empty = use the bundled "YouTube Music" app; set to your own Discord
     # application ID to publish Rich Presence under your own app.
     client_id: str = ""
-
-
-@dataclass
-class LyricsSettings:
-    transliteration: bool = False
 
 
 @dataclass
@@ -153,10 +120,7 @@ SECTION_MAP: dict[str, type] = {
     "yt_dlp": YtDlpSettings,
     "search": SearchSettings,
     "cache": CacheSettings,
-    "ui": UISettings,
-    "notifications": NotificationSettings,
     "mpris": MPRISSettings,
-    "lyrics": LyricsSettings,
     "discord": DiscordSettings,
     "lastfm": LastFMSettings,
     "logging": LoggingSettings,
@@ -170,10 +134,7 @@ class Settings:
     yt_dlp: YtDlpSettings = field(default_factory=YtDlpSettings)
     search: SearchSettings = field(default_factory=SearchSettings)
     cache: CacheSettings = field(default_factory=CacheSettings)
-    ui: UISettings = field(default_factory=UISettings)
-    notifications: NotificationSettings = field(default_factory=NotificationSettings)
     mpris: MPRISSettings = field(default_factory=MPRISSettings)
-    lyrics: LyricsSettings = field(default_factory=LyricsSettings)
     discord: DiscordSettings = field(default_factory=DiscordSettings)
     lastfm: LastFMSettings = field(default_factory=LastFMSettings)
     logging: LoggingSettings = field(default_factory=LoggingSettings)
@@ -228,7 +189,14 @@ class Settings:
                     continue
                 setattr(section_instance, f_info.name, value)
 
-        settings.ui.home_shelves = max(1, min(25, settings.ui.home_shelves))
+        legacy_ui = data.get("ui")
+        general = data.get("general")
+        if (
+            isinstance(legacy_ui, dict)
+            and isinstance(legacy_ui.get("region"), str)
+            and (not isinstance(general, dict) or "region" not in general)
+        ):
+            settings.general.region = legacy_ui["region"]
         settings.playback.history_min_listen_seconds = max(
             0,
             min(MAX_HISTORY_MIN_LISTEN_SECONDS, settings.playback.history_min_listen_seconds),

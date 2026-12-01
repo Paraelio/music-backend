@@ -471,7 +471,7 @@ class YTMusicService:
         """Return chart data for *country* (ISO 3166-1 alpha-2, e.g. ``"GB"``).
 
         ``"ZZ"`` is YouTube's catch-all "Global" region and is the default
-        here, matching the ``settings.ui.region`` default; production code
+        here, matching the ``settings.general.region`` default; production code
         passes the configured region explicitly. Locale-style codes
         (``ES-ES``, ``en-GB``) are normalised to bare two-letter codes —
         YouTube's endpoint silently falls back to Global on locale-shaped
@@ -813,7 +813,7 @@ class YTMusicService:
         async def _charts_mix() -> tuple[list[dict], str]:
             from ytm_player.config.settings import get_settings
 
-            region = get_settings().ui.region
+            region = get_settings().general.region
             charts = await self._call(self.client.get_charts, country=region)
             shelves: list[dict] = []
             for key in ("daily", "weekly", "videos"):

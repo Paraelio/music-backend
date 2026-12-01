@@ -69,19 +69,7 @@ def _get_reorder_enabled() -> bool:
     if _should_reorder is not None:
         return _should_reorder
 
-    try:
-        from ytm_player.config.settings import get_settings
-
-        mode = get_settings().ui.bidi_mode
-    except Exception:
-        mode = "auto"
-
-    if mode == "reorder":
-        _should_reorder = True
-    elif mode == "passthrough":
-        _should_reorder = False
-    else:  # "auto"
-        _should_reorder = _detect_should_reorder()
+    _should_reorder = _detect_should_reorder()
 
     return _should_reorder
 

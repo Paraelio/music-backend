@@ -49,7 +49,7 @@ def test_valid_values_still_load(tmp_config_dir):
     """Well-typed config values load unchanged (no over-rejection)."""
     path = tmp_config_dir / "config.toml"
     path.write_text(
-        '[playback]\ndefault_volume = 55\ngapless = false\n[ui]\ntheme = "textual-dark"\n',
+        '[playback]\ndefault_volume = 55\ngapless = false\n[general]\nregion = "BR"\n',
         encoding="utf-8",
     )
 
@@ -57,7 +57,7 @@ def test_valid_values_still_load(tmp_config_dir):
 
     assert s.playback.default_volume == 55
     assert s.playback.gapless is False
-    assert s.ui.theme == "textual-dark"
+    assert s.general.region == "BR"
 
 
 def test_history_min_listen_seconds_allows_zero_and_clamps_high(tmp_config_dir):
