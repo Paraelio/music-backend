@@ -4,14 +4,14 @@ requires = ["hatchling>=1.14"]
 build-backend = "hatchling.build"
 
 [project]
-name = "ytm-player"
+name = "muse-backend"
 dynamic = ["version"]
-description = "A full-featured YouTube Music TUI client for the terminal"
+description = "A local YouTube Music playback backend"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Peter", email = "peternaame@gmail.com" }]
-keywords = ["youtube-music", "tui", "music-player", "terminal", "textual", "mpv"]
+keywords = ["youtube-music", "music-player", "backend", "mpv"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -28,7 +28,6 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: Players",
 ]
 dependencies = [
-    "textual>=7.0,<9.0",
     "ytmusicapi>=1.11.0",
     "yt-dlp>=2026.8.19",
     # yt-dlp treats this as optional and falls back to a pure-Python AES
@@ -89,17 +88,13 @@ dev = [
     "pyright>=1.1",
     "hatchling>=1.14",  # tests/test_packaging inspects and builds distributions
 ]
-
-[project.urls]
-Homepage = "https://ytm-player.com"
-Repository = "https://github.com/peternaame-boop/ytm-player"
-"Bug Tracker" = "https://github.com/peternaame-boop/ytm-player/issues"
-"AUR Package" = "https://aur.archlinux.org/packages/ytm-player-git"
-"Gentoo Package" = "https://gitweb.gentoo.org/repo/proj/guru.git/tree/media-sound/ytm-player"
-Changelog = "https://github.com/peternaame-boop/ytm-player/blob/master/CHANGELOG.md"
+binary = [
+    "pyinstaller>=6.0",
+]
 
 [project.scripts]
 ytm = "ytm_player.cli:main"
+muse-backend = "ytm_player.cli:main"
 
 # hatchling packages from the working tree: it honours .gitignore but not
 # .git/info/exclude or the git index. Listing the sdist explicitly keeps local
@@ -109,13 +104,9 @@ ytm = "ytm_player.cli:main"
 only-include = [
     "src/ytm_player",
     "tests",
-    "docs",
     "scripts",
-    ".github/scripts",
-    "aur",
-    "CHANGELOG.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
+    "README.md",
+    "LICENSE",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -134,7 +125,6 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/ytm_player/services/mpris.py" = ["N802", "N803", "F821", "F722"]
-"src/ytm_player/ui/popups/spotify_import.py" = ["N803"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -152,7 +142,6 @@ exclude_lines = [
     "if TYPE_CHECKING:",
 ]
 omit = [
-    "src/ytm_player/ui/*",
     "src/ytm_player/__main__.py",
 ]
 

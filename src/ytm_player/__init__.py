@@ -1,4 +1,4 @@
-"""ytm-player: A full-featured YouTube Music TUI client."""
+"""Local YouTube Music playback backend."""
 
 from __future__ import annotations
 

@@ -292,62 +292,6 @@ class TestFaulthandlerEnable:
         assert "Current thread" in content
 
 
-class TestAsyncioExceptionHandlerPattern:
-    """Exercise the REAL asyncio exception handler's crash-file write path.
-
-    Calls ``YTMPlayerApp._asyncio_exception_handler`` directly rather than a
-    replica, so a regression in the real handler is caught here. The method
-    never touches instance state, so it is called unbound with a dummy
-    ``self``. The handler swallows all internal errors, so assertions are on
-    the crash-file side effect, not on any return value.
-    """
-
-    @pytest.fixture(autouse=True)
-    def _reset_module_state(self, monkeypatch):
-        from ytm_player.utils import logging as logmod
-
-        monkeypatch.setattr(logmod, "_crash_dir", None)
-        yield
-
-    def test_asyncio_handler_writes_crash_file_with_exception(self, tmp_path: Path, monkeypatch):
-        from ytm_player.app._app import YTMPlayerApp
-        from ytm_player.utils import logging as logmod
-
-        crash_dir = tmp_path / "crashes"
-        monkeypatch.setattr(logmod, "_crash_dir", crash_dir)
-        crash_dir.mkdir(parents=True, exist_ok=True)
-
-        try:
-            raise RuntimeError("loop boom")
-        except RuntimeError as exc:
-            context = {"exception": exc}
-
-        # Unbound call with a dummy self — the handler never uses self.
-        YTMPlayerApp._asyncio_exception_handler(object(), None, context)
-
-        files = list(crash_dir.glob("ytm-crash-*.log"))
-        assert len(files) == 1
-        body = files[0].read_text(encoding="utf-8")
-        assert "Asyncio loop exception" in body
-        assert "RuntimeError: loop boom" in body
-
-    def test_asyncio_handler_writes_crash_file_with_message_only(self, tmp_path: Path, monkeypatch):
-        """Handler must also work when context has no exception (rare)."""
-        from ytm_player.app._app import YTMPlayerApp
-        from ytm_player.utils import logging as logmod
-
-        crash_dir = tmp_path / "crashes"
-        monkeypatch.setattr(logmod, "_crash_dir", crash_dir)
-        crash_dir.mkdir(parents=True, exist_ok=True)
-
-        context = {"message": "Custom asyncio warning"}
-        YTMPlayerApp._asyncio_exception_handler(object(), None, context)
-
-        files = list(crash_dir.glob("ytm-crash-*.log"))
-        assert len(files) == 1
-        assert "Custom asyncio warning" in files[0].read_text(encoding="utf-8")
-
-
 class TestUnraisableHook:
     """install_excepthooks must also install sys.unraisablehook."""
 
