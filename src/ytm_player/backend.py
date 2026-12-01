@@ -39,13 +39,17 @@ class Backend:
         self._play_lock = asyncio.Lock()
         self._closed = False
         self.staged = False
+        self.detached_track: dict[str, Any] | None = None
         self.last_error: dict[str, Any] | None = None
         self.player.on(PlayerEvent.TRACK_END, self._on_track_end)
         self.player.on(PlayerEvent.ERROR, self._on_player_error)
 
     async def restore(self, default_volume: int) -> None:
         await self.session.restore(self.queue, self.player, default_volume)
-        self.staged = self.queue.current_track is not None
+        resume = self.session.resume or {}
+        if self.queue.current_track is None and isinstance(resume.get("track"), dict):
+            self.detached_track = resume["track"]
+        self.staged = self.detached_track is not None or self.queue.current_track is not None
 
     def begin_play_request(self) -> int:
         self._generation += 1
@@ -107,6 +111,7 @@ class Backend:
                     raise RuntimeError("queue entry no longer exists")
                 self._active_attempt = generation
                 self.staged = False
+                self.detached_track = None
                 if (
                     resume
                     and self.session.resume
@@ -127,7 +132,7 @@ class Backend:
             self.cancel_pending()
             await self.player.resume()
             return
-        track = self.queue.current_track
+        track = self.detached_track or self.queue.current_track
         if track is None:
             track = self.queue.next_track()
         if track is None:
@@ -142,7 +147,11 @@ class Backend:
         """Seek loaded audio or update a restored track before it is loaded."""
         if not math.isfinite(seconds):
             raise ValueError("invalid seek position")
-        track = self.queue.current_track if self.staged and not self.player.current_track else None
+        track = (
+            (self.detached_track or self.queue.current_track)
+            if self.staged and not self.player.current_track
+            else None
+        )
         if track is None:
             if relative:
                 await self.player.seek(seconds)
@@ -158,6 +167,7 @@ class Backend:
         if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration > 0:
             target = min(target, float(duration))
         self.session.resume = {
+            **(self.session.resume or {}),
             "video_id": track["video_id"],
             "position": target,
             "playlist_id": self.queue.current_context_id,
@@ -181,6 +191,7 @@ class Backend:
         self._pending = False
         self._active_attempt = None
         self.staged = False
+        self.detached_track = None
         self.session.resume = None
         async with self._play_lock:
             await self.player.stop()

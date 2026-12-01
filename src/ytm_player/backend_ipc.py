@@ -22,7 +22,11 @@ class BackendCommands:
             raise ValueError("backend instance changed; refresh the queue")
 
     async def _clear_unselected_stage(self) -> None:
-        if self.backend.staged and self.backend.queue.current_track is None:
+        if (
+            self.backend.staged
+            and self.backend.detached_track is None
+            and self.backend.queue.current_track is None
+        ):
             self.backend.staged = False
             self.backend.session.resume = None
             if self.mpris:
@@ -250,7 +254,9 @@ class BackendCommands:
                 }
             }
         elif command in {"now", "status"}:
-            track = player.current_track or (queue.current_track if backend.staged else None)
+            track = player.current_track or (
+                (backend.detached_track or queue.current_track) if backend.staged else None
+            )
             staged = player.current_track is None and backend.staged and track is not None
             position = 0.0
             if (
@@ -281,7 +287,7 @@ class BackendCommands:
                 }
             }
         elif command in {"like", "dislike", "unlike"}:
-            track = player.current_track or queue.current_track
+            track = player.current_track or backend.detached_track or queue.current_track
             if not track or not track.get("video_id"):
                 raise ValueError("no track is playing")
             rating = {"like": "LIKE", "dislike": "DISLIKE", "unlike": "INDIFFERENT"}[command]

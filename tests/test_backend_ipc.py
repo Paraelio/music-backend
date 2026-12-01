@@ -143,6 +143,26 @@ async def test_clearing_staged_queue_discards_resume_position(tmp_path):
     commands.mpris.clear_staged_track.assert_awaited_once()
 
 
+async def test_detached_restored_track_survives_queue_changes(tmp_path):
+    commands = make_commands(tmp_path)
+    backend = commands.backend
+    await backend.restore(80)
+    track = {"video_id": "a", "title": "Song", "duration": 60}
+    backend.player.current_track = track
+    backend.player.position = 12
+    backend.session.save(backend.queue, backend.player)
+    restored = make_commands(tmp_path)
+    await restored.backend.restore(80)
+    assert (await restored.handle("queue_extend", {"tracks": [{"video_id": "b"}]}))["ok"]
+    assert (await restored.handle("queue_clear", {}))["ok"]
+    status = (await restored.handle("status", {}))["data"]
+    assert status["track"] == track
+    assert status["position"] == 12
+    assert status["is_paused"] is True
+    assert (await restored.handle("seek", {"offset": "+5"}))["ok"]
+    assert (await restored.handle("status", {}))["data"]["position"] == 17
+
+
 async def test_seek_staged_track_updates_status_and_mpris(tmp_path):
     commands = make_commands(tmp_path)
     commands.mpris = MagicMock()

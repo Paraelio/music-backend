@@ -90,6 +90,37 @@ async def test_seek_updates_staged_resume_before_playback(tmp_path):
     backend.player.seek_absolute.assert_awaited_once_with(30)
 
 
+@pytest.mark.parametrize("shuffle", [False, True])
+async def test_removed_playing_track_restores_without_reinserting_it(tmp_path, shuffle):
+    backend = make_backend(tmp_path)
+    await backend.restore(80)
+    tracks = [{"video_id": "a"}, {"video_id": "b", "duration": 60}, {"video_id": "c"}]
+    backend.queue.add_multiple(tracks)
+    backend.queue.jump_to(1)
+    if shuffle:
+        backend.queue.restore_shuffle_order()
+    backend.player.current_track = tracks[1]
+    backend.player.position = 23
+    backend.queue.remove(1)
+    backend.session.save(backend.queue, backend.player)
+
+    restored = make_backend(tmp_path)
+    await restored.restore(80)
+    assert restored.detached_track == tracks[1]
+    assert list(restored.queue.tracks) == [tracks[0], tracks[2]]
+    assert restored.queue.current_track is None
+    assert await restored.seek(5, relative=True) == 28
+    restored.session.save(restored.queue, restored.player)
+    restarted = make_backend(tmp_path)
+    await restarted.restore(80)
+    assert restarted.session.resume["position"] == 28
+    await restarted.play()
+    restarted.player.play.assert_awaited_once_with("stream", tracks[1], attempt=1)
+    restarted.player.seek_absolute.assert_awaited_once_with(28)
+    await restarted.next()
+    assert restarted.queue.current_track == tracks[2]
+
+
 async def test_unresolved_stream_is_an_explicit_error(tmp_path):
     backend = make_backend(tmp_path)
     backend.resolver.resolve.return_value = None

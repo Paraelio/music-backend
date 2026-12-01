@@ -39,7 +39,9 @@ class BackendMPRIS:
         player.on(PlayerEvent.SEEK, self.seeked)
         player.on(PlayerEvent.STOP, self.stopped)
         self.service.update_volume(player.volume / 100)
-        track = player.current_track or self.backend.queue.current_track
+        track = (
+            player.current_track or self.backend.detached_track or self.backend.queue.current_track
+        )
         if track:
             await self._metadata(track)
             await self.service.update_playback_status("Playing" if player.is_playing else "Paused")
@@ -74,13 +76,15 @@ class BackendMPRIS:
             return
         if self.backend._active_attempt is not None:
             return
-        if self.backend.staged and self.backend.queue.current_track:
+        if self.backend.staged and (
+            self.backend.detached_track or self.backend.queue.current_track
+        ):
             await self.staged_track()
             return
         await self.service.update_playback_status("Stopped")
 
     async def staged_track(self) -> None:
-        track = self.backend.queue.current_track
+        track = self.backend.detached_track or self.backend.queue.current_track
         if track is not None:
             await self._metadata(track)
             self.service.update_position(0)

@@ -18,6 +18,7 @@ async def test_mpris_forwards_controls_and_player_events():
     backend = SimpleNamespace(
         player=player,
         queue=SimpleNamespace(current_track=track),
+        detached_track=None,
         session=SimpleNamespace(resume={"position": 12}),
         _generation=0,
         play=AsyncMock(),

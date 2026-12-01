@@ -160,6 +160,24 @@ class QueueManager:
                 return len(self._shuffle_order) - self._shuffle_position - 1
             return len(self._tracks) - self._current_index - 1
 
+    @property
+    def detached_next_index(self) -> int:
+        """Visible position to play after a track no longer in the queue."""
+        with self._lock:
+            if self._removed_current:
+                return self._removed_next_position()
+            position = self._shuffle_position if self._shuffle else self._current_index
+            return max(0, position)
+
+    def restore_detached(self, next_index: int) -> None:
+        """Restore navigation after an audible occurrence was removed."""
+        with self._lock:
+            self._removed_current = True
+            order = self._shuffle_order if self._shuffle else list(range(len(self._tracks)))
+            self._removed_next_id = (
+                self._entry_ids[order[next_index]] if 0 <= next_index < len(order) else None
+            )
+
     # -- Helpers ----------------------------------------------------------
 
     def _removed_next_position(self) -> int:

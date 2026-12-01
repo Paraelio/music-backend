@@ -30,7 +30,7 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
         return json.loads(response)
 
 
-def _run_child(config: Path, runtime: Path) -> None:
+def _run_child(config: Path, runtime: Path, detached: bool) -> None:
     socket_path = runtime / "ytm-player.sock"
     executable = os.environ.get("MUSE_TEST_BINARY")
     command = [executable] if executable else [sys.executable, "-m", "ytm_player"]
@@ -45,6 +45,10 @@ def _run_child(config: Path, runtime: Path) -> None:
         assert status["data"]["track"]["video_id"] == "video-id"
         assert status["data"]["is_paused"] is True
         assert status["data"]["position"] == 12
+        if detached:
+            queue = _request(socket_path, "queue")["data"]
+            assert [track["video_id"] for track in queue["tracks"]] == ["next"]
+            assert queue["current_index"] == -1
         assert _request(socket_path, "seek", {"offset": "+5"}) == {"ok": True}
         assert _request(socket_path, "status")["data"]["position"] == 17
         second = subprocess.run(
@@ -140,7 +144,8 @@ def _run_child(config: Path, runtime: Path) -> None:
     or not shutil.which("playerctl"),
     reason="requires Linux, libmpv, dbus-run-session and playerctl",
 )
-def test_foreground_server_over_real_ipc_and_mpris(tmp_path):
+@pytest.mark.parametrize("detached", [False, True])
+def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
     config = tmp_path / "config"
     cache = tmp_path / "cache"
     # Keep the Unix socket below the OS path-length limit.
@@ -149,13 +154,17 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path):
     app_config = config / "ytm-player"
     app_config.mkdir(parents=True)
     (app_config / "auth.json").write_text('{"cookie":"test"}')
+    track = {"video_id": "video-id", "title": "Song", "duration": 90}
+    resume = {"video_id": "video-id", "position": 12}
+    if detached:
+        resume.update({"track": track, "next_index": 0})
     (app_config / "session.json").write_text(
         json.dumps(
             {
                 "schema_version": 1,
-                "queue_tracks": [{"video_id": "video-id", "title": "Song", "duration": 90}],
-                "queue_index": 0,
-                "resume": {"video_id": "video-id", "position": 12},
+                "queue_tracks": [{"video_id": "next"}] if detached else [track],
+                "queue_index": -1 if detached else 0,
+                "resume": resume,
             }
         )
     )
@@ -166,7 +175,16 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path):
         "XDG_RUNTIME_DIR": str(runtime),
     }
     subprocess.run(
-        ["dbus-run-session", "--", sys.executable, __file__, "--child", str(config), str(runtime)],
+        [
+            "dbus-run-session",
+            "--",
+            sys.executable,
+            __file__,
+            "--child",
+            str(config),
+            str(runtime),
+            str(detached),
+        ],
         env=env,
         timeout=30,
         check=True,
@@ -174,4 +192,4 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path):
 
 
 if __name__ == "__main__" and sys.argv[1] == "--child":
-    _run_child(Path(sys.argv[2]), Path(sys.argv[3]))
+    _run_child(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4] == "True")

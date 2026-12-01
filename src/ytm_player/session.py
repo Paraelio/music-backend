@@ -71,6 +71,18 @@ class Session:
             position = resume.get("position", 0)
             if isinstance(position, (int, float)) and math.isfinite(position) and position >= 0:
                 self.resume = dict(resume)
+                track = resume.get("track")
+                next_index = resume.get("next_index")
+                if (
+                    isinstance(track, dict)
+                    and track.get("video_id") == resume["video_id"]
+                    and type(next_index) is int
+                    and 0 <= next_index <= queue.length
+                ):
+                    queue.restore_detached(next_index)
+                else:
+                    self.resume.pop("track", None)
+                    self.resume.pop("next_index", None)
         self.restored = True
 
     def save(self, queue: QueueManager, player: Any) -> None:
@@ -83,6 +95,11 @@ class Session:
                 "position": player.position,
                 "playlist_id": queue.current_context_id,
             }
+            if queue.current_track is not player.current_track:
+                resume["track"] = dict(player.current_track)
+                resume["next_index"] = queue.detached_next_index
+        elif resume and isinstance(resume.get("track"), dict):
+            resume = {**resume, "next_index": queue.detached_next_index}
         state = {
             **self.state,
             "schema_version": 1,
