@@ -14,6 +14,9 @@ muse-backend serve
 The service runs in the foreground and exits on Ctrl+C or SIGTERM. Existing
 configuration, credentials and session data are retained in the previous
 `ytm-player` configuration and cache directories.
+When `[playback] autoplay` is enabled (the default), reaching the end of the
+queue fetches radio recommendations. Set it to `false` in `config.toml` to
+stop at the end of the queue.
 
 In another terminal, run `muse-backend --help` to list commands. For example:
 
