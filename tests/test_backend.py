@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from muse_backend.backend import Backend
+from muse_backend.backend_ipc import BackendCommands
+from muse_backend.services.queue import RepeatMode
 from muse_backend.session import Session
 from muse_backend.state_changes import StateChanges
 
@@ -284,63 +286,261 @@ async def test_failed_radio_lookup_notifies_clients(tmp_path):
     assert changes.revision >= 2
 
 
-async def test_autoplay_adds_radio_after_the_last_track(tmp_path):
+async def make_autoplay_backend(tmp_path, *video_ids):
     backend = make_backend(tmp_path)
+    await backend.restore(80)
     backend.autoplay = True
-    backend.music = MagicMock(
-        get_radio=AsyncMock(return_value=[{"video_id": "a"}, {"video_id": "b"}])
-    )
-    backend.queue.add({"video_id": "a"})
+    backend.music = MagicMock(get_radio=AsyncMock(return_value=[{"video_id": "radio"}]))
+    backend.queue.add_multiple([{"video_id": video_id} for video_id in video_ids])
     backend.queue.jump_to(0)
-    await backend.play_track({"video_id": "a"})
-    await backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}})
-    backend.music.get_radio.assert_awaited_once_with("a")
-    assert [track["video_id"] for track in backend.queue.tracks] == ["a", "b"]
-    assert backend.queue.current_track["video_id"] == "b"
 
+    async def load(_url, track, attempt):
+        backend.player.current_track = track
+        backend.player.current_attempt = attempt
+        return True
 
-async def test_late_autoplay_result_cannot_replace_a_new_queue(tmp_path):
-    backend = make_backend(tmp_path)
-    entered, release = asyncio.Event(), asyncio.Event()
-
-    async def radio(_video_id):
-        entered.set()
-        await release.wait()
-        return [{"video_id": "radio"}]
-
-    backend.autoplay = True
-    backend.music = MagicMock(get_radio=AsyncMock(side_effect=radio))
-    backend.queue.add({"video_id": "a"})
-    backend.queue.jump_to(0)
-    await backend.play_track({"video_id": "a"})
-    ended = asyncio.create_task(backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}}))
-    await entered.wait()
-    backend.queue.clear()
-    backend.queue.add({"video_id": "new"})
-    release.set()
-    await ended
-    assert [track["video_id"] for track in backend.queue.tracks] == ["new"]
-
-
-async def test_pause_cancels_autoplay_recommendations(tmp_path):
-    backend = make_backend(tmp_path)
-    entered, release = asyncio.Event(), asyncio.Event()
-
-    async def radio(_video_id):
-        entered.set()
-        await release.wait()
-        return [{"video_id": "radio"}]
-
-    backend.autoplay = True
-    backend.music = MagicMock(get_radio=AsyncMock(side_effect=radio))
+    backend.player.play.side_effect = load
     backend.player.pause = AsyncMock()
-    backend.queue.add({"video_id": "a"})
-    backend.queue.jump_to(0)
-    await backend.play_track({"video_id": "a"})
-    ended = asyncio.create_task(backend._on_track_end({"attempt": 1, "track": {"video_id": "a"}}))
+    return backend
+
+
+async def test_autoplay_appends_and_notifies_clients_while_last_track_plays(tmp_path):
+    backend = await make_autoplay_backend(tmp_path, "a", "b")
+    changes = StateChanges(backend.player)
+    backend.on_change = changes.publish
+    commands = BackendCommands(backend, backend.music, changes)
+    track = backend.queue.jump_to(1)
+    backend.music.get_radio.return_value = [
+        {"video_id": "b"},
+        {"video_id": "radio"},
+        {"video_id": "a"},
+    ]
+
+    await backend.play_track(track)
+    event = await commands.handle(
+        "events", {"after": 0, "instance": changes.instance, "timeout": 1}
+    )
+    snapshot = (await commands.handle("queue", {}))["data"]
+
+    assert event["data"]["revision"] == 1
+    assert [item["video_id"] for item in snapshot["tracks"]] == ["a", "b", "radio"]
+    assert snapshot["current_index"] == 1
+    assert backend.player.current_track is track
+    backend.player.play.assert_awaited_once()
+    backend.music.get_radio.assert_awaited_once_with("b")
+    await backend.close()
+
+
+@pytest.mark.parametrize(
+    ("autoplay", "repeat", "track_index"),
+    [
+        (False, RepeatMode.OFF, 1),
+        (True, RepeatMode.ALL, 1),
+        (True, RepeatMode.ONE, 1),
+        (True, RepeatMode.OFF, 0),
+    ],
+)
+async def test_autoplay_skips_early_lookup_when_ineligible(tmp_path, autoplay, repeat, track_index):
+    backend = await make_autoplay_backend(tmp_path, "a", "b")
+    backend.autoplay = autoplay
+    backend.queue.set_repeat(repeat)
+    track = backend.queue.jump_to(track_index)
+
+    await backend.play_track(track)
+    await asyncio.sleep(0)
+    backend.music.get_radio.assert_not_awaited()
+    await backend.close()
+
+
+async def test_autoplay_uses_the_last_track_in_shuffled_order(tmp_path):
+    backend = await make_autoplay_backend(tmp_path, "a", "b")
+    backend.queue.jump_to(1)
+    backend.queue.toggle_shuffle()
+    assert [track["video_id"] for track in backend.queue.tracks] == ["b", "a"]
+
+    await backend.play_track(backend.queue.current_track)
+    await asyncio.sleep(0)
+    backend.music.get_radio.assert_not_awaited()
+
+    await backend.next()
+    await backend._radio_task
+    backend.music.get_radio.assert_awaited_once_with("a")
+    assert [track["video_id"] for track in backend.queue.tracks] == ["b", "a", "radio"]
+    assert backend.queue.current_index == 1
+    await backend.close()
+
+
+async def test_track_end_reuses_the_in_progress_radio_lookup(tmp_path):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def radio(video_id):
+        if video_id == "a":
+            entered.set()
+            await release.wait()
+            return [{"video_id": "radio"}, {"video_id": "b"}]
+        pytest.fail(f"unexpected radio lookup for {video_id}")
+
+    backend.music.get_radio.side_effect = radio
+    track = backend.queue.current_track
+    await backend.play_track(track)
     await entered.wait()
-    await backend.pause()
+    ended = asyncio.create_task(backend._on_track_end({"attempt": 1, "track": track}))
+    await asyncio.sleep(0)
+    assert not ended.done()
     release.set()
     await ended
-    assert [track["video_id"] for track in backend.queue.tracks] == ["a"]
-    assert backend.player.play.await_count == 1
+
+    backend.music.get_radio.assert_awaited_once_with("a")
+    assert backend.player.current_track["video_id"] == "radio"
+    await backend.close()
+
+
+@pytest.mark.parametrize(
+    "early_result", [[], [{"video_id": "a"}], RuntimeError("network unavailable")]
+)
+async def test_track_end_retries_after_unusable_early_lookup(tmp_path, early_result):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    changes = StateChanges(backend.player)
+    backend.on_change = changes.publish
+    backend.music.get_radio.side_effect = [early_result, [{"video_id": "radio"}, {"video_id": "b"}]]
+    track = backend.queue.current_track
+    await backend.play_track(track)
+    await backend._radio_task
+
+    assert backend.last_error is None
+    assert changes.revision == 0
+    assert backend.queue.peek_next() is None
+    await backend._on_track_end({"attempt": 1, "track": track})
+
+    assert [call.args[0] for call in backend.music.get_radio.await_args_list] == ["a", "a"]
+    assert backend.player.current_track["video_id"] == "radio"
+    await backend.close()
+
+
+@pytest.mark.parametrize("lookup_finished", [False, True])
+async def test_queue_edit_takes_priority_over_in_progress_radio(tmp_path, lookup_finished):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def radio(_video_id):
+        entered.set()
+        await release.wait()
+        return [{"video_id": "radio"}]
+
+    backend.music.get_radio.side_effect = radio
+    track = backend.queue.current_track
+    await backend.play_track(track)
+    await entered.wait()
+    backend.queue.add_multiple([{"video_id": "manual"}, {"video_id": "next"}])
+    if lookup_finished:
+        release.set()
+        await backend._radio_task
+
+    assert [item["video_id"] for item in backend.queue.tracks] == ["a", "manual", "next"]
+    await backend._on_track_end({"attempt": 1, "track": track})
+    assert backend.player.current_track["video_id"] == "manual"
+    backend.music.get_radio.assert_awaited_once_with("a")
+    await backend.close()
+
+
+async def test_pause_cancels_early_lookup_and_resume_starts_another(tmp_path):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    entered = asyncio.Event()
+
+    async def radio(_video_id):
+        if backend.music.get_radio.await_count == 1:
+            entered.set()
+            await asyncio.Future()
+        return [{"video_id": "radio"}]
+
+    backend.music.get_radio.side_effect = radio
+    await backend.play_track(backend.queue.current_track)
+    await entered.wait()
+    first = backend._radio_task
+    await backend.pause()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    assert backend.queue.peek_next() is None
+
+    await backend.play()
+    await backend._radio_task
+    backend.player.resume.assert_awaited_once()
+    backend.player.play.assert_awaited_once()
+    assert backend.music.get_radio.await_count == 2
+    assert backend.queue.peek_next()["video_id"] == "radio"
+    await backend.close()
+
+
+@pytest.mark.parametrize("action", ["next", "stop", "queue_clear", "queue_set"])
+@pytest.mark.parametrize("at_end", [False, True])
+async def test_invalidated_radio_result_is_discarded_even_if_cancellation_is_delayed(
+    tmp_path, action, at_end
+):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    commands = BackendCommands(backend, backend.music)
+    entered, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def radio(video_id):
+        if video_id != "a":
+            return []
+        entered.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            cancelled.set()
+            await release.wait()
+            return [{"video_id": "stale"}]
+
+    backend.music.get_radio.side_effect = radio
+    await backend.play_track(backend.queue.current_track)
+    await entered.wait()
+    first = backend._radio_task
+    ended = None
+    if at_end:
+        ended = asyncio.create_task(
+            backend._on_track_end({"attempt": 1, "track": backend.player.current_track})
+        )
+        await asyncio.sleep(0)
+        assert not ended.done()
+    if action == "next":
+        backend.queue.add({"video_id": "new"})
+    args = {"tracks": [{"video_id": "new"}]} if action == "queue_set" else {}
+    assert (await commands.handle(action, args))["ok"]
+    await cancelled.wait()
+    release.set()
+    await first
+    if ended is not None:
+        await ended
+
+    expected = {
+        "next": ["a", "new"],
+        "stop": ["a"],
+        "queue_clear": [],
+        "queue_set": ["new"],
+    }
+    assert [item["video_id"] for item in backend.queue.tracks] == expected[action]
+    await backend.close()
+
+
+async def test_close_cancels_and_waits_for_radio_lookup(tmp_path):
+    backend = await make_autoplay_backend(tmp_path, "a")
+    entered, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def radio(_video_id):
+        entered.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cancelled.set()
+            await release.wait()
+
+    backend.music.get_radio.side_effect = radio
+    await backend.play_track(backend.queue.current_track)
+    await entered.wait()
+    closing = asyncio.create_task(backend.close())
+    await cancelled.wait()
+    assert not closing.done()
+    release.set()
+    await closing
+    backend.player.shutdown.assert_called_once()
