@@ -31,6 +31,13 @@ Send one UTF-8 JSON object per connection followed by a newline, for example
 `ok` boolean and either `data` or `error`, followed by a newline. The socket
 is restricted to the current user.
 
+Graphical clients can request `events` with `after`, `instance`, and an
+optional `timeout` (up to 30 seconds). The response contains the current
+`instance` identifier and `revision`. When either differs from the client's
+last response, fetch `status` and `queue` again. Send the returned values in
+the next `events` request to wait for another change. An omitted instance
+returns immediately, and a new instance identifier indicates a server restart.
+
 To build an executable for the current operating system:
 
 ```sh

@@ -66,6 +66,7 @@ _VALID_COMMANDS = frozenset(
         "playlist_delete",
         "playlist_add",
         "playlist_remove",
+        "events",
     }
 )
 

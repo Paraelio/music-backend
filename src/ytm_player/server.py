@@ -18,6 +18,7 @@ from ytm_player.services.player import Player
 from ytm_player.services.stream import StreamResolver
 from ytm_player.services.ytmusic import YTMusicService
 from ytm_player.session import Session
+from ytm_player.state_changes import StateChanges
 
 
 async def run_server(settings: Any) -> None:
@@ -50,7 +51,7 @@ async def run_server(settings: Any) -> None:
         if sys.platform == "linux" and settings.mpris.enabled:
             mpris = MPRISService()
             await BackendMPRIS(backend, mpris, stop).start()
-        server = IPCServer(BackendCommands(backend, music).handle)
+        server = IPCServer(BackendCommands(backend, music, StateChanges(player)).handle)
         await server.start()
         server_started = True
         for sig in (signal.SIGINT, signal.SIGTERM):

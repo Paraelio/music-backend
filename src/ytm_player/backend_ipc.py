@@ -11,13 +11,30 @@ from ytm_player.utils.formatting import normalize_tracks
 
 
 class BackendCommands:
-    def __init__(self, backend: Any, music: Any) -> None:
+    def __init__(self, backend: Any, music: Any, changes: Any = None) -> None:
         self.backend = backend
         self.music = music
+        self.changes = changes
 
     async def handle(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            return {"ok": True, **await self._dispatch(command, args)}
+            response = await self._dispatch(command, args)
+            if self.changes and command not in {
+                "events",
+                "now",
+                "status",
+                "queue",
+                "search",
+                "library_playlists",
+                "library_albums",
+                "library_artists",
+                "library_songs",
+                "album",
+                "artist",
+                "playlist",
+            }:
+                self.changes.publish()
+            return {"ok": True, **response}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -34,6 +51,14 @@ class BackendCommands:
         backend = self.backend
         player = backend.player
         queue = backend.queue
+        if command == "events":
+            if self.changes is None:
+                raise RuntimeError("events unavailable")
+            return {
+                "data": await self.changes.wait(
+                    args.get("after", 0), args.get("instance"), args.get("timeout", 25)
+                )
+            }
         if command == "play":
             if "video_id" in args:
                 track = await self._resolve_track(args["video_id"])
