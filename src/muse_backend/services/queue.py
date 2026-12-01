@@ -650,18 +650,16 @@ class QueueManager:
                 return self._tracks[real]
             return None
 
-    def set_radio_tracks(self, tracks: list[dict]) -> None:
-        """Append radio/autoplay suggestion tracks to the queue.
-
-        Skips tracks already in the queue (by video_id).
-        """
+    def set_radio_tracks(self, tracks: list[dict]) -> bool:
+        """Append suggestions with new video IDs and report whether any were added."""
         with self._lock:
             existing_ids = {t.get("video_id") for t in self._tracks}
             new_tracks = [t for t in tracks if t.get("video_id") not in existing_ids]
-            if new_tracks:
-                logger.debug("Adding %d radio tracks to queue", len(new_tracks))
-                # Share the append/shuffle path (we already hold the lock).
-                self._add_multiple_unlocked(new_tracks)
+            if not new_tracks:
+                return False
+            logger.debug("Adding %d radio tracks to queue", len(new_tracks))
+            self._add_multiple_unlocked(new_tracks)
+            return True
 
     def peek_next(self) -> dict | None:
         """Return the next track WITHOUT advancing the position.
