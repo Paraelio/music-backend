@@ -112,6 +112,15 @@ def _require_auth() -> Path:
     return auth.auth_file
 
 
+def _apply_ca_bundle(settings: Any) -> None:
+    from ytm_player.services.yt_dlp_options import normalize_cafile
+
+    ca_bundle = normalize_cafile(settings.yt_dlp.ca_bundle)
+    if ca_bundle:
+        os.environ.setdefault("SSL_CERT_FILE", ca_bundle)
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", ca_bundle)
+
+
 # ---------------------------------------------------------------------------
 # Main group
 # ---------------------------------------------------------------------------
@@ -139,21 +148,18 @@ def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
         click.echo(ctx.get_help())
         return
 
-    ensure_dirs()
-    settings = get_settings()
     ctx.ensure_object(dict)
     ctx.obj["compact"] = compact_json
+    if ctx.invoked_subcommand == "serve":
+        return
+    ensure_dirs()
+    settings = get_settings()
 
     # Apply corporate CA bundle if configured (e.g. Zscaler SSL inspection).
     # SSL_CERT_FILE is read by Python's ssl module (used by yt-dlp);
     # REQUESTS_CA_BUNDLE is read by the requests library (used by ytmusicapi).
     # Use setdefault so user-supplied env vars take precedence.
-    from ytm_player.services.yt_dlp_options import normalize_cafile
-
-    _ca = normalize_cafile(settings.yt_dlp.ca_bundle)
-    if _ca:
-        os.environ.setdefault("SSL_CERT_FILE", _ca)
-        os.environ.setdefault("REQUESTS_CA_BUNDLE", _ca)
+    _apply_ca_bundle(settings)
 
     if debug and ctx.invoked_subcommand is not None:
         # Subcommands don't get file logging (multi-process safety),
@@ -177,7 +183,9 @@ def serve(ctx: click.Context) -> None:
     if existing_pid is not None:
         _error(f"muse-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
     try:
+        ensure_dirs()
         settings = get_settings()
+        _apply_ca_bundle(settings)
         setup_logging(
             level="DEBUG"
             if ctx.parent and ctx.parent.params.get("debug")

@@ -9,9 +9,12 @@ from ytm_player.cli import main
 
 def test_second_instance_is_refused(monkeypatch):
     monkeypatch.setattr("ytm_player.cli.try_claim_pid", lambda: 12345)
+    initialize = MagicMock()
+    monkeypatch.setattr("ytm_player.cli.ensure_dirs", initialize)
     result = CliRunner().invoke(main, ["serve"])
     assert result.exit_code == 1
     assert "already running (PID 12345;" in result.stderr
+    initialize.assert_not_called()
 
 
 def test_launch_releases_pid_on_exit(monkeypatch):
