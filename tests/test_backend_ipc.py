@@ -68,6 +68,20 @@ async def test_track_lookup_reports_network_error_without_replacing_queue(tmp_pa
     commands.music.get_watch_playlist.assert_awaited_once_with("a", raise_errors=True)
 
 
+async def test_library_timeout_is_explicit_and_following_requests_work(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.music._call = AsyncMock(side_effect=TimeoutError())
+    assert await commands.handle("library_albums", {}) == {
+        "ok": False,
+        "error": "request timed out",
+    }
+    commands.music._call = AsyncMock(return_value=[{"title": "Album"}])
+    assert await commands.handle("library_albums", {}) == {
+        "ok": True,
+        "data": [{"title": "Album"}],
+    }
+
+
 async def test_music_service_strict_lookup_propagates_failure(ytmusic_service):
     ytmusic_service._call = AsyncMock(side_effect=RuntimeError("network unavailable"))
     try:

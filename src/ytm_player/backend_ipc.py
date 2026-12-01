@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 from typing import Any
 
@@ -50,8 +51,10 @@ class BackendCommands:
         try:
             response = await self._dispatch(command, args)
             return {"ok": True, **response}
+        except (TimeoutError, asyncio.TimeoutError):
+            return {"ok": False, "error": "request timed out"}
         except Exception as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": str(exc) or type(exc).__name__}
         finally:
             # A command may fail after changing the queue or player. Wake
             # observers so they do not keep an obsolete state snapshot.
