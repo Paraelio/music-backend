@@ -13,6 +13,7 @@ side of jar vouching in test_stream_resolver_internals.py.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import errno
 import hashlib
@@ -24,8 +25,11 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from ytmusicapi.exceptions import YTMusicServerError
 
+from muse_backend.admin_ipc import AdminCommands
+from muse_backend.config.settings import Settings
 from muse_backend.services import auth as auth_module
 from muse_backend.services.auth import (
     AuthManager,
@@ -125,6 +129,115 @@ def _temps(mgr: AuthManager) -> list[Path]:
 def _files(mgr: AuthManager) -> dict[str, bytes]:
     """Every file in the config dir except the lock file (created on demand)."""
     return {p.name: p.read_bytes() for p in mgr._config_dir.iterdir() if p != mgr._lock_path}
+
+
+async def test_verified_status_hides_upstream_messages(tmp_path, monkeypatch, caplog):
+    mgr = _mgr(tmp_path)
+    assert _commit(mgr, HEADERS_A, A)
+    get_account_info = MagicMock()
+    monkeypatch.setattr(mgr, "create_youtube_music_client", MagicMock(
+        return_value=MagicMock(get_account_info=get_account_info)
+    ))
+    commands = AdminCommands(mgr, MagicMock(), Settings(), None)
+    with caplog.at_level("DEBUG"):
+        for error, status, valid in (
+            (YTMusicServerError("Server returned HTTP 403: private auth"), "expired", False),
+            (YTMusicServerError("Server returned HTTP 503: private auth"), "verification_error", None),
+            (requests.ConnectionError("private auth"), "network_error", None),
+        ):
+            get_account_info.side_effect = error
+            assert await commands.handle("auth_status", {"verify": True}) == {
+                "configured": True, "valid": valid, "status": status,
+            }
+    assert "private auth" not in caplog.text
+
+
+async def test_failed_switch_restores_files_and_success_uses_selected_account(
+    tmp_path, monkeypatch, caplog
+):
+    mgr = _mgr(tmp_path)
+    assert _commit(mgr, HEADERS_A, A)
+    previous_files = _files(mgr)
+    monkeypatch.setattr(mgr, "_get_setup_source", lambda *args: ([], [_cookie("b")]))
+    monkeypatch.setattr(mgr, "_cookie_headers", lambda cookies: HEADERS_B.copy())
+    monkeypatch.setattr(mgr, "_probe_payload", lambda payload, slot: B if slot == B.slot else None)
+    monkeypatch.setattr(auth_module, "YTMusic", _fake_youtube_music({A.slot: A, B.slot: B}))
+    service = make_youtube_music_service(_music=None, _auth_manager=mgr)
+    commands = AdminCommands(mgr, service, Settings(), None)
+    previous_client = service.client
+    assert service._client_identities[previous_client] == A_ID
+    request = {"method": "cookies_file", "slot": B.slot, "channel_id": B_ID, "replace": True}
+    write = auth_module._atomic_write
+
+    def refuse_account_record(path, *args, **kwargs):
+        if path == mgr._account_file:
+            raise OSError("private auth")
+        return write(path, *args, **kwargs)
+
+    with monkeypatch.context() as failing:
+        failing.setattr(auth_module, "_atomic_write", refuse_account_record)
+        with pytest.raises(RuntimeError, match="Could not verify or save") as failure:
+            await commands.handle("auth_setup", request)
+    assert "private auth" not in str(failure.value)
+    assert "private auth" not in caplog.text
+    assert service.client is previous_client
+    assert _files(mgr) == previous_files
+
+    assert await commands.handle("auth_setup", request) == {"configured": True, "valid": True}
+    assert service.client is not previous_client
+    assert service._client_identities[service.client] == B_ID
+
+
+@pytest.mark.parametrize("replace_same_account", [False, True])
+async def test_logout_and_same_account_replacement_invalidate_running_renewal(
+    tmp_path, monkeypatch, replace_same_account
+):
+    mgr = _mgr(tmp_path)
+    assert _commit(mgr, HEADERS_A, A)
+    external_cookies = tmp_path / "browser-cookies.txt"
+    external_cookies.write_text("external data")
+    session = mgr._config_dir / "session.json"
+    session.write_text("playback state")
+    mgr._cookies_file = str(external_cookies)
+    monkeypatch.setattr(mgr, "_refresh_from_cookies_file", lambda *args, **kwargs: False)
+    entered, release = asyncio.Event(), threading.Event()
+    loop = asyncio.get_running_loop()
+
+    def blocked_extraction():
+        loop.call_soon_threadsafe(entered.set)
+        assert release.wait(5)
+        return ("firefox", [], [_cookie("older")])
+
+    monkeypatch.setattr(mgr, "_detect_browser", blocked_extraction)
+    monkeypatch.setattr(mgr, "_cookie_headers", lambda cookies: HEADERS_A.copy())
+    monkeypatch.setattr(mgr, "_find_recorded_account", lambda *args: A)
+    service = make_youtube_music_service(_music=MagicMock(), _auth_manager=mgr)
+    commands = AdminCommands(mgr, service, Settings(), None)
+    generation = service.session_generation
+    task = asyncio.create_task(asyncio.to_thread(mgr.try_auto_refresh, A_ID, generation=generation))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        if replace_same_account:
+            assert _commit(mgr, HEADERS_A, A, explicit=True)
+        else:
+            request = {"confirm": True}
+            assert await commands.handle("auth_logout", request) == {
+                "configured": False, "valid": None,
+            }
+            assert await commands.handle("auth_logout", request) == {
+                "configured": False, "valid": None,
+            }
+            assert _files(mgr) == {"session.json": b"playback state"}
+            with pytest.raises(RuntimeError, match="Not authenticated"):
+                _ = service.client
+        expected = _files(mgr)
+    finally:
+        release.set()
+
+    assert await task is False
+    assert mgr.try_auto_refresh(A_ID, generation=generation) is False
+    assert _files(mgr) == expected
+    assert external_cookies.read_text() == "external data"
 
 
 class _ExpiredClient:
