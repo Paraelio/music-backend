@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 class _Play:
     track: dict
     attempt: int | None = None
+    session_generation: int | None = None
     last_position: float | None = None
     last_time: float = 0.0
     listened: float = 0.0
@@ -50,7 +51,8 @@ class PlaybackHistory:
 
     def track_changed(self, track: dict) -> None:
         self.ended()
-        self.current = _Play(dict(track), self.player.current_attempt)
+        generation = self.music.session_generation if self.sync else None
+        self.current = _Play(dict(track), self.player.current_attempt, generation)
 
     def position_changed(self, position: float) -> None:
         play = self.current
@@ -96,11 +98,15 @@ class PlaybackHistory:
                     await self._update(play)
             except Exception:
                 logger.exception("Could not record local play history")
-        if self.sync and play.track.get("video_id"):
+        if (
+            self.sync
+            and play.session_generation == self.music.session_generation
+            and play.track.get("video_id")
+        ):
             try:
                 await self.music.add_history_item(play.track["video_id"])
             except Exception:
-                logger.exception("Could not report play to YouTube Music")
+                logger.warning("Could not report play to YouTube Music")
 
     async def _update(self, play: _Play) -> None:
         try:
