@@ -36,6 +36,7 @@ class Backend:
         self._generation = 0
         self._active_attempt: int | None = None
         self._pending = False
+        self._loading = False
         self._play_lock = asyncio.Lock()
         self._radio_task: asyncio.Task[Exception | None] | None = None
         # A cancelled lookup can still be winding down after a replacement starts.
@@ -70,6 +71,14 @@ class Backend:
         if self._pending:
             self._generation += 1
             self._pending = False
+
+    async def account_session_changed(self) -> None:
+        """Discard account-specific work while keeping the local queue."""
+        self._cancel_radio()
+        self.cancel_pending()
+        self.resolver.clear_cache()
+        if self._loading:
+            await self.player.stop()
 
     def _notify_change(self) -> None:
         if self.on_change is not None:
@@ -134,6 +143,7 @@ class Backend:
             generation = self.begin_play_request()
         elif generation != self._generation:
             raise RuntimeError("playback request was superseded")
+        account_generation = getattr(self.music, "session_generation", None)
         try:
             cached = await self.cache.get(video_id) if self.cache else None
             if cached:
@@ -146,11 +156,23 @@ class Backend:
             async with self._play_lock:
                 if generation != self._generation or self._closed:
                     raise RuntimeError("playback request was superseded")
+                if account_generation != getattr(self.music, "session_generation", None):
+                    raise RuntimeError("YouTube Music session changed")
                 if entry_id is not None and not any(
                     key == entry_id for key, _ in self.queue.entries
                 ):
                     raise RuntimeError("queue entry no longer exists")
-                accepted = await self.player.play(url, track, attempt=generation)
+                self._loading = True
+                try:
+                    accepted = await self.player.play(url, track, attempt=generation)
+                    if (
+                        generation == self._generation
+                        and account_generation != getattr(self.music, "session_generation", None)
+                    ):
+                        await self.player.stop()
+                        raise RuntimeError("YouTube Music session changed")
+                finally:
+                    self._loading = False
                 if generation != self._generation or self._closed:
                     raise RuntimeError("playback request was superseded")
                 if accepted is False:
@@ -180,7 +202,11 @@ class Backend:
                 if generation == self._generation == self._active_attempt:
                     self._start_radio(track)
         except Exception as exc:
-            if generation == self._generation and not self._closed:
+            if (
+                generation == self._generation
+                and not self._closed
+                and account_generation == getattr(self.music, "session_generation", None)
+            ):
                 self.last_error = {
                     "video_id": video_id,
                     "reason": "load",
