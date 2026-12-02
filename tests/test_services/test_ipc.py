@@ -325,6 +325,7 @@ class TestIPCCommandWhitelist:
             "play_index",
             "home",
             "radio",
+            "auth_logout",
         }
         assert expected <= _VALID_COMMANDS
 

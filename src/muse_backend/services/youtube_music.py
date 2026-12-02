@@ -187,6 +187,7 @@ class YouTubeMusicService:
         self._user = user or None  # normalise "" → None
         self._on_auth_refresh = on_auth_refresh
         self._music: YTMusic | None = None
+        self._client_generation = self.session_generation
         self._consecutive_api_failures: int = 0
         # Guards lazy init of self._music against concurrent first-access from
         # asyncio.to_thread workers.
@@ -226,10 +227,20 @@ class YouTubeMusicService:
         )
 
     def reset_client(self) -> None:
-        """Discard the cached client after a successful explicit sign-in."""
+        """Discard account-specific client state after an explicit session change."""
         with self._client_init_lock:
             self._music = None
             self._renewal_retry_after = 0.0
+            self._consecutive_api_failures = 0
+            self.last_added_set_video_ids.clear()
+
+    @property
+    def session_generation(self) -> int:
+        return self._auth_manager.session_generation if self._auth_manager is not None else 0
+
+    def _require_session(self, generation: int) -> None:
+        if generation != self.session_generation:
+            raise RuntimeError("YouTube Music session changed")
 
     @property
     def client(self) -> YTMusic:
@@ -237,44 +248,57 @@ class YouTubeMusicService:
 
         Thread-safe under concurrent first-access via asyncio.to_thread.
         """
-        if self._music is None:
-            with self._client_init_lock:
-                # Double-check: another thread may have initialised it
-                # between our None check and acquiring the lock.
-                if self._music is None:
-                    if self._auth_manager is not None:
-                        if not self._auth_manager.is_authenticated():
-                            raise RuntimeError("Not authenticated. Use auth_setup or muse-backend setup.")
-                        client, channel_id = self._auth_manager.create_bound_client(user=self._user)
-                        self._client_identities[client] = channel_id
-                        self._music = client
-                    else:
-                        self._music = YTMusic(str(self._auth_path), user=self._user)
-        return self._music
+        music = self._music
+        if music is not None and self._client_generation == self.session_generation:
+            return music
+        with self._client_init_lock:
+            generation = self.session_generation
+            if self._music is None or self._client_generation != generation:
+                if self._auth_manager is not None:
+                    if not self._auth_manager.is_authenticated():
+                        raise RuntimeError("Not authenticated. Use auth_setup or muse-backend setup.")
+                    client, channel_id = self._auth_manager.create_bound_client(user=self._user)
+                    self._client_identities[client] = channel_id
+                    self._music = client
+                else:
+                    self._music = YTMusic(str(self._auth_path), user=self._user)
+                self._client_generation = generation
+            return self._music
 
-    async def _call(self, func: Any, *args: Any, timeout: int | None = None, **kwargs: Any) -> Any:
+    async def _call(
+        self,
+        func: Any,
+        *args: Any,
+        timeout: int | None = None,
+        generation: int | None = None,
+        **kwargs: Any,
+    ) -> Any:
         """Run a sync ytmusicapi method in a thread with timeout.
 
         Waits out any active get_playlist(order=...) patch window first —
         running while client._send_request is patched would inject sort
         params into an unrelated browse request.
         """
+        generation = self.session_generation if generation is None else generation
         await self._no_patch.wait()
+        self._require_session(generation)
         self._inflight += 1
         self._no_inflight.clear()
         failed_client = getattr(func, "__self__", None)
         try:
             try:
-                return await self._run(func, *args, timeout=timeout, **kwargs)
+                return await self._run(func, *args, timeout=timeout, generation=generation, **kwargs)
             except (YTMusicServerError, KeyError) as exc:
                 if self._auth_manager is None or failed_client is None or not _is_auth_expired(exc):
                     raise
                 method_name = getattr(func, "__name__", "")
-                client = await self._renewed_client_for(failed_client, exc, method_name)
+                client = await self._renewed_client_for(failed_client, exc, method_name, generation)
                 retry_func = getattr(client, method_name, None)
                 if not callable(retry_func):
                     raise RuntimeError(f"Cannot retry YTMusic method {method_name!r}")
-                return await self._run(retry_func, *args, timeout=timeout, **kwargs)
+                return await self._run(
+                    retry_func, *args, timeout=timeout, generation=generation, **kwargs
+                )
         finally:
             # Known limitation: on timeout/cancellation the to_thread worker
             # may still be running when we decrement, so a later patch window
@@ -287,7 +311,7 @@ class YouTubeMusicService:
                 self._no_inflight.set()
 
     async def _renewed_client_for(
-        self, failed_client: Any, error: BaseException, method_name: str = ""
+        self, failed_client: Any, error: BaseException, method_name: str, generation: int
     ) -> Any:
         """Renew the expired session of *failed_client*; return the client to retry on.
 
@@ -309,6 +333,7 @@ class YouTubeMusicService:
             )
             raise error
         async with self._auth_refresh_lock:
+            self._require_session(generation)
             if self._music is failed_client or self._music is None:
                 remaining = self._renewal_retry_after - time.monotonic()
                 if remaining > 0:
@@ -323,8 +348,13 @@ class YouTubeMusicService:
                     try:
                         await self._on_auth_refresh()
                     except Exception:
-                        logger.exception("Authentication refresh notification failed")
-                if not await asyncio.to_thread(auth_manager.try_auto_refresh, identity):
+                        logger.warning("Authentication refresh notification failed")
+                self._require_session(generation)
+                renewed = await asyncio.to_thread(
+                    auth_manager.try_auto_refresh, identity, generation=generation
+                )
+                self._require_session(generation)
+                if not renewed:
                     self._renewal_retry_after = time.monotonic() + _RENEWAL_COOLDOWN_SECONDS
                     logger.warning("Automatic YouTube Music session refresh failed")
                     raise error
@@ -343,20 +373,29 @@ class YouTubeMusicService:
                 raise error
             return client
 
-    async def _run(self, func: Any, *args: Any, timeout: int | None = None, **kwargs: Any) -> Any:
+    async def _run(
+        self, func: Any, *args: Any, timeout: int | None = None, generation: int, **kwargs: Any
+    ) -> Any:
         """``_call`` without the patch-window gate (the ordered call itself uses this)."""
         effective_timeout = timeout if timeout is not None else get_settings().playback.api_timeout
+
+        def invoke() -> Any:
+            self._require_session(generation)
+            return func(*args, **kwargs)
+
         try:
             result = await asyncio.wait_for(
-                asyncio.to_thread(func, *args, **kwargs),
+                asyncio.to_thread(invoke),
                 timeout=effective_timeout,
             )
+            self._require_session(generation)
             self._consecutive_api_failures = 0
             return result
         except _EXPECTED_API_EXCEPTIONS:
-            logger.exception(
+            self._require_session(generation)
+            logger.warning(
                 "ytmusicapi call failed (func=%s, consecutive_failures=%d)",
-                getattr(func, "__name__", str(func)),
+                getattr(func, "__name__", type(func).__name__),
                 self._consecutive_api_failures + 1,
             )
             self._consecutive_api_failures += 1
@@ -582,10 +621,11 @@ class YouTubeMusicService:
         try:
             params = self._ORDER_PARAMS.get(order or "")
             if params:
+                generation = self.session_generation
                 client = self.client
                 try:
                     return await self._get_playlist_ordered(
-                        client, playlist_id, params, limit=limit, timeout=timeout
+                        client, playlist_id, params, limit=limit, timeout=timeout, generation=generation
                     )
                 except (YTMusicServerError, KeyError) as exc:
                     if self._auth_manager is None or not _is_auth_expired(exc):
@@ -594,9 +634,9 @@ class YouTubeMusicService:
                     # with client._send_request restored and the gate open,
                     # then the sorted fetch is retried once in a fresh window
                     # on the verified replacement client.
-                    renewed = await self._renewed_client_for(client, exc, "get_playlist")
+                    renewed = await self._renewed_client_for(client, exc, "get_playlist", generation)
                     return await self._get_playlist_ordered(
-                        renewed, playlist_id, params, limit=limit, timeout=timeout
+                        renewed, playlist_id, params, limit=limit, timeout=timeout, generation=generation
                     )
             return await self._call(
                 self.client.get_playlist, playlist_id, timeout=timeout, limit=limit
@@ -613,6 +653,7 @@ class YouTubeMusicService:
         *,
         limit: int | None,
         timeout: int | None,
+        generation: int,
     ) -> dict[str, Any]:
         """One ``get_playlist`` on *client* with sort *params* injected into its browse request.
 
@@ -640,7 +681,8 @@ class YouTubeMusicService:
                 try:
                     # _run, not _call: the gate is closed for the window.
                     return await self._run(
-                        client.get_playlist, playlist_id, timeout=timeout, limit=limit
+                        client.get_playlist, playlist_id, timeout=timeout, limit=limit,
+                        generation=generation,
                     )
                 finally:
                     client._send_request = original_send
@@ -1266,8 +1308,7 @@ class YouTubeMusicService:
         """Register a play in the account's YouTube Music history.
 
         ytmusicapi requires the ``playbackTracking`` payload from
-        ``get_song()`` and that both calls use the same client instance;
-        both go through ``self.client`` here, so that holds. Best-effort:
+        ``get_song()``. Both calls must belong to the same account session. Best-effort:
         any failure is logged and swallowed (returns ``False``) so callers
         can fire-and-forget without affecting playback.
 
@@ -1275,13 +1316,14 @@ class YouTubeMusicService:
         """
         if not video_id:
             return False
+        generation = self.session_generation
         # ``add_history_item`` needs the ``playbackTracking`` payload, which is
         # only available from ``get_song``. There is no combined endpoint, so
         # one extra round trip per reported play is unavoidable.
         try:
-            song = await self._call(self.client.get_song, video_id)
+            song = await self._call(self.client.get_song, video_id, generation=generation)
         except Exception:
-            logger.exception("get_song failed for %r", video_id)
+            logger.debug("Could not obtain YouTube Music history tracking data")
             return False
         # Unavailable / non-playable tracks come back without playbackTracking;
         # skip explicitly instead of letting a KeyError surface as a generic
@@ -1290,8 +1332,9 @@ class YouTubeMusicService:
             logger.debug("add_history_item: no playbackTracking for %r; skipping", video_id)
             return False
         try:
-            resp = await self._call(self.client.add_history_item, song)
+            self._require_session(generation)
+            resp = await self._call(self.client.add_history_item, song, generation=generation)
         except Exception:
-            logger.exception("add_history_item failed for %r", video_id)
+            logger.debug("Could not report play to YouTube Music")
             return False
         return getattr(resp, "status_code", None) == 204

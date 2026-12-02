@@ -79,6 +79,30 @@ async def test_pause_cancels_pending_stream_resolution(tmp_path):
     backend.player.pause.assert_awaited_once()
 
 
+async def test_session_change_discards_inflight_stream_without_erasing_the_queue(tmp_path):
+    backend = make_backend(tmp_path)
+    track = {"video_id": "a"}
+    backend.queue.add(track)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def resolve(_video_id):
+        entered.set()
+        await release.wait()
+        return SimpleNamespace(url="stream from old account")
+
+    backend.resolver.resolve.side_effect = resolve
+    pending = asyncio.create_task(backend.play_track(track))
+    await entered.wait()
+    await backend.account_session_changed()
+    release.set()
+    with pytest.raises(RuntimeError, match="superseded"):
+        await pending
+    assert backend.queue.tracks == (track,)
+    backend.resolver.clear_cache.assert_called_once()
+    backend.player.play.assert_not_awaited()
+    backend.player.stop.assert_not_awaited()
+
+
 async def test_pause_waits_for_inflight_load_and_restores_staged_position(tmp_path):
     backend = make_backend(tmp_path)
     track = {"video_id": "a"}

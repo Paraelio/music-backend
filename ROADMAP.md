@@ -17,12 +17,12 @@ PR creation, and merges.
 | --- | --- |
 | Branch | `feature-account-session-lifecycle` |
 | Dependencies | Existing authentication IPC |
-| Implementation | Planned |
+| Implementation | Implemented (socket verification pending) |
 | Merge | Pending |
 
-- [ ] Expose local logout and distinguish absent sessions, expired sessions,
+- [x] Expose local logout and distinguish absent sessions, expired sessions,
   and network failures.
-- [ ] Preserve the active session on a failed switch. Invalidate work
+- [x] Preserve the active session on a failed switch. Invalidate work
   associated with the previous session after logout or a successful switch.
 - [ ] Unblock QuickMusic feature 04, Authentication and Onboarding.
 

@@ -22,16 +22,18 @@ import stat
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
+from dataclasses import dataclass, field, replace
 from http.cookiejar import Cookie, MozillaCookieJar
 from http.cookies import CookieError
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, Literal
 
 import requests.exceptions
 from requests.structures import CaseInsensitiveDict
 from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 from ytmusicapi.helpers import get_authorization, initialize_headers, sapisid_from_cookie
 
 from muse_backend.config.paths import (
@@ -540,6 +542,7 @@ class _SessionOwner:
 
     auth_sha256: str
     revision: str | None
+    generation: int | None = field(default=None, compare=False)
 
 
 def _identity_from_record(record: dict[str, Any] | None) -> _RecordedIdentity | None:
@@ -835,7 +838,7 @@ def _probe_account(auth_path: str, slot: int) -> _ProbedAccount | None:
     try:
         channel_id = _channel_id_from_account_menu(music._send_request("account/account_menu", {}))
     except Exception:
-        logger.debug("Could not read the account menu for a channel ID", exc_info=True)
+        logger.debug("Could not read the account menu for a channel ID")
     return _ProbedAccount(slot=slot, name=str(name), handle=str(handle), channel_id=channel_id)
 
 
@@ -910,10 +913,16 @@ class AuthManager:
         # Cross-process/thread lock for every write to the files above; also
         # next to auth.json, for the same reason. Never unlinked.
         self._lock_path = auth_file.with_name(auth_file.name + ".lock")
+        self._session_generation = 0
 
     @property
     def auth_file(self) -> Path:
         return self._auth_file
+
+    @property
+    def session_generation(self) -> int:
+        """Changes on explicit IPC sign-in or sign-out, not automatic renewal."""
+        return self._session_generation
 
     def is_authenticated(self) -> bool:
         """Check whether a valid auth file exists on disk."""
@@ -958,27 +967,51 @@ class AuthManager:
         return client, identity.channel_id if identity is not None else None
 
     def validate(self) -> bool:
-        """Verify that the auth credentials actually work.
+        """Keep the CLI's boolean validation result and network exceptions."""
+        return self.verify_session() == "valid"
 
-        Calls the account menu endpoint which is inherently auth-bound —
-        it returns the logged-in user's name or fails clearly.
-        """
+    def verify_session(self) -> Literal["absent", "valid", "expired", "verification_error"]:
+        """Check the saved account without renewing it or logging request details."""
         if not self.is_authenticated():
-            return False
+            return "absent"
         try:
             music = self.create_youtube_music_client()
             account = music.get_account_info()
-            return bool(account.get("accountName"))
-        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
-            logger.debug("Auth validation failed — network error: %s", exc)
+            return "valid" if account.get("accountName") else "expired"
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            logger.debug("Could not reach YouTube Music to verify the saved session")
             raise
+        except YTMusicServerError as exc:
+            if re.match(r"^Server returned HTTP (401|403)\b", str(exc)):
+                return "expired"
+        except YTMusicUserError:
+            return "expired"
+        except KeyError as exc:
+            message = str(exc).lower()
+            if (
+                "signinendpoint" in message
+                or "sign in to" in message
+                or "'logged_in', 'value': '0'" in message
+            ):
+                return "expired"
         except Exception:
-            logger.debug("Auth validation failed — credentials may be expired.", exc_info=True)
-            return False
+            logger.debug("Could not verify the saved session")
+        return "verification_error"
+
+    def logout(self) -> None:
+        """Remove only the files managed by Muse Backend under the writer lock."""
+        self._config_dir.mkdir(parents=True, exist_ok=True)
+        paths = (self._stream_cookies_file, self._account_file, self._auth_file)
+        with _SessionLock(self._lock_path), self._preserve_session(paths):
+            for path in paths:
+                path.unlink(missing_ok=True)
+            self._session_generation += 1
 
     # ── Auto-refresh ──────────────────────────────────────────────────
 
-    def try_auto_refresh(self, expected_channel_id: str | None = None) -> bool:
+    def try_auto_refresh(
+        self, expected_channel_id: str | None = None, *, generation: int | None = None
+    ) -> bool:
         """Attempt to silently refresh auth from cookies/browser.
 
         Called when the app detects an auth failure at runtime. Returns
@@ -1006,7 +1039,11 @@ class AuthManager:
                 "Automatic session renewal refused: no saved session at %s", self._auth_file
             )
             return False
-        recorded, owner = pair.identity, pair.owner
+        # Check after taking the snapshot. If a switch lands later, the owner
+        # check at commit still refuses to write over that switch.
+        if generation is not None and generation != self._session_generation:
+            return False
+        recorded, owner = pair.identity, replace(pair.owner, generation=generation)
 
         if self._cookies_file and self._refresh_from_cookies_file(
             Path(self._cookies_file),
@@ -1029,7 +1066,7 @@ class AuthManager:
                 owner=owner,
             )
         except Exception:
-            logger.debug("Auto-refresh failed", exc_info=True)
+            logger.debug("Automatic session refresh failed")
         return False
 
     # ── Setup entry point ────────────────────────────────────────────
@@ -1311,7 +1348,7 @@ class AuthManager:
 
         # The same bytes that were probed for *chosen* are committed.
         payload = _candidate_payload(base_headers, chosen.slot)
-        return self._commit_session(payload, chosen, stream_jar, owner=owner)
+        return self._commit_session(payload, chosen, stream_jar, owner=owner, explicit=slot is not None)
 
     @staticmethod
     def _cookie_headers(cookies: list[Cookie]) -> dict | None:
@@ -1595,6 +1632,38 @@ class AuthManager:
             return None
         return pair.identity
 
+    @staticmethod
+    @contextmanager
+    def _preserve_session(paths: Iterable[Path]) -> Iterator[None]:
+        """Keep the previous files available for rollback under the writer lock."""
+        with ExitStack() as stack:
+            backups: dict[Path, Path | None] = {}
+            for path in paths:
+                try:
+                    previous = path.lstat()
+                except FileNotFoundError:
+                    backups[path] = None
+                    continue
+                if not stat.S_ISREG(previous.st_mode):
+                    raise OSError("Sign-in files must be regular files")
+                directory = stack.enter_context(
+                    tempfile.TemporaryDirectory(
+                        prefix=".session-", dir=path.parent, ignore_cleanup_errors=True
+                    )
+                )
+                backup = Path(directory) / path.name
+                os.link(path, backup, follow_symlinks=False)
+                backups[path] = backup
+            try:
+                yield
+            except Exception:
+                for path, backup in backups.items():
+                    if backup is None:
+                        path.unlink(missing_ok=True)
+                    elif not path.exists() or not path.samefile(backup):
+                        os.replace(backup, path)
+                raise
+
     def _commit_session(
         self,
         payload: bytes,
@@ -1603,6 +1672,7 @@ class AuthManager:
         *,
         owner: _SessionOwner | None = None,
         verified: bool = True,
+        explicit: bool = False,
     ) -> bool:
         """Publish a new session: stream jar, auth.json, then account.json.
 
@@ -1619,7 +1689,8 @@ class AuthManager:
         3. account.json for exactly those bytes, with a fresh revision and
            the hash of the jar from step 1.
 
-        A failure or crash leaves every earlier step in place and every file
+        An explicit IPC sign-in rolls back the previous files on write errors.
+        For other writers or a process crash, every published file remains
         whole: after step 1 the record still describes the old auth.json (the
         new jar is unvouched and refused by the resolver); after step 2 the
         record describes nothing (the session works unbound, renewal is
@@ -1638,29 +1709,36 @@ class AuthManager:
         step = "reading the current sign-in"
         try:
             auth_bytes, record_raw = self._read_pair_locked()
-            if owner is not None and _owner_of(auth_bytes, record_raw) != owner:
+            if owner is not None and (
+                _owner_of(auth_bytes, record_raw) != owner
+                or (owner.generation is not None and owner.generation != self._session_generation)
+            ):
                 logger.warning(
                     "Automatic session renewal refused: the saved session changed while it "
                     "was being renewed"
                 )
                 return False
-            step = "recording the current stream cookie file"
-            self._leave_legacy_locked(auth_bytes, record_raw)
-            step = "writing the stream cookie file"
-            stream_sha256: str | None = None
-            if jar is not None:
-                jar_bytes = _build_stream_cookiejar(jar)
-                _atomic_write(self._stream_cookies_file, "wb", _bytes_writer(jar_bytes))
-                stream_sha256 = _sha256(jar_bytes)
-            else:
-                self._stream_cookies_file.unlink(missing_ok=True)
-            step = f"writing {self._auth_file.name}"
-            _atomic_write(self._auth_file, "wb", _bytes_writer(payload))
-            step = f"writing {self._account_file.name}"
-            record = _build_record(account, payload, stream_sha256, verified=verified)
-            _atomic_write(self._account_file, "w", _record_writer(record), encoding="utf-8")
+            paths = (self._auth_file, self._account_file, self._stream_cookies_file)
+            with self._preserve_session(paths) if explicit else nullcontext():
+                step = "recording the current stream cookie file"
+                self._leave_legacy_locked(auth_bytes, record_raw)
+                step = "writing the stream cookie file"
+                stream_sha256: str | None = None
+                if jar is not None:
+                    jar_bytes = _build_stream_cookiejar(jar)
+                    _atomic_write(self._stream_cookies_file, "wb", _bytes_writer(jar_bytes))
+                    stream_sha256 = _sha256(jar_bytes)
+                else:
+                    self._stream_cookies_file.unlink(missing_ok=True)
+                step = f"writing {self._auth_file.name}"
+                _atomic_write(self._auth_file, "wb", _bytes_writer(payload))
+                step = f"writing {self._account_file.name}"
+                record = _build_record(account, payload, stream_sha256, verified=verified)
+                _atomic_write(self._account_file, "w", _record_writer(record), encoding="utf-8")
+                if explicit:
+                    self._session_generation += 1
         except Exception:
-            logger.exception("Failed to save the sign-in while %s", step)
+            logger.error("Failed to save the sign-in while %s", step)
             return False
         finally:
             lock.release()
@@ -1800,7 +1878,9 @@ class AuthManager:
                 "Could not verify the pasted session; saving without an account identity"
             )
             account = _ProbedAccount(slot=slot, name="", handle="", channel_id=None)
-        if not self._commit_session(payload, account, jar, verified=verified):
+        if not self._commit_session(
+            payload, account, jar, verified=verified, explicit=require_verified
+        ):
             raise RuntimeError("Could not save the sign-in")
         return account
 

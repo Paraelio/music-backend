@@ -37,7 +37,13 @@ in the browser.
 
 ### Verification Results
 
-<!-- Record executed checks and unresolved limitations. -->
+- The focused session, playback and IPC dispatch suite passed (301 tests).
+- The full suite passed 1,363 tests and skipped two. Four tests failed and
+  ten stopped during setup because the sandbox denied Unix socket binding
+  for IPC and D-Bus.
+- Ruff and the Git whitespace check passed. The tests used isolated XDG
+  paths and a timer to wake the Python event loop when the sandbox denied
+  writes to its notification socket.
 
 ## PR 10 — Discovery IPC
 

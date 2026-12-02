@@ -1,5 +1,6 @@
 """History counts listening, rather than resume positions or seeks."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 from muse_backend.playback_history import PlaybackHistory
@@ -48,3 +49,25 @@ async def test_old_end_event_does_not_end_new_track():
     reporter.ended({"attempt": 1})
     assert reporter.current.track["video_id"] == "new"
     await reporter.close()
+
+
+async def test_change_during_local_history_recording_skips_only_remote_history():
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def log_play(*args, **kwargs):
+        entered.set()
+        await release.wait()
+        return 7
+
+    history = MagicMock(log_play=AsyncMock(side_effect=log_play))
+    music = MagicMock(session_generation=0, add_history_item=AsyncMock())
+    reporter = PlaybackHistory(MagicMock(), history, music, threshold=0, sync=True)
+    reporter.track_changed({"video_id": "old"})
+    reporter.position_changed(0)
+    reporter.position_changed(2)
+    await entered.wait()
+    music.session_generation = 1
+    release.set()
+    await reporter.close()
+    history.log_play.assert_awaited_once()
+    music.add_history_item.assert_not_awaited()

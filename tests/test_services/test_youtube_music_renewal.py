@@ -116,7 +116,7 @@ class TestSortedPlaylistRenewal:
             result = await svc.get_playlist("PL1", limit=25, order="recently_added", timeout=7)
 
         assert result["tracks"] == [{"videoId": "v1"}]
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
         assert expired.browse_bodies("PL1") == [{"browseId": "PL1", "params": RECENTLY_ADDED}]
         assert replacement.browse_bodies("PL1") == [{"browseId": "PL1", "params": RECENTLY_ADDED}]
         assert replacement.playlist_calls == [{"playlist_id": "PL1", "limit": 25}]
@@ -129,7 +129,7 @@ class TestSortedPlaylistRenewal:
         result = await svc.get_playlist("PL1", order="recently_added")
 
         assert result == {}
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
         assert len(expired.playlist_calls) == 1
         assert replacement.playlist_calls == []
 
@@ -140,7 +140,7 @@ class TestSortedPlaylistRenewal:
         result = await svc.get_playlist("PL1", order="recently_added")
 
         assert result == {}
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
         assert replacement.playlist_calls == []
 
     async def test_sorted_load_pending_across_account_switch_is_not_replayed(self):
@@ -167,7 +167,7 @@ class TestSortedPlaylistRenewal:
         svc, manager, _ = _service(expired)
         seen = {}
 
-        def renew(identity):
+        def renew(identity, *, generation):
             seen["gate_open"] = svc._no_patch.is_set()
             seen["order_lock_free"] = not svc._order_lock.locked()
             seen["send_restored"] = _send_is_original(expired)
@@ -191,7 +191,7 @@ class TestRenewalCooldown:
         results = await asyncio.gather(*(svc.rate_song(f"v{i}", "LIKE") for i in range(5)))
 
         assert results == ["auth_expired"] * 5
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
 
     async def test_failed_burst_across_client_reset_still_one_attempt(self, clock):
         # The KeyError form of an expired session (a sign-in endpoint where
@@ -213,7 +213,7 @@ class TestRenewalCooldown:
 
         assert results == ["server_error"] * burst  # how rate_song labels a KeyError
         assert svc._music is not expired  # the consecutive-failure reinit replaced the client
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
 
     async def test_attempt_allowed_again_after_cooldown(self, clock):
         expired = _Client(expired=True)
@@ -265,7 +265,7 @@ class TestRenewalCooldown:
             svc._music = None  # what _run does after consecutive failures
         assert await svc.rate_song("v2", "LIKE") == "auth_expired"
 
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
 
 
 # ── Patch window safety ──────────────────────────────────────────────────────
@@ -287,7 +287,7 @@ class TestPatchWindowSafety:
         )
 
         assert [bool(r) for r in results] == [True, True, True, True]
-        manager.try_auto_refresh.assert_called_once_with(CHANNEL)
+        manager.try_auto_refresh.assert_called_once_with(CHANNEL, generation=svc.session_generation)
         # Which client a task bound to depends on task start order; the
         # invariant is that every request either client saw carried exactly
         # its own sort params, and each request reached the replacement once.

@@ -31,6 +31,7 @@ ADMIN_COMMANDS = frozenset(
         "auth_status",
         "auth_accounts",
         "auth_setup",
+        "auth_logout",
         "config_get",
         "config_update",
         "history",

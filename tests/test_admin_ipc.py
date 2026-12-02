@@ -4,11 +4,60 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+import requests
 
 from muse_backend.admin_ipc import AdminCommands
 from muse_backend.config.settings import Settings
 from muse_backend.local_operations import config_get, config_update
 from muse_backend.services import spotify_import
+
+
+@pytest.mark.parametrize(
+    ("configured", "verification", "valid", "status"),
+    [
+        (False, None, None, "absent"),
+        (True, "valid", True, "valid"),
+        (True, "expired", False, "expired"),
+        (True, "verification_error", None, "verification_error"),
+        (True, requests.ConnectionError("private request"), None, "network_error"),
+        (True, requests.Timeout("private request"), None, "network_error"),
+    ],
+)
+async def test_auth_status_preserves_default_shape_and_classifies_verified_session(
+    configured, verification, valid, status
+):
+    auth = Mock()
+    auth.is_authenticated.return_value = configured
+    if isinstance(verification, Exception):
+        auth.verify_session.side_effect = verification
+    else:
+        auth.verify_session.return_value = verification
+    commands = AdminCommands(auth, Mock(), Settings(), None)
+    assert await commands.handle("auth_status", {}) == {"configured": configured, "valid": None}
+    auth.verify_session.assert_not_called()
+    assert await commands.handle("auth_status", {"verify": True}) == {
+        "configured": configured, "valid": valid, "status": status,
+    }
+    assert auth.verify_session.call_count == int(configured)
+
+
+async def test_logout_requires_confirmation_and_clears_runtime_state():
+    auth, music, changed = Mock(), Mock(), AsyncMock()
+    commands = AdminCommands(auth, music, Settings(), None, on_session_change=changed)
+    with pytest.raises(ValueError, match="confirm"):
+        await commands.handle("auth_logout", {"confirm": 1})
+    auth.logout.assert_not_called()
+    auth.logout.side_effect = OSError("private session details")
+    with pytest.raises(RuntimeError, match="^Could not clear the saved YouTube Music session$"):
+        await commands.handle("auth_logout", {"confirm": True})
+    music.reset_client.assert_not_called()
+    changed.assert_not_awaited()
+    auth.logout.side_effect = None
+    assert await commands.handle("auth_logout", {"confirm": True}) == {
+        "configured": False, "valid": None,
+    }
+    music.reset_client.assert_called_once()
+    changed.assert_awaited_once()
 
 
 async def test_auth_setup_requires_confirmation_and_never_returns_credentials():

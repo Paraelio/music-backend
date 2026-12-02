@@ -499,8 +499,8 @@ class TestPendingCallAcrossAccountSwitch:
         )
         real_refresh = auth.try_auto_refresh
 
-        def _refresh_then_setup_switches(expected_channel_id=None):
-            assert real_refresh(expected_channel_id) is True  # A renews fine...
+        def _refresh_then_setup_switches(expected_channel_id=None, *, generation=None):
+            assert real_refresh(expected_channel_id, generation=generation) is True
             _switch_session_to(auth, "1", OTHER_ID)  # ...then setup switches to B
             return True
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import requests
@@ -89,6 +89,33 @@ _CHANNEL = "UCa1b2c3d4e5f6g7h8i9j0k1"
 
 
 class TestAuthAutoRefresh:
+    async def test_history_tracking_from_old_session_is_not_sent_to_new_account(self):
+        auth_manager = MagicMock(session_generation=0)
+        original = MagicMock()
+        replacement = MagicMock()
+        auth_manager.create_bound_client.return_value = (replacement, _CHANNEL)
+        service = make_youtube_music_service(_music=original, _auth_manager=auth_manager)
+        tracking_started, release = asyncio.Event(), asyncio.Event()
+        call = service._call
+
+        async def pause_tracking(func, *args, **kwargs):
+            if func is original.get_song:
+                tracking_started.set()
+                await release.wait()
+                return {"playbackTracking": {}}
+            return await call(func, *args, **kwargs)
+
+        with patch.object(service, "_call", side_effect=pause_tracking):
+            report = asyncio.create_task(service.add_history_item("old"))
+            await asyncio.wait_for(tracking_started.wait(), 5)
+            auth_manager.session_generation += 1
+            service.reset_client()
+            release.set()
+            assert await report is False
+        assert service.client is replacement
+        original.add_history_item.assert_not_called()
+        replacement.add_history_item.assert_not_called()
+
     async def test_refreshes_browser_auth_and_retries_401(self):
         from ytmusicapi.exceptions import YTMusicServerError
 
@@ -114,7 +141,9 @@ class TestAuthAutoRefresh:
 
         assert result == "ok"
         on_auth_refresh.assert_awaited_once_with()
-        auth_manager.try_auto_refresh.assert_called_once_with(_CHANNEL)
+        auth_manager.try_auto_refresh.assert_called_once_with(
+            _CHANNEL, generation=service.session_generation
+        )
         auth_manager.create_bound_client.assert_called_once_with(user=None)
         fresh_client.rate_song.assert_called_once_with("abc", "LIKE")
 
@@ -150,7 +179,9 @@ class TestAuthAutoRefresh:
         result = await service._call(service.client.get_liked_songs)
 
         assert result == {"tracks": []}
-        auth_manager.try_auto_refresh.assert_called_once_with(_CHANNEL)
+        auth_manager.try_auto_refresh.assert_called_once_with(
+            _CHANNEL, generation=service.session_generation
+        )
 
 
 class TestClientThreadSafety:

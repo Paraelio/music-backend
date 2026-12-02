@@ -41,6 +41,7 @@ def make_youtube_music_service(**overrides):
     svc._client_identities = weakref.WeakKeyDictionary()
     for name, value in overrides.items():
         setattr(svc, name, value)
+    svc._client_generation = svc.session_generation
     return svc
 
 
