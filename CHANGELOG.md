@@ -18,6 +18,9 @@
   diagnostics. They can also preview matches for a public Spotify playlist
   or album before importing the selected tracks into a private YouTube Music
   playlist.
+- Provide read-only `home` and `radio` IPC commands for personalized
+  recommendations and track radio, with bounded result limits and explicit
+  empty and error responses.
 - Setup can use a configured browser for cookie extraction and renewal.
   It checks ten account slots by default and supports up to 30 with
   `muse-backend setup --slots`.
