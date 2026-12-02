@@ -44,19 +44,44 @@ muse-backend request library_albums '{"limit": 25}'
 
 Run `muse-backend --help` for the complete CLI command list.
 
+## Account session
+
+With the service running, check the saved session against YouTube Music.
+
+```sh
+muse-backend request auth_status '{"verify": true}'
+```
+
+The response distinguishes a missing session, an expired session, and a
+verification or network error. An expired session can be renewed by running
+`muse-backend setup` again and restarting the service.
+
+To sign out of the running backend, send the confirmed logout request. This
+removes the saved backend sign-in and leaves the browser session, local
+settings, queue, and history in place.
+
+```sh
+muse-backend request auth_logout '{"confirm": true}'
+```
+
 ## Configuration
 
 Edit `config.toml` under `$XDG_CONFIG_HOME/muse-backend/` (default
 `~/.config/muse-backend/`). Cache files live under `$XDG_CACHE_HOME/muse-backend/`
 (default `~/.cache/muse-backend/`).
 
+Configuration changes take effect the next time the backend starts. While
+the service is running, inspect the saved settings with
+`muse-backend request config_get`.
+
 - With `[playback] autoplay` enabled and repeat off, the backend fetches radio
   recommendations when the last queued track starts. Autoplay defaults to
   `true`. Set it to `false` to stop when the queue ends.
-- `[playback] sync_history_to_youtube_music` defaults to `true`. When reusing
-  an older configuration, rename the former history sync key to preserve
-  its value. A configuration containing only the old key leaves sync
-  disabled.
+- `[playback] sync_history_to_youtube_music` defaults to `true`. Set it to
+  `false` to disable YouTube Music sync and keep recording local history.
+  If an older history-sync key is present, use the current name with your
+  preferred value. The loader disables synchronization when it sees only the
+  old key.
 - Linux desktop media controls use MPRIS. Set `[mpris] enabled` to `false`
   to disable the integration.
 
@@ -100,6 +125,8 @@ so clients should perform requests asynchronously and allow up to 120 seconds.
 | `playlist_delete` | `playlist_id` | Delete a playlist |
 | `playlist_add` | `playlist_id`, array `video_ids`; optional boolean `duplicates` | Add tracks |
 | `playlist_remove` | `playlist_id`, array `videos` | Remove occurrences; each video must have `videoId` and `setVideoId` |
+| `home` | optional integer `limit` from 1 to 10 | Return personalized recommendation shelves without changing playback |
+| `radio` | `video_id`; optional integer `limit` from 1 to 100 | Return recommended tracks for a seed without changing playback |
 
 Playlist privacy values are `PRIVATE`, `PUBLIC`, and `UNLISTED`. Library and
 detail responses use the structures returned by YouTube Music; playlist track
