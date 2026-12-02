@@ -41,6 +41,25 @@ async def test_auth_status_preserves_default_shape_and_classifies_verified_sessi
     assert auth.verify_session.call_count == int(configured)
 
 
+async def test_logout_requires_confirmation_and_clears_runtime_state():
+    auth, music, changed = Mock(), Mock(), AsyncMock()
+    commands = AdminCommands(auth, music, Settings(), None, on_session_change=changed)
+    with pytest.raises(ValueError, match="confirm"):
+        await commands.handle("auth_logout", {"confirm": 1})
+    auth.logout.assert_not_called()
+    auth.logout.side_effect = OSError("private session details")
+    with pytest.raises(RuntimeError, match="^Could not clear the saved YouTube Music session$"):
+        await commands.handle("auth_logout", {"confirm": True})
+    music.reset_client.assert_not_called()
+    changed.assert_not_awaited()
+    auth.logout.side_effect = None
+    assert await commands.handle("auth_logout", {"confirm": True}) == {
+        "configured": False, "valid": None,
+    }
+    music.reset_client.assert_called_once()
+    changed.assert_awaited_once()
+
+
 async def test_auth_setup_requires_confirmation_and_never_returns_credentials():
     auth = Mock()
     auth.is_authenticated.return_value = True

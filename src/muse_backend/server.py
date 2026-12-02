@@ -100,7 +100,7 @@ async def run_server(settings: Any) -> None:
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
-        admin = AdminCommands(auth, music, settings, cache)
+        admin = AdminCommands(auth, music, settings, cache, on_session_change=backend.account_session_changed)
         commands = BackendCommands(
             backend, music, changes, mpris_bridge, admin=admin, history=history
         )

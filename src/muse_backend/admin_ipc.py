@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import requests.exceptions
@@ -35,11 +36,14 @@ class AdminCommands:
         music: YouTubeMusicService,
         settings: Settings,
         cache: CacheManager | None,
+        *,
+        on_session_change: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.auth = auth
         self.music = music
         self.settings = settings
         self.cache = cache
+        self._on_session_change = on_session_change
         self._auth_lock = asyncio.Lock()
         self._cache_lock = asyncio.Lock()
 
@@ -93,8 +97,16 @@ class AdminCommands:
                     )
                 except Exception:
                     raise RuntimeError("Could not inspect browser accounts") from None
-        if command == "auth_setup":
-            return await self._setup_auth(args)
+        if command in {"auth_setup", "auth_logout"}:
+            operation = self._setup_auth(args) if command == "auth_setup" else self._logout(args)
+            task = asyncio.create_task(operation)
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # A cancelled IPC client cannot cancel the filesystem worker.
+                # Finish updating the in-memory session before letting go.
+                await asyncio.gather(task, return_exceptions=True)
+                raise
         if command == "spotify_preview":
             return await self._spotify_preview(args.get("url"))
         if command == "spotify_import":
@@ -163,8 +175,24 @@ class AdminCommands:
                 raise RuntimeError(
                     "Could not verify or save the YouTube Music session. Check the sign-in and selected account."
                 ) from None
-            self.music.reset_client()
+            await self._session_changed()
         return {"configured": True, "valid": True}
+
+    async def _logout(self, args: dict[str, Any]) -> dict:
+        if args.get("confirm") is not True:
+            raise ValueError("auth_logout requires confirm: true")
+        async with self._auth_lock:
+            try:
+                await asyncio.to_thread(self.auth.logout)
+            except (OSError, RuntimeError):
+                raise RuntimeError("Could not clear the saved YouTube Music session") from None
+            await self._session_changed()
+        return {"configured": False, "valid": None}
+
+    async def _session_changed(self) -> None:
+        self.music.reset_client()
+        if self._on_session_change is not None:
+            await self._on_session_change()
 
     async def _spotify_preview(self, url: Any) -> dict:
         from muse_backend.services import spotify_import

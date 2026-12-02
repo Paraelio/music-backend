@@ -214,6 +214,7 @@ access the YouTube Music account require valid credentials.
 | `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is true or false when verification reaches a conclusion, or null otherwise. With `verify: true`, the response also includes `status`. |
 | `auth_accounts` | `method`: `browser` or `cookies_file`, optional `browser`, optional `slots` (1–30, default 10) | List of available accounts with `slot`, `name`, `handle`, and nullable `channel_id`. Existing credentials are unchanged. |
 | `auth_setup` | string `method`, plus the fields below | `{"configured":true,"valid":true}` |
+| `auth_logout` | `confirm: true` | `{"configured":false,"valid":null}`. Repeating logout returns the same result. |
 | `config_get` | none | `path` and `settings`, an object keyed by TOML section. Authentication files are separate. Last.fm keys, session key and password hash are omitted. |
 | `config_update` | non-empty `settings` object keyed by TOML section | `{"restart_required":true}`. Fields specified in the request are updated and validated before saving. Unknown sections/fields and incorrect value types are rejected. |
 | `history` | optional positive integer `limit`, default 50 | Array of local play history rows, newest first. |
@@ -252,7 +253,16 @@ the slot still refers to that channel before saving.
 
 Setup requires `replace: true` if credentials are already configured. It
 verifies the account before saving and reloads the backend's YouTube Music
-client on success. Browser extraction and verification can take time.
+client on success. A failed verification or write keeps the previous
+session. Browser extraction and verification can take time.
+
+`auth_logout` removes the backend's saved sign-in, account record and
+generated stream cookie file. Browser sign-in, configured external cookie
+files, and local settings, queue and listening history are preserved.
+After logout or successful setup, pending work tied to the previous session
+is discarded. An HTTP request already sent to the previous account may
+still complete there. Both commands notify clients polling `events`.
+
 Configuration edits are persisted to disk for the next process start. A config
 update rewrites the recognized settings, so TOML comments and unknown keys
 are not preserved.

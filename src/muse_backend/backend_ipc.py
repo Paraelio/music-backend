@@ -64,7 +64,7 @@ class BackendCommands:
             "artist",
             "playlist",
         } | DISCOVERY_COMMANDS | (
-            ADMIN_COMMANDS - {"auth_setup", "config_update", "cache_clear", "spotify_import"}
+            ADMIN_COMMANDS - {"auth_setup", "auth_logout", "config_update", "cache_clear", "spotify_import"}
         )
         try:
             if command in ADMIN_COMMANDS:
