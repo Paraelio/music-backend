@@ -8,7 +8,7 @@ import math
 from typing import Any
 
 from muse_backend.admin_ipc import AdminCommands
-from muse_backend.ipc import ADMIN_COMMANDS
+from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS
 from muse_backend.library_ipc import dispatch_library
 from muse_backend.services.queue import RepeatMode
 from muse_backend.utils.formatting import normalize_tracks
@@ -63,7 +63,9 @@ class BackendCommands:
             "album",
             "artist",
             "playlist",
-        } | (ADMIN_COMMANDS - {"auth_setup", "config_update", "cache_clear", "spotify_import"})
+        } | DISCOVERY_COMMANDS | (
+            ADMIN_COMMANDS - {"auth_setup", "config_update", "cache_clear", "spotify_import"}
+        )
         try:
             if command in ADMIN_COMMANDS:
                 if self.admin is None:
@@ -336,7 +338,7 @@ class BackendCommands:
             "playlist_delete",
             "playlist_add",
             "playlist_remove",
-        }:
+        } | DISCOVERY_COMMANDS:
             result = await dispatch_library(self.music, command, args)
             if command == "search" and self.history is not None:
                 try:
