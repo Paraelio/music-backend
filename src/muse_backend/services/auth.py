@@ -27,11 +27,12 @@ from dataclasses import dataclass, field
 from http.cookiejar import Cookie, MozillaCookieJar
 from http.cookies import CookieError
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, Literal
 
 import requests.exceptions
 from requests.structures import CaseInsensitiveDict
 from ytmusicapi import YTMusic
+from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 from ytmusicapi.helpers import get_authorization, initialize_headers, sapisid_from_cookie
 
 from muse_backend.config.paths import (
@@ -958,23 +959,36 @@ class AuthManager:
         return client, identity.channel_id if identity is not None else None
 
     def validate(self) -> bool:
-        """Verify that the auth credentials actually work.
+        """Keep the CLI's boolean validation result and network exceptions."""
+        return self.verify_session() == "valid"
 
-        Calls the account menu endpoint which is inherently auth-bound —
-        it returns the logged-in user's name or fails clearly.
-        """
+    def verify_session(self) -> Literal["absent", "valid", "expired", "verification_error"]:
+        """Check the saved account without renewing it or logging request details."""
         if not self.is_authenticated():
-            return False
+            return "absent"
         try:
             music = self.create_youtube_music_client()
             account = music.get_account_info()
-            return bool(account.get("accountName"))
-        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
-            logger.debug("Auth validation failed — network error: %s", exc)
+            return "valid" if account.get("accountName") else "expired"
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+            logger.debug("Could not reach YouTube Music to verify the saved session")
             raise
+        except YTMusicServerError as exc:
+            if re.match(r"^Server returned HTTP (401|403)\b", str(exc)):
+                return "expired"
+        except YTMusicUserError:
+            return "expired"
+        except KeyError as exc:
+            message = str(exc).lower()
+            if (
+                "signinendpoint" in message
+                or "sign in to" in message
+                or "'logged_in', 'value': '0'" in message
+            ):
+                return "expired"
         except Exception:
-            logger.debug("Auth validation failed — credentials may be expired.", exc_info=True)
-            return False
+            logger.debug("Could not verify the saved session")
+        return "verification_error"
 
     # ── Auto-refresh ──────────────────────────────────────────────────
 

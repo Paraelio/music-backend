@@ -211,7 +211,7 @@ access the YouTube Music account require valid credentials.
 
 | Command | Arguments | Success `data` |
 | --- | --- | --- |
-| `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is a boolean after remote verification or null when no verification ran. |
+| `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is true or false when verification reaches a conclusion, or null otherwise. With `verify: true`, the response also includes `status`. |
 | `auth_accounts` | `method`: `browser` or `cookies_file`, optional `browser`, optional `slots` (1–30, default 10) | List of available accounts with `slot`, `name`, `handle`, and nullable `channel_id`. Existing credentials are unchanged. |
 | `auth_setup` | string `method`, plus the fields below | `{"configured":true,"valid":true}` |
 | `config_get` | none | `path` and `settings`, an object keyed by TOML section. Authentication files are separate. Last.fm keys, session key and password hash are omitted. |
@@ -222,6 +222,18 @@ access the YouTube Music account require valid credentials.
 | `cache_status` | none | `cache_dir`, `file_count`, `total_bytes`, `total_human`, `db_size_bytes`, and `db_size_human`. |
 | `cache_clear` | `confirm: true` | `{"removed_files":0}` with the actual number of indexed files removed from the cache directory. The database remains open and usable. |
 | `doctor` | none | `report`, the diagnostics text for the running server. Review it before sharing. |
+
+With `verify: true`, `auth_status` returns one of the following results.
+The default request still returns only `configured` and `valid`, with no
+network request.
+
+| `status` | `configured` | `valid` | Meaning |
+| --- | --- | --- | --- |
+| `absent` | false | null | No saved sign-in. |
+| `valid` | true | true | YouTube Music confirmed the saved credentials. |
+| `expired` | true | false | YouTube Music rejected the saved credentials or returned a signed-out account. |
+| `network_error` | true | null | The connection failed or verification timed out. Retry verification when connectivity returns. |
+| `verification_error` | true | null | YouTube Music returned an error or an unexpected response. |
 
 `auth_setup` accepts:
 

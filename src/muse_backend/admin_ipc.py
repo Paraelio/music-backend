@@ -6,6 +6,8 @@ import asyncio
 import re
 from typing import Any
 
+import requests.exceptions
+
 from muse_backend.config.settings import Settings
 from muse_backend.local_operations import (
     cache_status,
@@ -68,10 +70,14 @@ class AdminCommands:
                 raise ValueError("verify must be a boolean")
             async with self._auth_lock:
                 configured = self.auth.is_authenticated()
-                valid = (
-                    await asyncio.to_thread(self.auth.validate) if verify and configured else None
-                )
-                return {"configured": configured, "valid": valid}
+                if not verify:
+                    return {"configured": configured, "valid": None}
+                try:
+                    status = await asyncio.to_thread(self.auth.verify_session) if configured else "absent"
+                except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+                    status = "network_error"
+                valid = {"valid": True, "expired": False}.get(status)
+                return {"configured": status != "absent", "valid": valid, "status": status}
         if command == "auth_accounts":
             method = args.get("method")
             if method not in ("browser", "cookies_file"):
