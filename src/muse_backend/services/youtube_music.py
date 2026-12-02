@@ -462,16 +462,20 @@ class YouTubeMusicService:
     # Browsing
     # ------------------------------------------------------------------
 
-    async def get_home(self, limit: int = 3) -> list[dict[str, Any]] | None:
+    async def get_home(
+        self, limit: int = 3, *, raise_errors: bool = False
+    ) -> list[dict[str, Any]] | None:
         """Return personalised home page recommendations.
 
         Returns ``None`` on failure (auth expired, network, server error) so
         callers can distinguish a fetch failure from an account with no
-        recommendations — mirrors ``get_history``.
+        recommendations. Set ``raise_errors`` to propagate the original failure.
         """
         try:
             return await self._call(self.client.get_home, limit=limit)
         except Exception:
+            if raise_errors:
+                raise
             logger.exception("get_home failed")
             return None
 
@@ -760,11 +764,14 @@ class YouTubeMusicService:
             return raw if isinstance(raw, list) else []
         return []
 
-    async def get_radio(self, video_ids: str | list[str], limit: int = 25) -> list[dict]:
+    async def get_radio(
+        self, video_ids: str | list[str], limit: int = 25, *, raise_errors: bool = False
+    ) -> list[dict]:
         """Fetch radio tracks from one or more seeds and return a deduplicated mix.
 
         Fetches all seeds in parallel. Individual seed failures are
-        swallowed so a single bad ID doesn't abort the batch.
+        swallowed so a single bad ID doesn't abort the batch unless
+        ``raise_errors`` is set.
         Returns the pool normalized, shuffled, and trimmed to *limit*.
         *limit* is also forwarded to each seed's ``get_watch_playlist``
         call; ``None`` is not supported there (ytmusicapi subtracts from it).
@@ -783,8 +790,14 @@ class YouTubeMusicService:
                 result = await self._call(
                     self.client.get_watch_playlist, videoId=video_id, radio=True, limit=limit
                 )
+                if raise_errors and (
+                    not isinstance(result, dict) or not isinstance(result.get("tracks"), list)
+                ):
+                    raise ValueError("Invalid radio response")
                 return result.get("tracks", []) if isinstance(result, dict) else []
             except Exception:
+                if raise_errors:
+                    raise
                 logger.debug("get_radio: seed %r failed, skipping", video_id)
                 return []
 

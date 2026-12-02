@@ -44,6 +44,8 @@ ADMIN_COMMANDS = frozenset(
     }
 )
 
+DISCOVERY_COMMANDS = frozenset({"home", "radio"})
+
 # Whitelist of valid IPC commands.
 _VALID_COMMANDS = (
     frozenset(
@@ -87,6 +89,7 @@ _VALID_COMMANDS = (
         }
     )
     | ADMIN_COMMANDS
+    | DISCOVERY_COMMANDS
 )
 
 

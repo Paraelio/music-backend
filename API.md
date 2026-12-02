@@ -183,6 +183,27 @@ named `privacy`; the edit parameter is named `privacy_status`. Obtain each
 {"command":"playlist_remove","args":{"playlist_id":"PLAYLIST_ID","videos":[{"videoId":"VIDEO_ID","setVideoId":"OCCURRENCE_ID"}]}}
 ```
 
+## Discovery
+
+These commands read recommendations for the active account and leave the
+playback queue and autoplay unchanged.
+
+| Command | Arguments | Success `data` |
+| --- | --- | --- |
+| `home` | optional integer `limit` from 1 to 10, default 3 | Array of shelves with a `title` string and a `contents` array of up to 20 YouTube Music items per shelf. |
+| `radio` | non-empty YouTube `video_id`, optional integer `limit` from 1 to 100, default 25 | Array of normalized playback track objects. |
+
+Home items vary by type. Use `videoId` for tracks, `playlistId` for
+playlists, and `browseId` for albums and artists. Some returned items may
+have no supported playback or browsing action. A successful empty result
+is `{"ok":true,"data":[]}`. A service failure returns `ok:false` with an
+error message.
+
+```json
+{"command":"home","args":{"limit":3}}
+{"command":"radio","args":{"video_id":"VIDEO_ID","limit":25}}
+```
+
 ## Authentication, configuration, and local data
 
 These commands are available as soon as the socket is live. Commands that

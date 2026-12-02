@@ -82,6 +82,73 @@ async def test_library_timeout_is_explicit_and_following_requests_work(tmp_path)
     }
 
 
+async def test_discovery_returns_bounded_results_without_touching_playback(
+    tmp_path, youtube_music_service
+):
+    commands = make_commands(tmp_path)
+    commands.changes = StateChanges(commands.backend.player)
+    commands.backend.queue.add({"video_id": "old"})
+    queued = commands.backend.queue.entries
+    commands.music = youtube_music_service
+    contents = [{"playlistId": f"PL{index}"} for index in range(22)]
+    youtube_music_service._call = AsyncMock(side_effect=[
+        [{"title": "Mixes", "contents": [None, *contents]}, {"title": "Another shelf"}],
+        {"tracks": [{"videoId": "seed"}, {"videoId": "seed"}, {"videoId": "next"}]},
+    ])
+
+    assert await commands.handle("home", {"limit": 1}) == {
+        "ok": True,
+        "data": [{"title": "Mixes", "contents": contents[:20]}],
+    }
+    radio = await commands.handle("radio", {"video_id": "seed", "limit": 2})
+    assert radio["ok"]
+    assert [track["video_id"] for track in radio["data"]] == ["seed", "next"]
+    youtube_music_service._call.assert_awaited_with(
+        youtube_music_service.client.get_watch_playlist, videoId="seed", radio=True, limit=2
+    )
+    assert commands.backend.queue.entries == queued
+    assert commands.changes.revision == 0
+
+
+async def test_discovery_distinguishes_empty_results_and_sanitizes_failures(
+    tmp_path, youtube_music_service
+):
+    commands = make_commands(tmp_path)
+    commands.music = youtube_music_service
+    youtube_music_service._call = AsyncMock(side_effect=[
+        [],
+        {"tracks": []},
+        RuntimeError("upstream request details"),
+        RuntimeError("upstream request details"),
+    ])
+    assert await commands.handle("home", {}) == {"ok": True, "data": []}
+    assert await commands.handle("radio", {"video_id": "seed"}) == {"ok": True, "data": []}
+
+    assert await commands.handle("home", {}) == {
+        "ok": False, "error": "Could not load home recommendations"
+    }
+    assert await commands.handle("radio", {"video_id": "seed"}) == {
+        "ok": False, "error": "Could not load track radio"
+    }
+
+
+async def test_discovery_rejects_invalid_limits_and_seed_before_service_calls(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.music.get_home = AsyncMock()
+    commands.music.get_radio = AsyncMock()
+    for command, args in [
+        ("home", {"limit": 11}),
+        ("home", {"limit": True}),
+        ("radio", {"video_id": "seed", "limit": 101}),
+        ("radio", {"video_id": "seed", "limit": None}),
+        ("radio", {"video_id": "invalid seed"}),
+        ("radio", {}),
+    ]:
+        assert not (await commands.handle(command, args))["ok"]
+    commands.music.get_home.assert_not_awaited()
+    commands.music.get_radio.assert_not_awaited()
+
+
 async def test_music_service_strict_lookup_propagates_failure(youtube_music_service):
     youtube_music_service._call = AsyncMock(side_effect=RuntimeError("network unavailable"))
     try:

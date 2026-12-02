@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from muse_backend.ipc import DISCOVERY_COMMANDS
+from muse_backend.utils.formatting import VALID_VIDEO_ID
+
 
 def _required(args: dict[str, Any], key: str) -> str:
     value = args.get(key)
@@ -12,8 +15,47 @@ def _required(args: dict[str, Any], key: str) -> str:
     return value
 
 
+async def _discover(music: Any, command: str, args: dict[str, Any]) -> list[dict]:
+    radio = command == "radio"
+    limit = args.get("limit", 25 if radio else 3)
+    maximum = 100 if radio else 10
+    if type(limit) is not int or not 1 <= limit <= maximum:
+        raise ValueError(f"limit must be an integer from 1 to {maximum}")
+    video_id = _required(args, "video_id") if radio else None
+    if video_id is not None and not VALID_VIDEO_ID.fullmatch(video_id):
+        raise ValueError("video_id must be a valid YouTube video ID")
+
+    message = "Could not load track radio" if radio else "Could not load home recommendations"
+    try:
+        if video_id is not None:
+            result = await music.get_radio(video_id, limit=limit, raise_errors=True)
+        else:
+            result = await music.get_home(limit=limit, raise_errors=True)
+    except TimeoutError:
+        raise
+    except Exception:
+        # Upstream error text can include request details.
+        raise RuntimeError(message) from None
+    if not isinstance(result, list):
+        raise RuntimeError(message)
+    if radio:
+        return result[:limit]
+
+    shelves = []
+    for shelf in result[:limit]:
+        if not isinstance(shelf, dict) or not isinstance(shelf.get("contents"), list):
+            continue
+        contents = [item for item in shelf["contents"] if isinstance(item, dict)][:20]
+        if contents:
+            title = shelf.get("title")
+            shelves.append({"title": title if isinstance(title, str) else "", "contents": contents})
+    return shelves
+
+
 async def dispatch_library(music: Any, command: str, args: dict[str, Any]) -> Any:
     """Return query results or mutation results, raising on failure."""
+    if command in DISCOVERY_COMMANDS:
+        return await _discover(music, command, args)
     queries = {
         "library_playlists": "get_library_playlists",
         "library_albums": "get_library_albums",

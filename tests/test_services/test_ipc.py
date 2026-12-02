@@ -323,6 +323,8 @@ class TestIPCCommandWhitelist:
             "dislike",
             "unlike",
             "play_index",
+            "home",
+            "radio",
         }
         assert expected <= _VALID_COMMANDS
 
