@@ -59,6 +59,7 @@ _VALID_COMMANDS = (
             "seek",
             "now",
             "status",
+            "lyrics",
             "queue",
             "queue_add",
             "queue_set",

@@ -485,3 +485,41 @@ async def test_guarded_move_detects_queue_change(tmp_path):
     )
     assert response == {"ok": False, "error": "queue changed; refresh the queue"}
     assert [track["video_id"] for track in commands.backend.queue.tracks] == ["b", "c"]
+
+
+async def test_lyrics_rejects_stale_playback_and_account(tmp_path):
+    commands = make_commands(tmp_path)
+    player = commands.backend.player
+    player.current_track = {"video_id": "track"}
+    player.current_attempt = 1
+    commands.changes = StateChanges(player)
+    commands.music.session_generation = 0
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def youtube(_):
+        started.set()
+        await release.wait()
+        return {"lyrics": "Plain text"}
+
+    commands.music.get_lyrics = AsyncMock(side_effect=youtube)
+    status = await commands.handle("status", {})
+    identity = status["data"]["lyrics_playback"]
+    request = asyncio.create_task(commands.handle("lyrics", {"playback": identity}))
+    await asyncio.wait_for(started.wait(), 1)
+
+    # Other requests stay responsive during the lookup. Replay keeps the video ID.
+    player.current_attempt = 2
+    replay = await asyncio.wait_for(commands.handle("status", {}), 1)
+    assert replay["data"]["lyrics_playback"]["generation"] == 2
+    release.set()
+    reply = await request
+    assert reply["data"] == {"kind": "stale", "playback": replay["data"]["lyrics_playback"]}
+
+    commands.music.session_generation = 1
+    reply = await commands.handle("lyrics", {"playback": replay["data"]["lyrics_playback"]})
+    assert reply["data"]["kind"] == "stale"
+    assert reply["data"]["playback"]["account_generation"] == 1
+    successful = await commands.handle("lyrics", {"playback": reply["data"]["playback"]})
+    assert successful["data"]["kind"] == "plain"
+    assert commands.music.get_lyrics.await_count == 2

@@ -717,23 +717,22 @@ class YouTubeMusicService:
         playlist to obtain it, then request the actual lyrics.
         Tries timestamped (mobile) first, falls back to plain text.
         """
-        try:
-            watch = await self._call(self.client.get_watch_playlist, video_id)
-            lyrics_browse_id = watch.get("lyrics")
-            if not lyrics_browse_id:
-                return None
-            # Try timed lyrics first (uses mobile client internally)
-            try:
-                result = await self._call(self.client.get_lyrics, lyrics_browse_id, timestamps=True)
-                if result is not None:
-                    return result
-            except Exception:
-                logger.debug("Timed lyrics request failed for %r, trying plain", video_id)
-            # Fall back to plain lyrics
-            return await self._call(self.client.get_lyrics, lyrics_browse_id)
-        except Exception:
-            logger.exception("get_lyrics failed for %r", video_id)
+        generation = self.session_generation
+        watch = await self._call(self.client.get_watch_playlist, video_id, generation=generation)
+        lyrics_browse_id = watch.get("lyrics")
+        if not lyrics_browse_id:
             return None
+        try:
+            result = await self._call(
+                self.client.get_lyrics, lyrics_browse_id, timestamps=True, generation=generation
+            )
+        except Exception:
+            self._require_session(generation)
+            # Mobile timing is optional. A successful plain response is still usable.
+            result = None
+        if result and result.get("lyrics"):
+            return result
+        return await self._call(self.client.get_lyrics, lyrics_browse_id, generation=generation)
 
     # ------------------------------------------------------------------
     # Playback related

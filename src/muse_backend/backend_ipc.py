@@ -10,6 +10,7 @@ from typing import Any
 from muse_backend.admin_ipc import AdminCommands
 from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS
 from muse_backend.library_ipc import dispatch_library
+from muse_backend.services.lyrics import LyricsLookup
 from muse_backend.services.queue import RepeatMode
 from muse_backend.utils.formatting import normalize_tracks
 
@@ -33,6 +34,47 @@ class BackendCommands:
         self.mpris = mpris
         self.admin = admin
         self.history = history
+        self.lyrics = LyricsLookup(music)
+
+    def _playback_track(self) -> dict | None:
+        if self.backend.player.current_track is not None:
+            return self.backend.player.current_track
+        if self.backend.staged:
+            return self.backend.detached_track or self.backend.queue.current_track
+        return None
+
+    def _lyrics_identity(self, track: dict | None) -> dict | None:
+        video_id = track.get("video_id") if track else None
+        if self.changes is None or not isinstance(video_id, str) or not video_id:
+            return None
+        attempt = self.backend.player.current_attempt
+        return {
+            "instance": self.changes.instance,
+            "video_id": video_id,
+            "generation": attempt if type(attempt) is int else 0,
+            "account_generation": self.music.session_generation,
+        }
+
+    async def _current_lyrics(self, args: dict) -> dict:
+        track = self._playback_track()
+        identity = self._lyrics_identity(track)
+        expected = args.get("playback")
+        if (
+            not isinstance(expected, dict)
+            or type(expected.get("generation")) is not int
+            or type(expected.get("account_generation")) is not int
+        ):
+            raise ValueError("lyrics requires a playback identity from status")
+        if identity is None or track is None or expected != identity:
+            return {"kind": "stale", "playback": identity}
+        duration = self.backend.player.duration
+        if track.get("duration") in (None, 0) and type(duration) in (int, float) and duration > 0:
+            track = {**track, "duration": duration}
+        result = await self.lyrics.get(identity["video_id"], identity["account_generation"], track)
+        current = self._lyrics_identity(self._playback_track())
+        if current != identity:
+            return {"kind": "stale", "playback": current}
+        return {**result, "playback": identity}
 
     def _require_instance(self, args: dict[str, Any]) -> None:
         if self.changes is None or args.get("instance") != self.changes.instance:
@@ -54,6 +96,7 @@ class BackendCommands:
             "events",
             "now",
             "status",
+            "lyrics",
             "queue",
             "search",
             "library_playlists",
@@ -282,10 +325,10 @@ class BackendCommands:
                     "shuffle": queue.shuffle_enabled,
                 }
             }
+        elif command == "lyrics":
+            return {"data": await self._current_lyrics(args)}
         elif command in {"now", "status"}:
-            track = player.current_track or (
-                (backend.detached_track or queue.current_track) if backend.staged else None
-            )
+            track = self._playback_track()
             staged = player.current_track is None and backend.staged and track is not None
             position = 0.0
             if (
@@ -303,6 +346,8 @@ class BackendCommands:
                 "is_playing": player.is_playing,
                 "is_paused": staged or bool(player.current_track and player.is_paused),
             }
+            if self.changes is not None:
+                data["lyrics_playback"] = self._lyrics_identity(track)
             if command == "now":
                 return {"data": data if track else None}
             return {
