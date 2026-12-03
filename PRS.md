@@ -180,13 +180,13 @@ version bounded.
 
 ### Acceptance criteria
 
-- [ ] Tests with a fake provider cover authorization metadata, host and URL
+- [x] Tests with a fake provider cover authorization metadata, host and URL
   validation, duplicate starts, progress, cancellation, retry, interrupted
   writes, restart reconciliation, removal and storage limits.
-- [ ] Cache clearing leaves saved music intact. An interrupted job cannot
+- [x] Cache clearing leaves saved music intact. An interrupted job cannot
   appear as playable. A completed item is playable after restarting with
   network access disabled, including through the packaged backend.
-- [ ] Validate the original-file and attribution flow on a representative
+- [x] Validate the original-file and attribution flow on a representative
   Commons recording separately from automated tests. Run backend tests and
   Ruff. Test session restore and streaming regressions.
 
@@ -195,7 +195,12 @@ version bounded.
 YouTube and YouTube Music extraction, importing arbitrary media URLs, playlist
 batch downloads, transcoding, and cross-device synchronization are out of
 scope. Provider selection is subject to the source validation above.
-Verification is pending implementation.
+The backend suite passed with 1,398 tests and two skips. Ruff and the Git
+diff check passed. A standalone build downloaded the original of Wikimedia
+Commons' CC0 recording [Track 06 01.ogg](https://commons.wikimedia.org/wiki/File:Track_06_01.ogg),
+including its creator and license. Clearing the cache preserved it. The
+same binary played it after restart in a network namespace without network
+access, restored its paused session, resumed playback, and removed it.
 
 ## PR 17 — Google OAuth and YouTube Playlist Reads
 
