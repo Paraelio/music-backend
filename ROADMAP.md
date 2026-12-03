@@ -46,3 +46,52 @@ PR creation, and merges.
 Keep [API.md](API.md) aligned with implemented commands and responses. Record
 backend tests and checks, implementation, and confirmed merge separately.
 The QuickMusic roadmap tracks validation of the combined release artifact.
+
+## Post-v1.0.0 Features
+
+The delivery order across repositories is 13–18. Start each feature from
+updated `main` after the preceding feature merges. The QuickMusic UI PRs
+use the backend contracts delivered by the immediately preceding PR.
+Features 15 and 17 follow the approved delivery order and have no runtime
+dependency on the preceding UI feature. Each feature has one PR in its
+owning repository. Record implementation, validation, and merge separately.
+See the owning repository's `PRS.md` for PR details.
+
+### 13 — Lyrics IPC
+
+| Item | Value |
+| --- | --- |
+| Owner | Muse Backend |
+| Branch | `feature-lyrics-ipc` |
+| Dependencies | Existing playback status and backend lyrics providers |
+| Implementation | Planned |
+| Merge | Pending |
+
+- [ ] Expose normalized timed and plain lyrics for the current playback, with explicit results and bounded provider requests.
+- [ ] Record automated checks and any required live or desktop validation.
+
+### 15 — Authorized Downloads and Offline Playback
+
+| Item | Value |
+| --- | --- |
+| Owner | Muse Backend |
+| Branch | `feature-authorized-offline-downloads` |
+| Dependencies | 14 for delivery order |
+| Implementation | Planned |
+| Merge | Pending |
+
+- [ ] Save supported audio from a verified source, manage persistent downloads, and play completed files without network access.
+- [ ] Record automated checks and any required live or desktop validation.
+
+### 17 — Google OAuth and YouTube Playlist Reads
+
+| Item | Value |
+| --- | --- |
+| Owner | Muse Backend |
+| Branch | `feature-google-oauth-playlists-api` |
+| Dependencies | 16 for delivery order; 03 for existing account lifecycle context |
+| Implementation | Planned |
+| Merge | Pending |
+
+- [ ] Connect a Google account via desktop OAuth and expose paginated, read-only YouTube playlist data.
+- [ ] Record automated checks and any required live or desktop validation.
