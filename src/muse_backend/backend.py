@@ -132,6 +132,16 @@ class Backend:
             return exc
         return None
 
+    def _resume_position(self, video_id: str) -> float:
+        resume = self.session.resume
+        if not resume or resume.get("video_id") != video_id:
+            return 0
+        try:
+            position = float(resume.get("position", 0))
+        except (TypeError, ValueError):
+            return 0
+        return position if math.isfinite(position) and position > 0 else 0
+
     async def play_track(
         self,
         track: dict[str, Any],
@@ -170,9 +180,13 @@ class Backend:
                     key == entry_id for key, _ in self.queue.entries
                 ):
                     raise RuntimeError("queue entry no longer exists")
+                position = self._resume_position(video_id) if resume else 0
                 self._loading = True
                 try:
-                    accepted = await self.player.play(url, track, attempt=generation)
+                    if local and position:
+                        accepted = await self.player.play(url, track, attempt=generation, start=position)
+                    else:
+                        accepted = await self.player.play(url, track, attempt=generation)
                     if (
                         not local
                         and generation == self._generation
@@ -196,17 +210,8 @@ class Backend:
                 self._active_attempt = generation
                 self.staged = False
                 self.detached_track = None
-                if (
-                    resume
-                    and self.session.resume
-                    and self.session.resume.get("video_id") == video_id
-                ):
-                    try:
-                        position = float(self.session.resume.get("position", 0))
-                    except (TypeError, ValueError):
-                        position = 0
-                    if position > 0:
-                        await self.player.seek_absolute(position)
+                if position and not local:
+                    await self.player.seek_absolute(position)
                 self.session.resume = None
                 if generation == self._generation == self._active_attempt:
                     self._start_radio(track)

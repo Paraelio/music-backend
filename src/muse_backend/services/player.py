@@ -422,7 +422,9 @@ class Player:
 
     # ── Playback control ────────────────────────────────────────────
 
-    async def play(self, url: str, track_info: dict, attempt: int | None = None) -> bool:
+    async def play(
+        self, url: str, track_info: dict, attempt: int | None = None, *, start: float = 0
+    ) -> bool:
         """Play a stream URL with associated track metadata.
 
         Return whether the load was accepted. A load failure and a later
@@ -435,7 +437,7 @@ class Player:
             self._current_attempt = None
             self._current_entry_id = None
         try:
-            await asyncio.to_thread(self._load_owned, command, url, track_info, attempt)
+            await asyncio.to_thread(self._load_owned, command, url, track_info, attempt, start)
             with self._skip_lock:
                 return command == self._command_generation and self._current_track is not None
         except asyncio.CancelledError:
@@ -454,7 +456,9 @@ class Player:
             task.add_done_callback(self._background_tasks.discard)
             raise
 
-    def _load_owned(self, command: int, url: str, track: dict, attempt: int | None) -> None:
+    def _load_owned(
+        self, command: int, url: str, track: dict, attempt: int | None, start: float
+    ) -> None:
         # Lock order: native gate, then short state lock. Native calls never
         # hold the state lock; callbacks take only the state lock.
         with self._command_lock:
@@ -463,11 +467,13 @@ class Player:
                     return
                 self._loading = True
                 self._pending_end_events.clear()
-            self._finish_load(command, url, track, attempt)
+            self._finish_load(command, url, track, attempt, start)
 
-    def _finish_load(self, command: int, url: str, track: dict, attempt: int | None) -> None:
+    def _finish_load(
+        self, command: int, url: str, track: dict, attempt: int | None, start: float
+    ) -> None:
         try:
-            entry_id = self._play_sync(url)
+            entry_id = self._play_sync(url, start) if start else self._play_sync(url)
         except Exception as exc:
             with self._skip_lock:
                 self._loading = False
@@ -496,14 +502,21 @@ class Player:
         if accepted:
             self._dispatch(PlayerEvent.TRACK_CHANGE, track, command=command)
 
-    def _play_sync(self, url: str) -> int:
+    def _play_sync(self, url: str, start: float = 0) -> int:
         """Load and retain mpv's ID (python-mpv's play helper discards it)."""
+        def load() -> Any:
+            if start:
+                # Named options work with mpv versions before and after the
+                # loadfile command gained a playlist index argument.
+                return self._mpv.command("loadfile", url=url, options=f"start={start}")
+            return self._mpv.command("loadfile", url)
+
         try:
-            result = self._mpv.command("loadfile", url)
+            result = load()
         except mpv.ShutdownError:
             logger.warning("mpv crashed, attempting recovery...")
             if self._try_recover():
-                result = self._mpv.command("loadfile", url)
+                result = load()
             else:
                 raise RuntimeError("mpv recovery failed")
         entry_id = result.get("playlist_entry_id") if isinstance(result, dict) else None
