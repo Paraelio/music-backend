@@ -212,3 +212,17 @@ async def test_disconnect_cannot_be_undone_by_inflight_refresh(config, monkeypat
     finally:
         release.set()
         await service.close()
+
+
+async def test_revoked_refresh_token_requires_reconnect(config, monkeypatch):
+    def revoked(*_args, **_kwargs):
+        raise google_oauth._GoogleHTTPError(400, "invalid_grant")
+
+    monkeypatch.setattr(google_oauth, "_json_request", revoked)
+    service = GoogleConnection(config, lambda: None)
+    service._save_tokens(service._client(), token_response(expires_in=1))
+
+    with pytest.raises(GoogleConnectionError, match="reconnect"):
+        await service.playlists({})
+    assert service.status()["state"] == "expired"
+    assert not (config / "google_oauth_tokens.json").exists()
