@@ -324,6 +324,7 @@ class TestIPCCommandWhitelist:
             "unlike",
             "play_index",
             "home",
+            "lyrics",
             "radio",
             "auth_logout",
         }

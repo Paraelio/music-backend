@@ -4,6 +4,10 @@
 
 ### Added
 
+- Expose lyrics for the current recording over IPC. Clients can display timed
+  lines or plain text with source attribution. Playback and account identities
+  let clients discard responses that arrive after a track or account change.
+
 - Run `muse-backend serve` as a foreground YouTube Music service. The
   [local IPC API](API.md) covers playback, queue editing, search, library and
   playlist management, and notifications for playback and queue changes.

@@ -113,19 +113,22 @@ QuickMusic currently has no public lyrics contract.
 
 ### Acceptance criteria
 
-- [ ] Fixtures cover provider precedence, LRC normalization, metadata match,
+- [x] Fixtures cover provider precedence, LRC normalization, metadata match,
   plain text, missing and instrumental results, timeout and retry behavior.
-- [ ] Switching tracks or accounts while a request is in flight cannot return
+- [x] Switching tracks or accounts while a request is in flight cannot return
   lyrics as current for the new playback. Playback commands still respond
   during provider delays.
-- [ ] Existing IPC consumers continue working. Run backend tests and Ruff.
-- [ ] Separately validate a timed track and a plain or unavailable track
+- [x] Existing IPC consumers continue working. Run backend tests and Ruff.
+- [x] Separately validate a timed track and a plain or unavailable track
   against real providers; record any provider or catalog limitations.
 
 ### Out of scope and verification
 
 Word-level timing, lyric editing and persistent lyric storage are out of scope.
-Verification is pending implementation.
+The backend suite passed with 1,387 tests and two skips, including real
+Linux IPC and libmpv coverage. Ruff and the Git diff check passed. A live
+LRCLIB lookup confirmed timed lyrics and an unavailable result. The
+YouTube Music path was exercised with simulated responses.
 
 ## PR 15 — Authorized Downloads and Offline Playback
 

@@ -62,19 +62,50 @@ operations. The remaining CLI capabilities have IPC equivalents below.
 | `track` | Track object or `null` when no track is loaded or staged. |
 | `position`, `duration` | Seconds as numbers; unknown duration is `0`. |
 | `is_playing`, `is_paused` | Booleans; both can be false when stopped. A restored staged track is paused. |
+| `lyrics_playback` | Optional playback identity for lyrics, or `null` when unsupported for the current track. |
 | `volume` | Integer from 0 to 100. |
 | `repeat` | `off`, `one`, or `all`. |
 | `shuffle` | Boolean. |
 | `queue_length` | Number of queue entries. A currently playing track can be outside the queue. |
 | `last_error` | `null` or an object with `video_id`, `reason`, and `message`; asynchronous playback failures can appear here after a successful command reply. |
 
-`now` returns the same playback fields through `is_paused`, or `data: null`
+`now` returns the playback fields through `lyrics_playback`, or `data: null`
 when there is no current or staged track. It does not include the extra status
 fields. Track objects commonly contain `video_id`, `title`, `artist`,
 `artists`, `album`, `album_id`, `duration`, `thumbnail_url`, `is_video`,
 `likeStatus`, and `setVideoId`. Some fields may be absent or null, especially
 for client-supplied tracks. Treat additional fields as optional and retain
 unknown fields when forwarding track objects.
+
+## Lyrics
+
+`lyrics` takes a `playback` object copied from the latest `status` or `now`
+response's `lyrics_playback` field. Older servers may omit this field. The
+object contains the server `instance`, `video_id`, playback `generation`
+and `account_generation`. Treat it as opaque and compare it with the latest
+playback identity before rendering the result.
+
+```json
+{"command":"lyrics","args":{"playback":{"instance":"server-id","video_id":"example","generation":3,"account_generation":0}}}
+```
+
+Successful responses include the playback identity and one of these `data.kind`
+values:
+
+| Kind | Additional fields |
+| --- | --- |
+| `timed` | `source`, `lines` of `{start_ms, text}` in ascending order. Integer milliseconds are relative to the start of the track. An empty line clears the highlight. The first nonempty line wins at a duplicate timestamp. |
+| `plain` | `source`, multiline `text`. |
+| `instrumental` | `source` when a provider identifies the track as instrumental. |
+| `unavailable` | No acceptable lyrics were found for the recording. |
+| `error` | A retryable provider or capacity failure and a short `message`. |
+| `stale` | Playback or account changed before the result was available. `playback` contains the latest identity or `null`. Refresh status before retrying. |
+
+Timed YouTube Music lyrics have priority, followed by timed LRCLIB lyrics and
+plain text. LRCLIB receives the track title, artist, duration, and album when
+known. The backend checks the recording metadata before accepting a match and
+caches results in memory for up to five minutes per account generation.
+Clients should display the provided attribution.
 
 ## Playback commands
 

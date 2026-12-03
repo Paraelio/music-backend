@@ -43,6 +43,7 @@ async def run_server(settings: Any) -> None:
     cache: CacheManager | None = None
     server: IPCServer | None = None
     server_started = False
+    commands: BackendCommands | None = None
     mpris: MPRISService | None = None
     mpris_bridge: BackendMPRIS | None = None
     history: HistoryManager | None = None
@@ -122,8 +123,12 @@ async def run_server(settings: Any) -> None:
                 if server_started and server is not None:
                     await server.stop()
             finally:
-                if mpris is not None:
-                    await mpris.stop()
+                try:
+                    if commands is not None:
+                        await commands.lyrics.close()
+                finally:
+                    if mpris is not None:
+                        await mpris.stop()
         finally:
             try:
                 if integrations is not None:
