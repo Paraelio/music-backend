@@ -7,6 +7,7 @@ import logging
 import math
 from typing import Any, Callable
 
+from muse_backend.services.offline_library import LOCAL_PREFIX, OfflineLibrary
 from muse_backend.services.player import PlayerEvent
 from muse_backend.services.queue import QueueManager, RepeatMode
 from muse_backend.session import Session
@@ -25,6 +26,7 @@ class Backend:
         cache: Any = None,
         music: Any = None,
         autoplay: bool = False,
+        downloads: OfflineLibrary | None = None,
     ) -> None:
         self.player = player
         self.resolver = resolver
@@ -32,6 +34,7 @@ class Backend:
         self.cache = cache
         self.music = music
         self.autoplay = autoplay
+        self.downloads = downloads
         self.queue = QueueManager()
         self._generation = 0
         self._active_attempt: int | None = None
@@ -100,6 +103,7 @@ class Backend:
             or not self.music
             or not isinstance(video_id, str)
             or not video_id
+            or video_id.startswith(LOCAL_PREFIX)
             or (repeat != RepeatMode.OFF and not at_end)
             or self.queue.peek_next() is not None
         ):
@@ -143,10 +147,14 @@ class Backend:
             generation = self.begin_play_request()
         elif generation != self._generation:
             raise RuntimeError("playback request was superseded")
-        account_generation = getattr(self.music, "session_generation", None)
+        local = video_id.startswith(LOCAL_PREFIX)
+        account_generation = getattr(self.music, "session_generation", None) if not local else None
         try:
-            cached = await self.cache.get(video_id) if self.cache else None
-            if cached:
+            if local:
+                if self.downloads is None:
+                    raise RuntimeError("Offline library is unavailable")
+                url = str(self.downloads.path_for(video_id))
+            elif self.cache and (cached := await self.cache.get(video_id)):
                 url = str(cached)
             else:
                 stream = await self.resolver.resolve(video_id)
@@ -156,7 +164,7 @@ class Backend:
             async with self._play_lock:
                 if generation != self._generation or self._closed:
                     raise RuntimeError("playback request was superseded")
-                if account_generation != getattr(self.music, "session_generation", None):
+                if not local and account_generation != getattr(self.music, "session_generation", None):
                     raise RuntimeError("YouTube Music session changed")
                 if entry_id is not None and not any(
                     key == entry_id for key, _ in self.queue.entries
@@ -166,7 +174,8 @@ class Backend:
                 try:
                     accepted = await self.player.play(url, track, attempt=generation)
                     if (
-                        generation == self._generation
+                        not local
+                        and generation == self._generation
                         and account_generation != getattr(self.music, "session_generation", None)
                     ):
                         await self.player.stop()
@@ -205,7 +214,7 @@ class Backend:
             if (
                 generation == self._generation
                 and not self._closed
-                and account_generation == getattr(self.music, "session_generation", None)
+                and (local or account_generation == getattr(self.music, "session_generation", None))
             ):
                 self.last_error = {
                     "video_id": video_id,

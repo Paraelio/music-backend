@@ -16,10 +16,13 @@ SECURE_DIR_MODE = 0o700
 
 _xdg_config = os.environ.get("XDG_CONFIG_HOME")
 _xdg_cache = os.environ.get("XDG_CACHE_HOME")
+_xdg_data = os.environ.get("XDG_DATA_HOME")
 CONFIG_DIR = (Path(_xdg_config) if _xdg_config else Path.home() / ".config") / "muse-backend"
 _cache_root = (Path(_xdg_cache) if _xdg_cache else Path.home() / ".cache") / "muse-backend"
 CACHE_DIR = _cache_root / "audio"
 CACHE_DB = _cache_root / "cache.db"
+_data_root = Path(_xdg_data) if _xdg_data else Path.home() / ".local" / "share"
+OFFLINE_DIR = _data_root / "muse-backend" / "downloads"
 
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 AUTH_FILE = CONFIG_DIR / "auth.json"

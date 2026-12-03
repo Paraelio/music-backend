@@ -30,7 +30,10 @@ class PlaybackIntegrations:
         player.on(PlayerEvent.ERROR, self._ended)
 
     def _track_changed(self, track: dict) -> None:
-        self._queue.put_nowait(("track", dict(track)))
+        if track.get("source") == "local":
+            self._queue.put_nowait(("end", None))
+        else:
+            self._queue.put_nowait(("track", dict(track)))
 
     def _position_changed(self, _position: float) -> None:
         if self.history.current is None:

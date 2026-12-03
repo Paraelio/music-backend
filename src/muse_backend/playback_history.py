@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from muse_backend.services.offline_library import LOCAL_PREFIX
 from muse_backend.services.player import PlayerEvent
 
 logger = logging.getLogger(__name__)
@@ -102,6 +103,7 @@ class PlaybackHistory:
             self.sync
             and play.session_generation == self.music.session_generation
             and play.track.get("video_id")
+            and not play.track["video_id"].startswith(LOCAL_PREFIX)
         ):
             try:
                 await self.music.add_history_item(play.track["video_id"])

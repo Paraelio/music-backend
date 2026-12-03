@@ -523,3 +523,27 @@ async def test_lyrics_rejects_stale_playback_and_account(tmp_path):
     successful = await commands.handle("lyrics", {"playback": reply["data"]["playback"]})
     assert successful["data"]["kind"] == "plain"
     assert commands.music.get_lyrics.await_count == 2
+
+
+async def test_offline_play_uses_local_path_and_preserves_the_queue(tmp_path):
+    commands = make_commands(tmp_path)
+    player = commands.backend.player
+    player.on = MagicMock()
+    item = "a" * 32
+    track = {"video_id": "local:" + item, "source": "local", "title": "Saved audio"}
+    commands.backend.downloads = MagicMock(
+        track=MagicMock(return_value=track), path_for=MagicMock(return_value=tmp_path / "audio")
+    )
+    commands.backend.queue.add({"video_id": "online-track"})
+    reply = await commands.handle("download_play", {"id": item})
+
+    assert reply["ok"], reply
+    commands.backend.resolver.resolve.assert_not_awaited()
+    player.play.assert_awaited_once_with(str(tmp_path / "audio"), track, attempt=1)
+    assert [queued["video_id"] for queued in commands.backend.queue.tracks] == [
+        "online-track", track["video_id"]
+    ]
+    player.current_track = track
+    reply = await commands.handle("download_remove", {"id": item})
+    assert not reply["ok"]
+    commands.backend.downloads.remove.assert_not_called()
