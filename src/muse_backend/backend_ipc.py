@@ -8,9 +8,10 @@ import math
 from typing import Any
 
 from muse_backend.admin_ipc import AdminCommands
-from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS
+from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS
 from muse_backend.library_ipc import dispatch_library
 from muse_backend.services.lyrics import LyricsLookup
+from muse_backend.services.offline_library import LOCAL_PREFIX
 from muse_backend.services.queue import RepeatMode
 from muse_backend.utils.formatting import normalize_tracks
 
@@ -45,7 +46,8 @@ class BackendCommands:
 
     def _lyrics_identity(self, track: dict | None) -> dict | None:
         video_id = track.get("video_id") if track else None
-        if self.changes is None or not isinstance(video_id, str) or not video_id:
+        if (self.changes is None or not isinstance(video_id, str) or not video_id
+            or video_id.startswith(LOCAL_PREFIX)):
             return None
         attempt = self.backend.player.current_attempt
         return {
@@ -97,6 +99,8 @@ class BackendCommands:
             "now",
             "status",
             "lyrics",
+            "download_list",
+            "download_preview",
             "queue",
             "search",
             "library_playlists",
@@ -135,10 +139,50 @@ class BackendCommands:
             raise ValueError(f"track not found: {video_id}")
         return track
 
+    async def _offline(self, command: str, args: dict) -> dict:
+        backend = self.backend
+        library = backend.downloads
+        if library is None:
+            raise RuntimeError("Offline library is unavailable")
+        item_id = args.get("id")
+        if command == "download_list":
+            return {"data": library.snapshot()}
+        if command == "download_preview":
+            return {"data": await library.preview(args.get("url"))}
+        if command == "download_start":
+            return {"data": library.start(item_id)}
+        if command == "download_cancel":
+            return {"data": library.cancel(item_id)}
+        if command == "download_retry":
+            return {"data": library.retry(item_id)}
+        if command == "download_remove":
+            video_id = f"{LOCAL_PREFIX}{item_id}"
+            track = self._playback_track() or {}
+            pending = backend.queue.current_track or {}
+            if track.get("video_id") == video_id or (
+                backend._pending and pending.get("video_id") == video_id
+            ):
+                raise ValueError("Stop the recording before removing it")
+            library.remove(item_id)
+            return {}
+        track = library.track(item_id)
+        video_id = track["video_id"]
+        queue = backend.queue
+        if not any(item.get("video_id") == video_id for _, item in queue.entries):
+            queue.add(track)
+        entry_id = next(key for key, item in queue.entries if item.get("video_id") == video_id)
+        selected = queue.jump_to_entry(entry_id)
+        if selected is None:
+            raise ValueError("Offline queue entry changed")
+        await backend.play_track(selected, entry_id=entry_id)
+        return {}
+
     async def _dispatch(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         backend = self.backend
         player = backend.player
         queue = backend.queue
+        if command in DOWNLOAD_COMMANDS:
+            return await self._offline(command, args)
         if command == "events":
             if self.changes is None:
                 raise RuntimeError("events unavailable")
@@ -364,6 +408,8 @@ class BackendCommands:
             track = player.current_track or backend.detached_track or queue.current_track
             if not track or not track.get("video_id"):
                 raise ValueError("no track is playing")
+            if track["video_id"].startswith(LOCAL_PREFIX):
+                raise ValueError("Ratings are unavailable for offline recordings")
             rating = {"like": "LIKE", "dislike": "DISLIKE", "unlike": "INDIFFERENT"}[command]
             result = await self.music.rate_song(track["video_id"], rating)
             if result != "success":

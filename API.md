@@ -235,6 +235,39 @@ error message.
 {"command":"radio","args":{"video_id":"VIDEO_ID","limit":25}}
 ```
 
+## Offline downloads
+
+Downloads save original audio from eligible Wikimedia Commons file pages.
+The service accepts explicitly licensed, attributed CC0 and CC BY recordings
+identified as the uploader's own work. The preview shows the creator, source
+page and license. Saving is an explicit action and retains the original file
+and its attribution. Transferred bytes are checked against the Commons
+checksum.
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `download_preview` | `url` (HTTPS Commons file page) | A preview with opaque `id`, `title`, `artist`, `source_url`, `license`, `license_url`, and byte `size`. |
+| `download_start` | Preview `id` | The recording's job or completed item. The preview is valid for five minutes. Starting the same recording again returns its existing state. |
+| `download_list` | None | `jobs`, completed `tracks`, and `storage_limit` in bytes. |
+| `download_cancel` | Job `id` | Latest state. An active transfer stops after its current network read. |
+| `download_retry` | Job `id` | Restart a failed or cancelled download from the beginning. |
+| `download_remove` | Item `id` | Remove a saved recording or finished job. Stop playback or cancel an active transfer first. |
+| `download_play` | Item `id` | Play a completed local file. The current queue is retained, with the recording added if needed. |
+
+Job records add `state` (`queued`, `downloading`, `cancelled`, `failed`,
+or `complete`), byte counts `received` and `total` (which can be
+`null`), and a human-readable `error` or `null`. Use normal `events`
+notifications to refresh the list. Local recordings use opaque `local:`
+track IDs and have no YouTube Music rating or lyrics lookup.
+
+Managed audio and metadata are stored under
+`$XDG_DATA_HOME/muse-backend/downloads` (default
+`~/.local/share/muse-backend/downloads`). Streaming cache clearing leaves
+these files intact. The library limits audio to 100 MiB per file and 2 GiB
+in total. Interrupted transfers are recoverable on restart. The last
+successfully loaded offline track can resume through the same paused
+session restore as a streaming track.
+
 ## Authentication, configuration, and local data
 
 These commands are available as soon as the socket is live. Commands that

@@ -4,6 +4,11 @@
 
 ### Added
 
+- Download original audio from Wikimedia Commons when the recording carries
+  explicit CC0 or CC BY licensing and creator attribution. Preview the license
+  before saving, track and retry transfers, and play completed items without
+  network access. Saved recordings are independent of the streaming cache.
+
 - Expose lyrics for the current recording over IPC. Clients can display timed
   lines or plain text with source attribution. Playback and account identities
   let clients discard responses that arrive after a track or account change.

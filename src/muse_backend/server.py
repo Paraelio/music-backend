@@ -11,6 +11,7 @@ from muse_backend.admin_ipc import AdminCommands
 from muse_backend.backend import Backend
 from muse_backend.backend_ipc import BackendCommands
 from muse_backend.backend_mpris import BackendMPRIS
+from muse_backend.config.paths import OFFLINE_DIR
 from muse_backend.ipc import IPCServer
 from muse_backend.playback_history import PlaybackHistory
 from muse_backend.playback_integrations import PlaybackIntegrations
@@ -20,6 +21,7 @@ from muse_backend.services.discord_rpc import DiscordRPC
 from muse_backend.services.history import HistoryManager
 from muse_backend.services.lastfm import LastFMService
 from muse_backend.services.mpris import MPRISService
+from muse_backend.services.offline_library import OfflineLibrary
 from muse_backend.services.player import Player
 from muse_backend.services.stream import StreamResolver
 from muse_backend.services.youtube_music import YouTubeMusicService
@@ -44,6 +46,7 @@ async def run_server(settings: Any) -> None:
     server: IPCServer | None = None
     server_started = False
     commands: BackendCommands | None = None
+    downloads: OfflineLibrary | None = None
     mpris: MPRISService | None = None
     mpris_bridge: BackendMPRIS | None = None
     history: HistoryManager | None = None
@@ -58,6 +61,9 @@ async def run_server(settings: Any) -> None:
         if settings.cache.enabled:
             cache = CacheManager()
             await cache.init()
+        changes = StateChanges(player)
+        downloads = OfflineLibrary(OFFLINE_DIR, changes.publish)
+        downloads.load()
         backend = Backend(
             player,
             StreamResolver(settings.playback.audio_quality),
@@ -65,6 +71,7 @@ async def run_server(settings: Any) -> None:
             cache,
             music=music,
             autoplay=settings.playback.autoplay,
+            downloads=downloads,
         )
         await backend.restore(settings.playback.default_volume)
         history = HistoryManager()
@@ -95,7 +102,6 @@ async def run_server(settings: Any) -> None:
             await discord.connect()
         if lastfm is not None or discord is not None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
-        changes = StateChanges(player)
         backend.on_change = changes.publish
         if settings.mpris.enabled:
             mpris = MPRISService()
@@ -126,6 +132,8 @@ async def run_server(settings: Any) -> None:
                 try:
                     if commands is not None:
                         await commands.lyrics.close()
+                    if downloads is not None:
+                        await downloads.close()
                 finally:
                     if mpris is not None:
                         await mpris.stop()

@@ -77,11 +77,11 @@ See the owning repository's `PRS.md` for PR details.
 | Owner | Muse Backend |
 | Branch | `feature-authorized-offline-downloads` |
 | Dependencies | 14 for delivery order |
-| Implementation | Planned |
+| Implementation | Implemented and verified |
 | Merge | Pending |
 
-- [ ] Save supported audio from a verified source, manage persistent downloads, and play completed files without network access.
-- [ ] Record automated checks and any required live or desktop validation.
+- [x] Save supported audio from a verified source, manage persistent downloads, and play completed files without network access.
+- [x] Record automated checks and any required live or desktop validation.
 
 ### 17 — Google OAuth and YouTube Playlist Reads
 
