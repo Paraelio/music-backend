@@ -138,3 +138,28 @@ async def test_interrupt_recovery_and_storage_budget(tmp_path, monkeypatch):
     assert not (path / "audio.part").exists()
     with pytest.raises(DownloadError, match="missing or incomplete"):
         library.track(item_id)
+
+
+def test_download_rejects_redirect_to_nonprovider_host(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    response = MagicMock(is_redirect=True, headers={"Location": "https://other.example/recording"})
+    response.__enter__.return_value = response
+    get = MagicMock(return_value=response)
+    monkeypatch.setattr(commons_audio.requests, "get", get)
+
+    with pytest.raises(DownloadError, match="host"):
+        commons_audio.transfer(commons_audio._record(fixture_metadata()), tmp_path / "part",
+                               Event(), lambda *_: None)
+    assert get.call_count == 1
+    assert get.call_args.kwargs["allow_redirects"] is False
+
+
+def test_stream_rejects_audio_larger_than_verified_metadata(tmp_path):
+    from unittest.mock import MagicMock
+
+    response = MagicMock(headers={}, iter_content=MagicMock(return_value=[b"four"]))
+    record = commons_audio._record(fixture_metadata())
+    with pytest.raises(DownloadError, match="expected size"):
+        commons_audio._write(response, record, tmp_path / "part", Event(),
+                             lambda *_: None, float("inf"))
