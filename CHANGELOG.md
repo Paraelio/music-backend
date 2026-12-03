@@ -4,6 +4,11 @@
 
 ### Added
 
+- Connect an optional Google Desktop OAuth client with read-only permission
+  to list owned YouTube playlists and browse their items. The connection
+  stores tokens separately from browser sign-in and supports disconnecting
+  and revoking access.
+
 - Download original audio from Wikimedia Commons when the recording carries
   explicit CC0 or CC BY licensing and creator attribution. Preview the license
   before saving, track and retry transfers, and play completed items without

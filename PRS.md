@@ -246,10 +246,10 @@ precedes this PR in delivery order.
 
 ### Acceptance criteria
 
-- [ ] Local callback and mocked HTTP tests cover grant, denial, wrong or
+- [x] Local callback and mocked HTTP tests cover grant, denial, wrong or
   replayed state, timeout, cancellation, restart, refresh, revocation and
   simultaneous credential changes.
-- [ ] Tests cover pagination, revoked or missing credentials, empty responses,
+- [x] Tests cover pagination, revoked or missing credentials, empty responses,
   quota failures, credential redaction and current auth regressions. Run
   backend tests and Ruff.
 - [ ] With an authorized Google test account, read a user-owned playlist and
@@ -260,8 +260,11 @@ precedes this PR in delivery order.
 
 Playlist mutations, YouTube Music session replacement, official playback and
 downloads are out of scope. Public enablement depends on applicable Google
-requirements and the combined release validation in PR 18. Verification is
-pending implementation.
+requirements and the combined release validation in PR 18. The backend suite, Ruff, and the Git diff check passed. Tests exercised a
+real loopback listener with simulated Google responses, including denial,
+expiry, reconnect, refresh and disconnect races. Live Google consent and
+playlist validation remain pending by request. The connection requires a
+locally supplied Desktop OAuth client.
 
 ## Planning references for PRs 13–18
 

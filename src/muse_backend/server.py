@@ -11,13 +11,14 @@ from muse_backend.admin_ipc import AdminCommands
 from muse_backend.backend import Backend
 from muse_backend.backend_ipc import BackendCommands
 from muse_backend.backend_mpris import BackendMPRIS
-from muse_backend.config.paths import OFFLINE_DIR
+from muse_backend.config.paths import CONFIG_DIR, OFFLINE_DIR
 from muse_backend.ipc import IPCServer
 from muse_backend.playback_history import PlaybackHistory
 from muse_backend.playback_integrations import PlaybackIntegrations
 from muse_backend.services.auth import AuthManager
 from muse_backend.services.cache import CacheManager
 from muse_backend.services.discord_rpc import DiscordRPC
+from muse_backend.services.google_oauth import GoogleConnection
 from muse_backend.services.history import HistoryManager
 from muse_backend.services.lastfm import LastFMService
 from muse_backend.services.mpris import MPRISService
@@ -47,6 +48,7 @@ async def run_server(settings: Any) -> None:
     server_started = False
     commands: BackendCommands | None = None
     downloads: OfflineLibrary | None = None
+    google: GoogleConnection | None = None
     mpris: MPRISService | None = None
     mpris_bridge: BackendMPRIS | None = None
     history: HistoryManager | None = None
@@ -108,8 +110,9 @@ async def run_server(settings: Any) -> None:
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
         admin = AdminCommands(auth, music, settings, cache, on_session_change=backend.account_session_changed)
+        google = GoogleConnection(CONFIG_DIR, changes.publish)
         commands = BackendCommands(
-            backend, music, changes, mpris_bridge, admin=admin, history=history
+            backend, music, changes, mpris_bridge, admin=admin, history=history, google=google
         )
         server = IPCServer(commands.handle)
         await server.start()
@@ -132,6 +135,8 @@ async def run_server(settings: Any) -> None:
                 try:
                     if commands is not None:
                         await commands.lyrics.close()
+                    if google is not None:
+                        await google.close()
                     if downloads is not None:
                         await downloads.close()
                 finally:

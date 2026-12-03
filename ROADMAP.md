@@ -65,7 +65,7 @@ See the owning repository's `PRS.md` for PR details.
 | Branch | `feature-lyrics-ipc` |
 | Dependencies | Existing playback status and backend lyrics providers |
 | Implementation | Implemented and verified |
-| Merge | Pending |
+| Merge | [Confirmed](https://github.com/Caetanoag/muse-backend/pull/5) |
 
 - [x] Expose normalized timed and plain lyrics for the current playback, with explicit results and bounded provider requests.
 - [x] Record automated checks and any required live or desktop validation.
@@ -78,7 +78,7 @@ See the owning repository's `PRS.md` for PR details.
 | Branch | `feature-authorized-offline-downloads` |
 | Dependencies | 14 for delivery order |
 | Implementation | Implemented and verified |
-| Merge | Pending |
+| Merge | [Confirmed](https://github.com/Caetanoag/muse-backend/pull/6) |
 
 - [x] Save supported audio from a verified source, manage persistent downloads, and play completed files without network access.
 - [x] Record automated checks and any required live or desktop validation.
@@ -90,8 +90,9 @@ See the owning repository's `PRS.md` for PR details.
 | Owner | Muse Backend |
 | Branch | `feature-google-oauth-playlists-api` |
 | Dependencies | 16 for delivery order; 03 for existing account lifecycle context |
-| Implementation | Planned |
+| Implementation | Implemented and verified with simulated Google responses |
 | Merge | Pending |
 
-- [ ] Connect a Google account via desktop OAuth and expose paginated, read-only YouTube playlist data.
-- [ ] Record automated checks and any required live or desktop validation.
+- [x] Connect a Google account via desktop OAuth and expose paginated, read-only YouTube playlist data.
+- [x] Record automated checks with simulated Google responses.
+- [ ] Verify live Google consent and playlist access with an authorized test account.
