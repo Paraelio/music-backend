@@ -717,6 +717,8 @@ class YouTubeMusicService:
         playlist to obtain it, then request the actual lyrics.
         Tries timestamped (mobile) first, falls back to plain text.
         """
+        if self._auth_manager is not None and not self._auth_manager.is_authenticated():
+            return None
         generation = self.session_generation
         watch = await self._call(self.client.get_watch_playlist, video_id, generation=generation)
         lyrics_browse_id = watch.get("lyrics")

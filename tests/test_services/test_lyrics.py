@@ -136,3 +136,12 @@ async def test_youtube_falls_back_to_plain_with_same_account(youtube_music_servi
     assert await music.get_lyrics("track") == {"lyrics": "Plain"}
     assert [call.kwargs["generation"] for call in music._call.await_args_list] == [0, 0, 0]
     assert music._call.await_args_list[1].kwargs["timestamps"] is True
+
+
+async def test_youtube_lyrics_are_skipped_without_a_session(youtube_music_service):
+    music = youtube_music_service
+    music._auth_manager = SimpleNamespace(is_authenticated=lambda: False)
+    music._call = AsyncMock()
+
+    assert await music.get_lyrics("track") is None
+    music._call.assert_not_awaited()
