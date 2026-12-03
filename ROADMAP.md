@@ -64,11 +64,11 @@ See the owning repository's `PRS.md` for PR details.
 | Owner | Muse Backend |
 | Branch | `feature-lyrics-ipc` |
 | Dependencies | Existing playback status and backend lyrics providers |
-| Implementation | Planned |
+| Implementation | Implemented and verified |
 | Merge | Pending |
 
-- [ ] Expose normalized timed and plain lyrics for the current playback, with explicit results and bounded provider requests.
-- [ ] Record automated checks and any required live or desktop validation.
+- [x] Expose normalized timed and plain lyrics for the current playback, with explicit results and bounded provider requests.
+- [x] Record automated checks and any required live or desktop validation.
 
 ### 15 — Authorized Downloads and Offline Playback
 
