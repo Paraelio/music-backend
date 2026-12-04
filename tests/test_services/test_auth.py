@@ -7,7 +7,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from muse_backend.services import auth
-
 from muse_backend.services.auth import AuthManager, _normalize_raw_headers, _SessionOwner
 
 
@@ -239,9 +238,8 @@ class TestLibreWolf:
         first.mkdir()
         second.mkdir()
         monkeypatch.setattr(auth, "_librewolf_profile_roots", lambda: [first, second])
-        signed_in = MagicMock(
-            domain=".youtube.com", name="__Secure-3PAPISID", value="test"
-        )
+        signed_in = MagicMock(domain=".youtube.com", value="test")
+        signed_in.name = "__Secure-3PAPISID"
         signed_in.is_expired.return_value = False
         jar = [signed_in]
         extract = MagicMock(side_effect=[[], jar])
