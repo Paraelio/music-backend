@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from muse_backend.services.auth import SUPPORTED_BROWSERS
+
 
 def test_binary_contains_youtube_music_translations():
     executable = os.environ.get("MUSE_TEST_BINARY")
@@ -59,7 +61,14 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
                 raise RuntimeError(f"server exited with {process.returncode}")
             time.sleep(0.05)
         auth = _request(socket_path, "auth_status")
-        assert auth == {"ok": True, "data": {"configured": not detached, "valid": None}}
+        assert auth == {
+            "ok": True,
+            "data": {
+                "configured": not detached,
+                "valid": None,
+                "browsers": list(SUPPORTED_BROWSERS),
+            },
+        }
         if detached:
             search = _request(socket_path, "search", {"query": "song"})
             assert not search["ok"]

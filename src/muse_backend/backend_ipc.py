@@ -7,7 +7,7 @@ import logging
 import math
 from typing import Any
 
-from muse_backend.admin_ipc import AdminCommands
+from muse_backend.admin_ipc import AdminCommands, AuthError
 from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS, GOOGLE_COMMANDS
 from muse_backend.library_ipc import dispatch_library
 from muse_backend.services.google_oauth import GoogleConnection
@@ -128,6 +128,8 @@ class BackendCommands:
             return {"ok": True, **response}
         except (TimeoutError, asyncio.TimeoutError):
             return {"ok": False, "error": "request timed out"}
+        except AuthError as exc:
+            return {"ok": False, "error": str(exc) or "authentication failed", "code": exc.code}
         except Exception as exc:
             return {"ok": False, "error": str(exc) or type(exc).__name__}
         finally:

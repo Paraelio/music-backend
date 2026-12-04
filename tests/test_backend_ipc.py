@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from muse_backend.admin_ipc import AuthError
 from muse_backend.backend import Backend
 from muse_backend.backend_ipc import BackendCommands
 from muse_backend.session import Session
@@ -34,6 +35,21 @@ async def test_play_id_replaces_queue_and_exposes_existing_formats(tmp_path):
     assert [t["video_id"] for t in response["data"]["tracks"]] == ["a"]
     assert response["data"]["current_index"] == 0
     assert (await commands.handle("status", {}))["data"]["queue_length"] == 1
+
+
+async def test_auth_errors_expose_a_stable_code(tmp_path):
+    commands = make_commands(tmp_path)
+
+    class Admin:
+        async def handle(self, command, args):
+            raise AuthError("no_session", "Could not verify the session")
+
+    commands.admin = Admin()
+    assert await commands.handle("auth_setup", {}) == {
+        "ok": False,
+        "error": "Could not verify the session",
+        "code": "no_session",
+    }
 
 
 async def test_invalid_controls_return_explicit_errors(tmp_path):

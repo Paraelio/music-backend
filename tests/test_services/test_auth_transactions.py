@@ -146,8 +146,12 @@ async def test_verified_status_hides_upstream_messages(tmp_path, monkeypatch, ca
             (requests.ConnectionError("private auth"), "network_error", None),
         ):
             get_account_info.side_effect = error
-            assert await commands.handle("auth_status", {"verify": True}) == {
-                "configured": True, "valid": valid, "status": status,
+            response = await commands.handle("auth_status", {"verify": True})
+            assert response == {
+                "configured": True,
+                "valid": valid,
+                "status": status,
+                "browsers": list(auth_module.SUPPORTED_BROWSERS),
             }
     assert "private auth" not in caplog.text
 
