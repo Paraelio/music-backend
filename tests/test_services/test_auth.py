@@ -227,10 +227,38 @@ class TestLibreWolf:
 
         assert auth._librewolf_profile_roots() == [
             tmp_path / ".librewolf",
+            tmp_path / "config" / "librewolf" / "librewolf",
             tmp_path / "config" / "librewolf",
             flatpak / ".librewolf",
+            flatpak / "config" / "librewolf" / "librewolf",
             flatpak / "config" / "librewolf",
         ]
+
+    @pytest.mark.parametrize("layout", ["native", "flatpak"])
+    def test_nested_profile_layout_is_searched(self, tmp_path, monkeypatch, layout):
+        monkeypatch.setattr(auth.Path, "home", lambda: tmp_path)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+        if layout == "native":
+            nested = tmp_path / "config" / "librewolf" / "librewolf"
+        else:
+            nested = (
+                tmp_path
+                / ".var"
+                / "app"
+                / "io.gitlab.librewolf-community"
+                / "config"
+                / "librewolf"
+                / "librewolf"
+            )
+        profile = nested / "abc123.default"
+        profile.mkdir(parents=True)
+        (profile / "cookies.sqlite").write_bytes(b"")
+        extract = MagicMock(return_value=[])
+        monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", extract)
+
+        assert auth._extract_browser_jar("librewolf") == []
+        profiles = [call.kwargs["profile"] for call in extract.call_args_list]
+        assert profiles[0] == str(nested)
 
     def test_signed_in_root_wins_over_stale_root(self, tmp_path, monkeypatch):
         first = tmp_path / "native"
