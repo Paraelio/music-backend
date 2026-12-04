@@ -304,7 +304,7 @@ network request.
 
 - `method: "browser"` with `browser` (or the configured browser) and optional
   zero-based account `slot` from 0 to 29. The default slot is 0. Browsers are
-  `helium`, `chrome`, `chromium`, `brave`, `firefox`, `zen`, `edge`,
+  `helium`, `chrome`, `chromium`, `brave`, `firefox`, `librewolf`, `zen`, `edge`,
   `vivaldi`, and `opera`.
 - `method: "cookies_file"` with optional `slot`. It uses the Netscape cookie
   file selected in `[yt_dlp] cookies_file` in the running configuration.
