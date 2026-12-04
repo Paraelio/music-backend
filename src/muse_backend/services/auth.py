@@ -161,7 +161,8 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
             return first_jar
         if last_error is not None:
             raise last_error
-        raise FileNotFoundError(f"no {browser} profile directory found")
+        display_name = "Zen" if browser == "zen" else "librewolf"
+        raise FileNotFoundError(f"no {display_name} profile directory found")
 
     jar = extract_cookies_from_browser(browser)
     if _has_youtube_auth_cookies(jar):
