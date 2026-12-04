@@ -78,6 +78,7 @@
 - Read LibreWolf profiles from the nested `librewolf/librewolf` XDG directory
   used by current packages, including Flatpak installations, so signed-in
   accounts are found.
+- Show the renamed frontend in the Google connection response page.
 
 ### Removed
 
