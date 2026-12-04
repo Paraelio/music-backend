@@ -36,7 +36,10 @@ so clients should use asynchronous I/O and allow up to 120 seconds for a reply.
 A successful action returns `{"ok":true}`. A successful query returns
 `{"ok":true,"data":...}`. Failure returns
 `{"ok":false,"error":"description"}`. `error` is a human-readable string,
-not a versioned error-code enum. A network timeout can return `request timed
+not a versioned error-code enum. Authentication commands may also include an
+optional, stable `code` field described under
+[Authentication](#authentication-configuration-and-local-data); clients must
+treat it as absent on older backends. A network timeout can return `request timed
 out`; playlist and rating operations can return values such as `timeout`,
 `auth_expired`, `network`, `server_error`, `rejected`, or `duplicate` as the
 error string. On a mutation timeout the remote service may have applied the
@@ -275,8 +278,8 @@ access the YouTube Music account require valid credentials.
 
 | Command | Arguments | Success `data` |
 | --- | --- | --- |
-| `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is true or false when verification reaches a conclusion, or null otherwise. With `verify: true`, the response also includes `status`. |
-| `auth_accounts` | `method`: `browser` or `cookies_file`, optional `browser`, optional `slots` (1–30, default 10) | List of available accounts with `slot`, `name`, `handle`, and nullable `channel_id`. Existing credentials are unchanged. |
+| `auth_status` | optional boolean `verify`, default false | `configured` indicates a browser cookie is present in the auth file. `valid` is true or false when verification reaches a conclusion, or null otherwise. With `verify: true`, the response also includes `status`. Always includes `browsers`, the browser identifiers accepted by this backend. |
+| `auth_accounts` | `method`: `browser` or `cookies_file`, optional `browser`, optional `slots` (1–30, default 10), optional boolean `diagnostics` | Without `diagnostics`, a list of available accounts with `slot`, `name`, `handle`, and nullable `channel_id`. With `diagnostics: true`, `{"accounts": [...], "outcome": ...}`. Existing credentials are unchanged. |
 | `auth_setup` | string `method`, plus the fields below | `{"configured":true,"valid":true}` |
 | `auth_logout` | `confirm: true` | `{"configured":false,"valid":null}`. Repeating logout returns the same result. |
 | `config_get` | none | `path` and `settings`, an object keyed by TOML section. Authentication files are separate. Last.fm keys, session key and password hash are omitted. |
@@ -289,8 +292,7 @@ access the YouTube Music account require valid credentials.
 | `doctor` | none | `report`, the diagnostics text for the running server. Review it before sharing. |
 
 With `verify: true`, `auth_status` returns one of the following results.
-The default request still returns only `configured` and `valid`, with no
-network request.
+The default request still performs no network request.
 
 | `status` | `configured` | `valid` | Meaning |
 | --- | --- | --- | --- |
@@ -299,6 +301,27 @@ network request.
 | `expired` | true | false | YouTube Music rejected the saved credentials or returned a signed-out account. |
 | `network_error` | true | null | The connection failed or verification timed out. Retry verification when connectivity returns. |
 | `verification_error` | true | null | YouTube Music returned an error or an unexpected response. |
+
+`browsers` lists the identifiers accepted by this backend so a frontend can
+keep its menu aligned. Compare it with the list below and fall back to your own
+static list when the field is absent.
+
+`auth_accounts` with `diagnostics: true` reports one of these outcomes:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `ok` | Accounts were found. |
+| `no_accounts` | Cookies were readable but no YouTube Music account was found. |
+| `no_session` | The browser profile exists but has no signed-in YouTube session. |
+| `extraction_failed` | The browser profile or cookie store could not be read. |
+| `configuration_error` | The selected cookie file is not configured or is unusable. |
+
+`auth_setup` failures may include one of these `code` values, with a generic
+`error` string that never contains cookies, tokens or account details:
+`unsupported_browser`, `extraction_failed`, `configuration_error`,
+`no_session`, `no_accounts`, `channel_mismatch`, `verification_failed`,
+`save_failed`, and `setup_failed`. Older backends omit `code`; handle that as
+an unspecified failure.
 
 `auth_setup` accepts:
 
