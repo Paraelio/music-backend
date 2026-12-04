@@ -56,6 +56,7 @@ _BROWSERS = (
     "chromium",
     "brave",
     "firefox",
+    "librewolf",
     "zen",
     "edge",
     "vivaldi",
@@ -101,6 +102,20 @@ def _zen_profile_roots() -> list[Path]:
     return unique
 
 
+def _librewolf_profile_roots() -> list[Path]:
+    """Return native and Flatpak LibreWolf profile roots on Linux."""
+    home = Path.home()
+    xdg_root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    flatpak_base = home / ".var" / "app" / "io.gitlab.librewolf-community"
+    candidates = [
+        home / ".librewolf",
+        xdg_root / "librewolf",
+        flatpak_base / ".librewolf",
+        flatpak_base / "config" / "librewolf",
+    ]
+    return list(dict.fromkeys(Path(os.path.abspath(root)) for root in candidates))
+
+
 def _has_youtube_auth_cookies(cookies) -> bool:  # type: ignore[no-untyped-def]
     """True when *cookies* holds a signed-in session: ytmusicapi signs with __Secure-3PAPISID."""
     return any(
@@ -113,10 +128,10 @@ def _has_youtube_auth_cookies(cookies) -> bool:  # type: ignore[no-untyped-def]
 
 
 def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
-    """Extract cookies from a supported browser, including Zen profiles.
+    """Extract cookies from supported browsers, including Firefox derivatives.
 
-    Zen keeps Firefox-format profiles in its own directories, which yt-dlp
-    does not search. Each candidate root that exists is tried through the
+    Zen and LibreWolf keep Firefox-format profiles in their own directories,
+    which yt-dlp does not search. Each candidate root that exists is tried through the
     Firefox extractor, and the first one holding a signed-in YouTube session
     wins: a stale directory (e.g. a leftover ``~/.zen`` after Zen migrated
     to ``~/.config/zen``) must not shadow the real profile. Jars are never
@@ -124,16 +139,17 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
     """
     from yt_dlp.cookies import CHROMIUM_BASED_BROWSERS, extract_cookies_from_browser
 
-    if browser == "zen":
+    if browser in ("zen", "librewolf"):
+        roots = _zen_profile_roots() if browser == "zen" else _librewolf_profile_roots()
         first_jar = None
         last_error: Exception | None = None
-        for root in _zen_profile_roots():
+        for root in roots:
             if not root.is_dir():
                 continue
             try:
                 jar = extract_cookies_from_browser("firefox", profile=str(root))
             except Exception as exc:  # noqa: BLE001 — one bad root must not hide the rest
-                logger.debug("Zen profile root %s not usable: %s", root, exc)
+                logger.debug("%s profile root not usable", browser)
                 last_error = exc
                 continue
             if first_jar is None:
@@ -145,7 +161,8 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
             return first_jar
         if last_error is not None:
             raise last_error
-        raise FileNotFoundError("no Zen profile directory found")
+        display_name = "Zen" if browser == "zen" else "librewolf"
+        raise FileNotFoundError(f"no {display_name} profile directory found")
 
     jar = extract_cookies_from_browser(browser)
     if _has_youtube_auth_cookies(jar):

@@ -4,6 +4,9 @@ import hashlib
 import json
 from unittest.mock import MagicMock
 
+import pytest
+
+from muse_backend.services import auth
 from muse_backend.services.auth import AuthManager, _normalize_raw_headers, _SessionOwner
 
 
@@ -211,3 +214,56 @@ class TestChromeDecodedBlock:
         result = _normalize_raw_headers(raw)
         assert "cookie: abc=123" in result
         assert "x-goog-authuser: 0" in result
+
+
+class TestLibreWolf:
+    def test_supported_browser(self):
+        assert AuthManager.supports_browser("librewolf")
+
+    def test_native_and_flatpak_profile_roots(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(auth.Path, "home", lambda: tmp_path)
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+        flatpak = tmp_path / ".var" / "app" / "io.gitlab.librewolf-community"
+
+        assert auth._librewolf_profile_roots() == [
+            tmp_path / ".librewolf",
+            tmp_path / "config" / "librewolf",
+            flatpak / ".librewolf",
+            flatpak / "config" / "librewolf",
+        ]
+
+    def test_signed_in_root_wins_over_stale_root(self, tmp_path, monkeypatch):
+        first = tmp_path / "native"
+        second = tmp_path / "flatpak"
+        first.mkdir()
+        second.mkdir()
+        monkeypatch.setattr(auth, "_librewolf_profile_roots", lambda: [first, second])
+        signed_in = MagicMock(domain=".youtube.com", value="test")
+        signed_in.name = "__Secure-3PAPISID"
+        signed_in.is_expired.return_value = False
+        jar = [signed_in]
+        extract = MagicMock(side_effect=[[], jar])
+        monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", extract)
+
+        assert auth._extract_browser_jar("librewolf") is jar
+        assert [call.args for call in extract.call_args_list] == [("firefox",), ("firefox",)]
+        assert [call.kwargs["profile"] for call in extract.call_args_list] == [
+            str(first), str(second)
+        ]
+
+    def test_missing_profile_is_reported(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(auth, "_librewolf_profile_roots", lambda: [tmp_path / "missing"])
+        extract = MagicMock()
+        monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", extract)
+
+        with pytest.raises(FileNotFoundError, match="librewolf"):
+            auth._extract_browser_jar("librewolf")
+        extract.assert_not_called()
+
+    def test_readable_signed_out_profile_returns_no_accounts(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(auth, "_librewolf_profile_roots", lambda: [tmp_path])
+        monkeypatch.setattr("yt_dlp.cookies.extract_cookies_from_browser", MagicMock(return_value=[]))
+        manager = AuthManager(config_dir=tmp_path, auth_file=tmp_path / "auth.json")
+
+        assert manager.list_setup_accounts("browser", browser="librewolf", slots=1) == []
+        assert not (tmp_path / "auth.json").exists()
