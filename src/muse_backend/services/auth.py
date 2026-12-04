@@ -106,14 +106,21 @@ def _zen_profile_roots() -> list[Path]:
 
 
 def _librewolf_profile_roots() -> list[Path]:
-    """Return native and Flatpak LibreWolf profile roots on Linux."""
+    """Return native and Flatpak LibreWolf profile roots on Linux.
+
+    Current LibreWolf packages keep profiles in a nested XDG directory
+    (``librewolf/librewolf``). Older installations use the single-level
+    directories, so both layouts are listed; the nested ones come first.
+    """
     home = Path.home()
     xdg_root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     flatpak_base = home / ".var" / "app" / "io.gitlab.librewolf-community"
     candidates = [
         home / ".librewolf",
+        xdg_root / "librewolf" / "librewolf",
         xdg_root / "librewolf",
         flatpak_base / ".librewolf",
+        flatpak_base / "config" / "librewolf" / "librewolf",
         flatpak_base / "config" / "librewolf",
     ]
     return list(dict.fromkeys(Path(os.path.abspath(root)) for root in candidates))
