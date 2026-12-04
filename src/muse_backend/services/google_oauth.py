@@ -240,8 +240,8 @@ class GoogleConnection:
 
     @staticmethod
     async def _respond(writer: asyncio.StreamWriter, accepted: bool) -> None:
-        body = (b"You can close this tab and return to QuickMusic."
-                if accepted else b"Google connection was not completed. Return to QuickMusic.")
+        body = (b"You can close this tab and return to Paraelio."
+                if accepted else b"Google connection was not completed. Return to Paraelio.")
         status = b"200 OK" if accepted else b"400 Bad Request"
         writer.write(b"HTTP/1.1 " + status + b"\r\nConnection: close\r\n"
                      b"Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n"
