@@ -75,6 +75,9 @@
   Zen profile discovery. Prepare saved browser headers consistently for
   account requests and Spotify imports, and reject incomplete manual sign-in
   headers before replacing an existing session.
+- Read LibreWolf profiles from the nested `librewolf/librewolf` XDG directory
+  used by current packages, including Flatpak installations, so signed-in
+  accounts are found.
 
 ### Removed
 
