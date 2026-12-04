@@ -63,6 +63,9 @@ _BROWSERS = (
     "opera",
 )
 
+# Public capability list for frontends that need to align their browser menu.
+SUPPORTED_BROWSERS = _BROWSERS
+
 # Custom Chromium-based browsers not in yt-dlp's built-in list.
 # Maps browser name → (config_dir_name, keyring_name).
 _CUSTOM_CHROMIUM_BROWSERS: dict[str, tuple[str, str]] = {
@@ -1265,14 +1268,30 @@ class AuthManager:
             jar.load(ignore_discard=True, ignore_expires=True)
         return [c for c in jar if c.domain == ".youtube.com"], jar
 
-    def list_setup_accounts(self, source: str, *, browser: str, slots: int) -> list[dict]:
-        """Probe account options without changing the stored session."""
-        cookies, _ = self._get_setup_source(source, browser)
+    def list_setup_accounts(
+        self, source: str, *, browser: str, slots: int, diagnostics: bool = False
+    ) -> list[dict] | dict:
+        """Probe account options without changing the stored session.
+
+        With *diagnostics*, return ``{"accounts": [...], "outcome": ...}`` so a
+        frontend can distinguish a missing browser session from an empty
+        account list. The legacy list shape is preserved otherwise.
+        """
+        try:
+            cookies, _ = self._get_setup_source(source, browser)
+        except ValueError:
+            if diagnostics:
+                return {"accounts": [], "outcome": "configuration_error"}
+            raise
+        except Exception:
+            if diagnostics:
+                return {"accounts": [], "outcome": "extraction_failed"}
+            raise
         headers = self._cookie_headers(cookies)
         if headers is None:
-            return []
+            return {"accounts": [], "outcome": "no_session"} if diagnostics else []
         self._config_dir.mkdir(parents=True, exist_ok=True)
-        return [
+        accounts = [
             {
                 "slot": account.slot,
                 "name": account.name,
@@ -1282,15 +1301,38 @@ class AuthManager:
             for slot in range(slots)
             if (account := self._probe_payload(_candidate_payload(headers, slot), slot)) is not None
         ]
+        if diagnostics:
+            return {"accounts": accounts, "outcome": "ok" if accounts else "no_accounts"}
+        return accounts
 
     def setup_from_source(
-        self, source: str, *, browser: str, slot: int, expected_channel_id: str | None = None
-    ) -> bool:
-        """Save a verified session from a browser or the configured cookie file."""
-        cookies, jar = self._get_setup_source(source, browser)
-        return self._save_youtube_cookies(
+        self,
+        source: str,
+        *,
+        browser: str,
+        slot: int,
+        expected_channel_id: str | None = None,
+        diagnose: bool = False,
+    ) -> bool | tuple[bool, str | None]:
+        """Save a verified session from a browser or the configured cookie file.
+
+        With *diagnose*, return ``(saved, failure_code)`` instead of a bool so
+        the IPC layer can report a specific reason without exposing details.
+        """
+        try:
+            cookies, jar = self._get_setup_source(source, browser)
+        except ValueError:
+            if diagnose:
+                return False, "configuration_error"
+            raise
+        except Exception:
+            if diagnose:
+                return False, "extraction_failed"
+            raise
+        saved, code = self._save_youtube_cookies_result(
             cookies, stream_jar=jar, slot=slot, expected_channel_id=expected_channel_id
         )
+        return (saved, code) if diagnose else saved
 
     def _extract_and_save(
         self,
@@ -1333,7 +1375,31 @@ class AuthManager:
         slots: int = DEFAULT_ACCOUNT_PROBE_SLOTS,
         slot: int | None = None,
     ) -> bool:
-        """Persist YouTube cookie headers into auth.json and record the account.
+        """Persist YouTube cookie headers into auth.json and record the account."""
+        return self._save_youtube_cookies_result(
+            cookies,
+            interactive=interactive,
+            stream_jar=stream_jar,
+            expected_channel_id=expected_channel_id,
+            recorded=recorded,
+            owner=owner,
+            slots=slots,
+            slot=slot,
+        )[0]
+
+    def _save_youtube_cookies_result(
+        self,
+        cookies: list,
+        interactive: bool = False,
+        stream_jar: Iterable[Cookie] | None = None,
+        expected_channel_id: str | None = None,
+        *,
+        recorded: _RecordedIdentity | None = None,
+        owner: _SessionOwner | None = None,
+        slots: int = DEFAULT_ACCOUNT_PROBE_SLOTS,
+        slot: int | None = None,
+    ) -> tuple[bool, str | None]:
+        """Persist YouTube cookie headers and report a failure code on rejection.
 
         Interactive (``muse-backend setup``): probe every browser slot, let the user
         pick, and record the chosen account's identity in account.json.
@@ -1349,23 +1415,26 @@ class AuthManager:
         """
         base_headers = self._cookie_headers(cookies)
         if base_headers is None:
-            return False
+            return False, "no_session"
         self._config_dir.mkdir(parents=True, exist_ok=True)
 
         if slot is not None:
             chosen = self._probe_payload(_candidate_payload(base_headers, slot), slot)
             if expected_channel_id and (chosen is None or chosen.channel_id != expected_channel_id):
-                return False
+                return False, "channel_mismatch"
         elif interactive:
             chosen = self._select_account_interactively(base_headers, slots=slots)
         else:
             chosen = self._find_recorded_account(base_headers, expected_channel_id, recorded)
         if chosen is None:
-            return False
+            return False, "no_accounts"
 
         # The same bytes that were probed for *chosen* are committed.
         payload = _candidate_payload(base_headers, chosen.slot)
-        return self._commit_session(payload, chosen, stream_jar, owner=owner, explicit=slot is not None)
+        committed = self._commit_session(
+            payload, chosen, stream_jar, owner=owner, explicit=slot is not None
+        )
+        return (True, None) if committed else (False, "save_failed")
 
     @staticmethod
     def _cookie_headers(cookies: list[Cookie]) -> dict | None:

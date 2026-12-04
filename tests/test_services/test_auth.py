@@ -267,3 +267,60 @@ class TestLibreWolf:
 
         assert manager.list_setup_accounts("browser", browser="librewolf", slots=1) == []
         assert not (tmp_path / "auth.json").exists()
+
+
+class TestSetupDiagnostics:
+    def test_list_setup_accounts_reports_no_session(self, tmp_path, monkeypatch):
+        manager = AuthManager(config_dir=tmp_path, auth_file=tmp_path / "auth.json")
+        monkeypatch.setattr(manager, "_get_setup_source", MagicMock(return_value=([], [])))
+
+        assert manager.list_setup_accounts(
+            "browser", browser="firefox", slots=1, diagnostics=True
+        ) == {"accounts": [], "outcome": "no_session"}
+
+    def test_list_setup_accounts_reports_extraction_failure(self, tmp_path, monkeypatch):
+        manager = AuthManager(config_dir=tmp_path, auth_file=tmp_path / "auth.json")
+        monkeypatch.setattr(
+            manager, "_get_setup_source", MagicMock(side_effect=FileNotFoundError("private"))
+        )
+
+        assert manager.list_setup_accounts(
+            "browser", browser="firefox", slots=1, diagnostics=True
+        ) == {"accounts": [], "outcome": "extraction_failed"}
+
+    def test_list_setup_accounts_reports_found_accounts(self, tmp_path, monkeypatch):
+        manager = AuthManager(config_dir=tmp_path, auth_file=tmp_path / "auth.json")
+        account = auth._ProbedAccount(slot=0, name="Account", handle="@account", channel_id="c")
+        monkeypatch.setattr(manager, "_get_setup_source", MagicMock(return_value=([], [])))
+        monkeypatch.setattr(manager, "_cookie_headers", MagicMock(return_value={"cookie": "x"}))
+        monkeypatch.setattr(manager, "_probe_payload", MagicMock(return_value=account))
+
+        assert manager.list_setup_accounts(
+            "browser", browser="firefox", slots=1, diagnostics=True
+        ) == {
+            "accounts": [
+                {"slot": 0, "name": "Account", "handle": "@account", "channel_id": "c"}
+            ],
+            "outcome": "ok",
+        }
+
+    def test_setup_from_source_reports_failure_codes(self, tmp_path, monkeypatch):
+        manager = AuthManager(config_dir=tmp_path, auth_file=tmp_path / "auth.json")
+        monkeypatch.setattr(
+            manager, "_get_setup_source", MagicMock(side_effect=FileNotFoundError("private"))
+        )
+        assert manager.setup_from_source(
+            "browser", browser="firefox", slot=0, diagnose=True
+        ) == (False, "extraction_failed")
+
+        monkeypatch.setattr(manager, "_get_setup_source", MagicMock(return_value=([], [])))
+        assert manager.setup_from_source(
+            "browser", browser="firefox", slot=0, diagnose=True
+        ) == (False, "no_session")
+
+        monkeypatch.setattr(
+            manager, "_get_setup_source", MagicMock(side_effect=ValueError("not configured"))
+        )
+        assert manager.setup_from_source(
+            "browser", browser="firefox", slot=0, diagnose=True
+        ) == (False, "configuration_error")

@@ -6,10 +6,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 import requests
 
-from muse_backend.admin_ipc import AdminCommands
+from muse_backend.admin_ipc import AdminCommands, AuthError
 from muse_backend.config.settings import Settings
 from muse_backend.local_operations import config_get, config_update
 from muse_backend.services import spotify_import
+from muse_backend.services.auth import SUPPORTED_BROWSERS
 
 
 @pytest.mark.parametrize(
@@ -33,10 +34,13 @@ async def test_auth_status_preserves_default_shape_and_classifies_verified_sessi
     else:
         auth.verify_session.return_value = verification
     commands = AdminCommands(auth, Mock(), Settings(), None)
-    assert await commands.handle("auth_status", {}) == {"configured": configured, "valid": None}
+    browsers = list(SUPPORTED_BROWSERS)
+    assert await commands.handle("auth_status", {}) == {
+        "configured": configured, "valid": None, "browsers": browsers,
+    }
     auth.verify_session.assert_not_called()
     assert await commands.handle("auth_status", {"verify": True}) == {
-        "configured": configured, "valid": valid, "status": status,
+        "configured": configured, "valid": valid, "status": status, "browsers": browsers,
     }
     assert auth.verify_session.call_count == int(configured)
 
@@ -87,14 +91,63 @@ async def test_auth_account_picker_uses_verified_selection():
     auth = Mock()
     auth.is_authenticated.return_value = False
     auth.list_setup_accounts.return_value = accounts
+    auth.setup_from_source.return_value = (True, None)
     commands = AdminCommands(auth, Mock(), Settings(), None)
     source = {"method": "browser", "browser": "firefox"}
     assert await commands.handle("auth_accounts", source) == accounts
     auth.setup_from_source.assert_not_called()
     await commands.handle("auth_setup", {**source, "slot": 2, "channel_id": "channel"})
     auth.setup_from_source.assert_called_once_with(
-        "browser", browser="firefox", slot=2, expected_channel_id="channel"
+        "browser", browser="firefox", slot=2, expected_channel_id="channel", diagnose=True
     )
+
+
+async def test_auth_accounts_reports_diagnostics_and_typed_failures():
+    auth = Mock()
+    auth.is_authenticated.return_value = False
+    auth.supports_browser.side_effect = lambda browser: browser in SUPPORTED_BROWSERS
+    auth.list_setup_accounts.return_value = {"accounts": [], "outcome": "no_session"}
+    commands = AdminCommands(auth, Mock(), Settings(), None)
+    source = {"method": "browser", "browser": "firefox", "diagnostics": True}
+    assert await commands.handle("auth_accounts", source) == {
+        "accounts": [], "outcome": "no_session",
+    }
+    auth.list_setup_accounts.assert_called_once_with(
+        "browser", browser="firefox", slots=10, diagnostics=True
+    )
+
+    with pytest.raises(AuthError) as unsupported:
+        await commands.handle("auth_accounts", {"method": "browser", "browser": "unknown"})
+    assert unsupported.value.code == "unsupported_browser"
+
+    auth.list_setup_accounts.side_effect = OSError("private profile path")
+    with pytest.raises(AuthError) as extraction:
+        await commands.handle("auth_accounts", {"method": "browser", "browser": "firefox"})
+    assert extraction.value.code == "extraction_failed"
+    assert "private" not in str(extraction.value)
+
+
+async def test_auth_setup_reports_failure_codes_without_details():
+    auth = Mock()
+    auth.is_authenticated.return_value = False
+    commands = AdminCommands(auth, Mock(), Settings(), None)
+    source = {"method": "browser", "browser": "firefox", "slot": 0}
+
+    auth.setup_from_source.return_value = (False, "no_session")
+    with pytest.raises(AuthError) as no_session:
+        await commands.handle("auth_setup", source)
+    assert no_session.value.code == "no_session"
+
+    auth.setup_from_source.return_value = (False, "channel_mismatch")
+    with pytest.raises(AuthError) as mismatch:
+        await commands.handle("auth_setup", source)
+    assert mismatch.value.code == "channel_mismatch"
+
+    auth.setup_from_source.side_effect = RuntimeError("private cookie value")
+    with pytest.raises(AuthError) as unexpected:
+        await commands.handle("auth_setup", source)
+    assert unexpected.value.code == "setup_failed"
+    assert "private" not in str(unexpected.value)
 
 
 def test_config_patches_validate_before_saving_and_do_not_return_secrets(tmp_path):

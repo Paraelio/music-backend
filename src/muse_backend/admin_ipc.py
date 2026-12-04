@@ -21,12 +21,21 @@ from muse_backend.local_operations import (
 from muse_backend.services.auth import (
     DEFAULT_ACCOUNT_PROBE_SLOTS,
     MAX_ACCOUNT_PROBE_SLOTS,
+    SUPPORTED_BROWSERS,
     AuthManager,
 )
 from muse_backend.services.cache import CacheManager
 from muse_backend.services.youtube_music import YouTubeMusicService
 from muse_backend.utils.doctor import gather_diagnostics
 from muse_backend.utils.formatting import VALID_VIDEO_ID
+
+
+class AuthError(RuntimeError):
+    """Authentication failure with a stable, non-sensitive reason code."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class AdminCommands:
@@ -74,14 +83,20 @@ class AdminCommands:
                 raise ValueError("verify must be a boolean")
             async with self._auth_lock:
                 configured = self.auth.is_authenticated()
+                browsers = list(SUPPORTED_BROWSERS)
                 if not verify:
-                    return {"configured": configured, "valid": None}
+                    return {"configured": configured, "valid": None, "browsers": browsers}
                 try:
                     status = await asyncio.to_thread(self.auth.verify_session) if configured else "absent"
                 except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
                     status = "network_error"
                 valid = {"valid": True, "expired": False}.get(status)
-                return {"configured": status != "absent", "valid": valid, "status": status}
+                return {
+                    "configured": status != "absent",
+                    "valid": valid,
+                    "status": status,
+                    "browsers": browsers,
+                }
         if command == "auth_accounts":
             method = args.get("method")
             if method not in ("browser", "cookies_file"):
@@ -90,13 +105,27 @@ class AdminCommands:
             slots = args.get("slots", DEFAULT_ACCOUNT_PROBE_SLOTS)
             if type(slots) is not int or not 1 <= slots <= MAX_ACCOUNT_PROBE_SLOTS:
                 raise ValueError(f"slots must be an integer from 1 to {MAX_ACCOUNT_PROBE_SLOTS}")
+            diagnostics = args.get("diagnostics", False)
+            if type(diagnostics) is not bool:
+                raise ValueError("diagnostics must be a boolean")
             async with self._auth_lock:
                 try:
                     return await asyncio.to_thread(
-                        self.auth.list_setup_accounts, method, browser=browser, slots=slots
+                        self.auth.list_setup_accounts,
+                        method,
+                        browser=browser,
+                        slots=slots,
+                        diagnostics=diagnostics,
                     )
+                except AuthError:
+                    raise
+                except ValueError as exc:
+                    raise AuthError("configuration_error", str(exc)) from None
                 except Exception:
-                    raise RuntimeError("Could not inspect browser accounts") from None
+                    raise AuthError(
+                        "extraction_failed",
+                        "Could not read cookies from the selected browser",
+                    ) from None
         if command in {"auth_setup", "auth_logout"}:
             operation = self._setup_auth(args) if command == "auth_setup" else self._logout(args)
             task = asyncio.create_task(operation)
@@ -133,7 +162,7 @@ class AdminCommands:
             return ""
         browser = args.get("browser", self.settings.yt_dlp.cookie_browser)
         if not isinstance(browser, str) or not self.auth.supports_browser(browser):
-            raise ValueError("select a supported browser")
+            raise AuthError("unsupported_browser", "select a supported browser")
         return browser
 
     async def _setup_auth(self, args: dict[str, Any]) -> dict:
@@ -163,17 +192,26 @@ class AdminCommands:
                     await asyncio.to_thread(
                         self.auth.setup_from_headers, headers, require_verified=True
                     )
-                elif not await asyncio.to_thread(
-                    self.auth.setup_from_source,
-                    method,
-                    browser=browser,
-                    slot=slot,
-                    expected_channel_id=channel_id,
-                ):
-                    raise ValueError("Could not verify the browser session")
+                else:
+                    saved, code = await asyncio.to_thread(
+                        self.auth.setup_from_source,
+                        method,
+                        browser=browser,
+                        slot=slot,
+                        expected_channel_id=channel_id,
+                        diagnose=True,
+                    )
+                    if not saved:
+                        raise AuthError(
+                            code or "verification_failed",
+                            "Could not verify or save the YouTube Music session. Check the sign-in and selected account.",
+                        )
+            except AuthError:
+                raise
             except Exception:
-                raise RuntimeError(
-                    "Could not verify or save the YouTube Music session. Check the sign-in and selected account."
+                raise AuthError(
+                    "setup_failed",
+                    "Could not verify or save the YouTube Music session. Check the sign-in and selected account.",
                 ) from None
             await self._session_changed()
         return {"configured": True, "valid": True}
