@@ -563,15 +563,3 @@ async def test_offline_play_uses_local_path_and_preserves_the_queue(tmp_path):
     reply = await commands.handle("download_remove", {"id": item})
     assert not reply["ok"]
     commands.backend.downloads.remove.assert_not_called()
-
-
-async def test_google_commands_are_independent_of_music_auth(tmp_path, monkeypatch):
-    from muse_backend.services.google_oauth import GoogleConnection
-
-    commands = make_commands(tmp_path)
-    commands.google = GoogleConnection(tmp_path, lambda: None)
-    reply = await commands.handle("google_status", {})
-    assert reply["data"]["state"] == "unconfigured"
-    reply = await commands.handle("google_start", {})
-    assert not reply["ok"]
-    commands.music.get_watch_playlist.assert_not_awaited()

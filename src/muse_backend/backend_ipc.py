@@ -8,9 +8,8 @@ import math
 from typing import Any
 
 from muse_backend.admin_ipc import AdminCommands, AuthError
-from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS, GOOGLE_COMMANDS
+from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS
 from muse_backend.library_ipc import dispatch_library
-from muse_backend.services.google_oauth import GoogleConnection
 from muse_backend.services.lyrics import LyricsLookup
 from muse_backend.services.offline_library import LOCAL_PREFIX
 from muse_backend.services.queue import RepeatMode
@@ -29,7 +28,6 @@ class BackendCommands:
         *,
         admin: AdminCommands | None = None,
         history: Any = None,
-        google: GoogleConnection | None = None,
     ) -> None:
         self.backend = backend
         self.music = music
@@ -37,7 +35,6 @@ class BackendCommands:
         self.mpris = mpris
         self.admin = admin
         self.history = history
-        self.google = google
         self.lyrics = LyricsLookup(music)
 
     def _playback_track(self) -> dict | None:
@@ -104,9 +101,6 @@ class BackendCommands:
             "lyrics",
             "download_list",
             "download_preview",
-            "google_status",
-            "google_playlists",
-            "google_playlist_items",
             "queue",
             "search",
             "library_playlists",
@@ -185,31 +179,10 @@ class BackendCommands:
         await backend.play_track(selected, entry_id=entry_id)
         return {}
 
-    async def _google(self, command: str, args: dict) -> dict:
-        google = self.google
-        if google is None:
-            raise RuntimeError("Google connection unavailable")
-        if command == "google_status":
-            data = google.status()
-        elif command == "google_start":
-            data = await google.start()
-        elif command == "google_cancel":
-            attempt_id = args.get("attempt_id")
-            if not isinstance(attempt_id, str) or not 1 <= len(attempt_id) <= 128:
-                raise ValueError("A Google connection attempt ID is required")
-            data = google.cancel(attempt_id)
-        elif command == "google_disconnect":
-            data = await google.disconnect()
-        else:
-            data = await google.playlists(args, items=command == "google_playlist_items")
-        return {"data": data}
-
     async def _dispatch(self, command: str, args: dict[str, Any]) -> dict[str, Any]:
         backend = self.backend
         player = backend.player
         queue = backend.queue
-        if command in GOOGLE_COMMANDS:
-            return await self._google(command, args)
         if command in DOWNLOAD_COMMANDS:
             return await self._offline(command, args)
         if command == "events":

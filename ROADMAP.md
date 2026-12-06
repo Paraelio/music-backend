@@ -49,10 +49,10 @@ The QuickMusic roadmap tracks validation of the combined release artifact.
 
 ## Post-v1.0.0 Features
 
-The delivery order across repositories is 13–18. Start each feature from
+The delivery order across repositories is 13–16. Start each feature from
 updated `main` after the preceding feature merges. The QuickMusic UI PRs
 use the backend contracts delivered by the immediately preceding PR.
-Features 15 and 17 follow the approved delivery order and have no runtime
+Feature 15 follows the approved delivery order and has no runtime
 dependency on the preceding UI feature. Each feature has one PR in its
 owning repository. Record implementation, validation, and merge separately.
 See the owning repository's `PRS.md` for PR details.
@@ -82,17 +82,3 @@ See the owning repository's `PRS.md` for PR details.
 
 - [x] Save supported audio from a verified source, manage persistent downloads, and play completed files without network access.
 - [x] Record automated checks and any required live or desktop validation.
-
-### 17 — Google OAuth and YouTube Playlist Reads
-
-| Item | Value |
-| --- | --- |
-| Owner | Muse Backend |
-| Branch | `feature-google-oauth-playlists-api` |
-| Dependencies | 16 for delivery order; 03 for existing account lifecycle context |
-| Implementation | Implemented and verified with simulated Google responses |
-| Merge | Pending |
-
-- [x] Connect a Google account via desktop OAuth and expose paginated, read-only YouTube playlist data.
-- [x] Record automated checks with simulated Google responses.
-- [ ] Verify live Google consent and playlist access with an authorized test account.

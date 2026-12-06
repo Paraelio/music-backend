@@ -4,11 +4,6 @@
 
 ### Added
 
-- Connect an optional Google Desktop OAuth client with read-only permission
-  to list owned YouTube playlists and browse their items. The connection
-  stores tokens separately from browser sign-in and supports disconnecting
-  and revoking access.
-
 - Download original audio from Wikimedia Commons when the recording carries
   explicit CC0 or CC BY licensing and creator attribution. Preview the license
   before saving, track and retry transfers, and play completed items without
@@ -78,10 +73,12 @@
 - Read LibreWolf profiles from the nested `librewolf/librewolf` XDG directory
   used by current packages, including Flatpak installations, so signed-in
   accounts are found.
-- Show the renamed frontend in the Google connection response page.
 
 ### Removed
 
+- The optional Google Desktop OAuth connection and its read-only YouTube
+  Data API playlist commands. Playlists remain available through the
+  authenticated YouTube Music session.
 - The previous terminal interface and its interface-only settings. Use the
   CLI or a separate frontend.
 - Support for platforms other than Linux and the legacy AUR and Nix packaging.
