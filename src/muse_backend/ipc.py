@@ -52,11 +52,6 @@ DOWNLOAD_COMMANDS = frozenset({
     "download_retry", "download_remove", "download_play",
 })
 
-GOOGLE_COMMANDS = frozenset({
-    "google_start", "google_status", "google_cancel", "google_disconnect",
-    "google_playlists", "google_playlist_items",
-})
-
 # Whitelist of valid IPC commands.
 _VALID_COMMANDS = (
     frozenset(
@@ -103,7 +98,6 @@ _VALID_COMMANDS = (
     | ADMIN_COMMANDS
     | DISCOVERY_COMMANDS
     | DOWNLOAD_COMMANDS
-    | GOOGLE_COMMANDS
 )
 
 
