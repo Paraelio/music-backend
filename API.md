@@ -369,49 +369,6 @@ finished without adding recommendations.
 {"command":"cache_clear","args":{"confirm":true}}
 ```
 
-## Google connection and YouTube playlists
-
-Google OAuth is an optional connection to the official YouTube Data API v3
-using read-only permission. It is independent of the YouTube Music playback
-session. Enable the YouTube Data API in a development Google Cloud project,
-configure user consent, and create a **Desktop app** OAuth client. Save its
-downloaded Desktop JSON as
-`$XDG_CONFIG_HOME/muse-backend/google_oauth_client.json` (default
-`~/.config/muse-backend/google_oauth_client.json`) with permissions `0600`.
-For an external app in Testing, add authorized test users. Testing refresh
-tokens for this scope expire after seven days. Public distribution can
-require scope verification and published privacy information. Keep separate
-development and production configurations and follow
-[Google's OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies).
-
-| Command | Arguments | Result |
-| --- | --- | --- |
-| `google_status` | None | Connection state and any active attempt ID. |
-| `google_start` | None | Connection status plus the `authorization_url` for the system browser. Only one consent attempt can run at a time. |
-| `google_cancel` | `attempt_id` from start | Ends the identified attempt and returns current status. |
-| `google_disconnect` | None | Removes local Google tokens and returns status with `revoked`: `true`, `false` if the remote request failed, or `null` if no token was present. |
-| `google_playlists` | Optional `page_size` (1–50, default 25), `page_token` | Playlists owned by the connected YouTube account. |
-| `google_playlist_items` | `playlist_id`, optional `page_size` and `page_token` | The selected YouTube playlist's items. |
-
-Status includes a `state`, human-readable `message`, `attempt_id` or
-`null`, and a connection `generation` scoped to the backend instance.
-States are `unconfigured`, `disconnected`, `awaiting_browser`,
-`exchanging`, `connected`, `denied`, `timed_out`, `cancelled`, `expired`,
-and `error`. Poll status following `events` or on a bounded timer. Open
-only the Google consent URL in the system browser. The callback uses an
-ephemeral loopback port, a single-use state, and PKCE S256.
-
-Playlist responses include `items` and an optional `next_page_token`.
-Playlists have `id` and `title`. Individual playlist items additionally
-have `video_id` (which may be `null`) and `unavailable`. These endpoints
-offer read-only browsing of official YouTube data. Personalized YouTube
-Music views and playlists unsupported by the official API remain separate.
-
-Access and refresh tokens are stored in the backend's private configuration
-directory with mode `0600` and never returned through IPC. Disconnect the
-account to remove the local grant. A rejected refresh token requires a
-new connection.
-
 ## Spotify import
 
 1. Call `spotify_preview` with a public Spotify playlist or album `url`.
