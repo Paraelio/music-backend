@@ -1,4 +1,4 @@
-"""Diagnostic gathering for the `muse-backend doctor` command.
+"""Diagnostic gathering for the `paraelio-backend doctor` command.
 
 Produces a single-string report users can paste directly into a GitHub
 issue. It covers every failure class: version, paths, process status,
@@ -70,7 +70,7 @@ def _libmpv_status() -> str:
     discovery chain including the brew-prefix fallback.
     """
     try:
-        from muse_backend.services.player import _IMPORT_ERROR_MSG  # type: ignore[attr-defined]
+        from paraelio_backend.services.player import _IMPORT_ERROR_MSG  # type: ignore[attr-defined]
 
         first = str(_IMPORT_ERROR_MSG).splitlines()[-1]
         return f"libmpv: NOT LOADABLE ({first.strip()})"
@@ -86,7 +86,7 @@ def _mpris_status() -> str:
     Doctor runs in its own process, so this reflects dependency availability,
     not whether the running backend currently holds the bus name.
     """
-    from muse_backend.services.mpris import BUS_NAME, DBUS_AVAILABLE
+    from paraelio_backend.services.mpris import BUS_NAME, DBUS_AVAILABLE
 
     if DBUS_AVAILABLE:
         return f"MPRIS: available (dbus-fast OK; registers as {BUS_NAME})"
@@ -94,22 +94,26 @@ def _mpris_status() -> str:
         "MPRIS: UNAVAILABLE — dbus-fast is missing or failed to load (it's a "
         "Linux core dependency, so this install is broken/partial; an "
         "incompatible dbus-fast build logs the failure to muse-backend.log — see the "
-        "recent-errors section below). Fix: reinstall muse-backend "
-        "(pip install --force-reinstall muse-backend), or pip install dbus-fast."
+        "recent-errors section below). Reinstall Paraelio Backend from its private "
+        "checkout, or install dbus-fast."
     )
 
 
 def _argv_is_backend(argv: list[str]) -> bool:
     """True when *argv* starts the foreground backend.
 
-    Matches the `muse-backend` console script (which the kernel launches as
+    Matches the `paraelio-backend` console script (which the kernel launches as
     ``python /…/bin/muse-backend`` — interpreter in argv[0], script path in argv[1])
-    and ``python -m muse_backend``. Deliberately does NOT match unrelated
+    and ``python -m paraelio_backend``. Deliberately does NOT match unrelated
     processes whose cmdline merely contains a path like /muse-backend or
-    …/muse_backend/… (e.g. an editor with the repo open).
+    …/paraelio_backend/… (e.g. an editor with the repo open).
     """
-    head_names = [Path(a).name for a in argv[:2]]
-    return ("muse-backend" in head_names or "muse_backend" in argv) and "serve" in argv
+    head_names = {Path(arg).name for arg in argv[:2]}
+    modules = {"paraelio_backend", "muse_backend"}
+    return "serve" in argv and (
+        bool(head_names & {"paraelio-backend", "muse-backend"})
+        or any(flag == "-m" and module in modules for flag, module in zip(argv, argv[1:]))
+    )
 
 
 def _running_status() -> str:
@@ -130,8 +134,7 @@ def _running_status() -> str:
             cmdline_raw = cmdline_path.read_bytes()
         except OSError:
             continue
-        cmdline = cmdline_raw.replace(b"\x00", b" ").decode("utf-8", errors="replace")
-        argv = cmdline.split()
+        argv = cmdline_raw.decode("utf-8", errors="replace").split("\x00")
         if not argv:
             continue
         if _argv_is_backend(argv):
@@ -150,9 +153,9 @@ def _running_status() -> str:
             pids.append((int(entry.name), rss_kb))
     pids = [(pid, rss) for pid, rss in pids if pid != os.getpid()]
     if not pids:
-        return "muse-backend not running"
+        return "paraelio-backend not running"
     parts = [f"PID {pid} (RSS {rss // 1024} MB)" for pid, rss in pids]
-    return "muse-backend running: " + ", ".join(parts)
+    return "paraelio-backend running: " + ", ".join(parts)
 
 
 def _recent_mpv_lines(log_file: Path, n: int = 20) -> str:
@@ -233,7 +236,7 @@ def _crash_staleness_note(content: str, current_version: str) -> str | None:
     try:
         if Version(crash_version) < Version(current_version):
             return (
-                f"⚠ This crash was recorded by muse-backend {crash_version}, "
+                f"⚠ This crash was recorded by paraelio-backend {crash_version}, "
                 f"older than the installed {current_version} — it may already be "
                 "fixed. Reproduce on the current version before reporting."
             )
@@ -244,14 +247,14 @@ def _crash_staleness_note(content: str, current_version: str) -> str | None:
 
 def gather_diagnostics(*, running_here: bool = False) -> str:
     """Return a multi-section text report describing the install."""
-    from muse_backend import __version__
-    from muse_backend.config.paths import (
+    from paraelio_backend import __version__
+    from paraelio_backend.config.paths import (
         CONFIG_FILE,
         CRASH_DIR,
         LOG_FILE,
         SESSION_STATE_FILE,
     )
-    from muse_backend.utils.logging import (
+    from paraelio_backend.utils.logging import (
         get_recent_crash,
         get_recent_log_lines,
         list_active_hooks,
@@ -259,7 +262,7 @@ def gather_diagnostics(*, running_here: bool = False) -> str:
 
     sections: list[str] = []
 
-    sections.append("=== muse-backend diagnostics ===")
+    sections.append("=== paraelio-backend diagnostics ===")
     sections.append(f"Version: {__version__}")
     sections.append(
         f"Python:  {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
@@ -278,7 +281,7 @@ def gather_diagnostics(*, running_here: bool = False) -> str:
 
     sections.append("")
     sections.append("=== Process status ===")
-    sections.append(f"muse-backend running: PID {os.getpid()}" if running_here else _running_status())
+    sections.append(f"paraelio-backend running: PID {os.getpid()}" if running_here else _running_status())
 
     sections.append("")
     sections.append("=== MPRIS / media keys ===")
