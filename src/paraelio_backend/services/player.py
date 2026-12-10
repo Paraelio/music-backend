@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from muse_backend.utils.compat import StrEnum, auto
+from paraelio_backend.utils.compat import StrEnum, auto
 
 # Linuxbrew can install libmpv outside the system linker search path.
 _BREW_LIB_DIRS = (
@@ -42,7 +42,7 @@ def _find_brew_libmpv() -> str | None:
 # isn't discoverable (no system mpv, or a CI-runner environment quirk),
 # that raises OSError before any of OUR code runs — meaning the module
 # can't even be imported for test discovery, IPC subcommands, or the
-# `muse-backend doctor` command. We keep the import soft: substitute a stub when
+# `paraelio-backend doctor` command. We keep the import soft: substitute a stub when
 # it fails so the module loads, and surface the real install instructions
 # only when something actually tries to construct a Player.
 class _MpvUnavailableError(RuntimeError):
@@ -162,7 +162,7 @@ class Player:
         libc.setlocale.argtypes = [ctypes.c_int, ctypes.c_char_p]
         libc.setlocale(locale.LC_NUMERIC, b"C")
 
-        from muse_backend.config.settings import get_settings
+        from paraelio_backend.config.settings import get_settings
 
         settings = get_settings()
 
@@ -645,7 +645,7 @@ class Player:
             # Restore volume if possible.
             if self._loop and not self._loop.is_closed():
                 try:
-                    from muse_backend.config.settings import get_settings
+                    from paraelio_backend.config.settings import get_settings
 
                     self._mpv.volume = get_settings().playback.default_volume
                 except Exception:
