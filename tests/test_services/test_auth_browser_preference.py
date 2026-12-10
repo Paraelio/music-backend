@@ -6,9 +6,9 @@ from unittest.mock import MagicMock
 import pytest
 from click.testing import CliRunner
 
-from muse_backend.cli import main
-from muse_backend.config.settings import Settings
-from muse_backend.services.auth import _BROWSERS, DEFAULT_ACCOUNT_PROBE_SLOTS, AuthManager
+from paraelio_backend.cli import main
+from paraelio_backend.config.settings import Settings
+from paraelio_backend.services.auth import _BROWSERS, DEFAULT_ACCOUNT_PROBE_SLOTS, AuthManager
 
 
 def _auth_jar():
@@ -23,7 +23,7 @@ def _no_global_settings(monkeypatch):
     def _boom():
         raise AssertionError("auth must not read the global settings")
 
-    monkeypatch.setattr("muse_backend.config.settings.get_settings", _boom)
+    monkeypatch.setattr("paraelio_backend.config.settings.get_settings", _boom)
 
 
 def test_cookie_browser_empty_means_auto_detect():
@@ -37,7 +37,7 @@ def test_cookie_browser_is_normalised():
 
 
 def test_unknown_cookie_browser_warns_and_auto_detects(caplog):
-    with caplog.at_level(logging.WARNING, logger="muse_backend.services.auth"):
+    with caplog.at_level(logging.WARNING, logger="paraelio_backend.services.auth"):
         auth = AuthManager(cookie_browser="braev")
 
     assert auth._cookie_browser is None
@@ -47,7 +47,7 @@ def test_unknown_cookie_browser_warns_and_auto_detects(caplog):
 
 
 def test_blank_cookie_browser_does_not_warn(caplog):
-    with caplog.at_level(logging.WARNING, logger="muse_backend.services.auth"):
+    with caplog.at_level(logging.WARNING, logger="paraelio_backend.services.auth"):
         AuthManager(cookie_browser="  ")
 
     assert caplog.text == ""
@@ -55,9 +55,9 @@ def test_blank_cookie_browser_does_not_warn(caplog):
 
 def test_detect_browser_only_tries_the_pinned_browser(monkeypatch):
     _no_global_settings(monkeypatch)
-    monkeypatch.setattr("muse_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
+    monkeypatch.setattr("paraelio_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
     extractor = MagicMock(return_value=_auth_jar())
-    monkeypatch.setattr("muse_backend.services.auth._extract_browser_jar", extractor)
+    monkeypatch.setattr("paraelio_backend.services.auth._extract_browser_jar", extractor)
 
     detected = AuthManager(cookie_browser="brave")._detect_browser()
 
@@ -67,18 +67,18 @@ def test_detect_browser_only_tries_the_pinned_browser(monkeypatch):
 
 
 def test_detect_browser_does_not_fall_back_when_pinned_browser_fails(monkeypatch):
-    monkeypatch.setattr("muse_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
+    monkeypatch.setattr("paraelio_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
     extractor = MagicMock(side_effect=RuntimeError("no cookies"))
-    monkeypatch.setattr("muse_backend.services.auth._extract_browser_jar", extractor)
+    monkeypatch.setattr("paraelio_backend.services.auth._extract_browser_jar", extractor)
 
     assert AuthManager(cookie_browser="brave")._detect_browser() is None
     extractor.assert_called_once_with("brave")
 
 
 def test_unknown_cookie_browser_detects_across_all_browsers(monkeypatch):
-    monkeypatch.setattr("muse_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
+    monkeypatch.setattr("paraelio_backend.services.auth._patch_yt_dlp_browsers", lambda: None)
     extractor = MagicMock(side_effect=RuntimeError("no cookies"))
-    monkeypatch.setattr("muse_backend.services.auth._extract_browser_jar", extractor)
+    monkeypatch.setattr("paraelio_backend.services.auth._extract_browser_jar", extractor)
 
     assert AuthManager(cookie_browser="braev")._detect_browser() is None
     assert [c.args[0] for c in extractor.call_args_list] == list(_BROWSERS)
@@ -169,9 +169,9 @@ def test_cli_setup_passes_the_configured_browser(monkeypatch):
         manager.setup_interactive.return_value = True
         return manager
 
-    monkeypatch.setattr("muse_backend.cli.AuthManager", fake_manager)
-    monkeypatch.setattr("muse_backend.cli.get_settings", lambda: settings)
-    monkeypatch.setattr("muse_backend.cli.get_running_pid", lambda: None)
+    monkeypatch.setattr("paraelio_backend.cli.AuthManager", fake_manager)
+    monkeypatch.setattr("paraelio_backend.cli.get_settings", lambda: settings)
+    monkeypatch.setattr("paraelio_backend.cli.get_running_pid", lambda: None)
 
     result = CliRunner().invoke(main, ["setup"])
 
