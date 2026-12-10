@@ -7,13 +7,13 @@ import logging
 import math
 from typing import Any
 
-from muse_backend.admin_ipc import AdminCommands, AuthError
-from muse_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS
-from muse_backend.library_ipc import dispatch_library
-from muse_backend.services.lyrics import LyricsLookup
-from muse_backend.services.offline_library import LOCAL_PREFIX
-from muse_backend.services.queue import RepeatMode
-from muse_backend.utils.formatting import normalize_tracks
+from paraelio_backend.admin_ipc import AdminCommands, AuthError
+from paraelio_backend.ipc import ADMIN_COMMANDS, DISCOVERY_COMMANDS, DOWNLOAD_COMMANDS
+from paraelio_backend.library_ipc import dispatch_library
+from paraelio_backend.services.lyrics import LyricsLookup
+from paraelio_backend.services.offline_library import LOCAL_PREFIX
+from paraelio_backend.services.queue import RepeatMode
+from paraelio_backend.utils.formatting import normalize_tracks
 
 logger = logging.getLogger(__name__)
 
