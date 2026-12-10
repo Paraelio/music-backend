@@ -565,11 +565,14 @@ class YouTubeMusicService:
 
     async def get_album(self, album_id: str) -> dict[str, Any]:
         """Return full album details including track listing."""
+        from muse_backend.utils.formatting import enrich_album_tracks
+
         try:
-            return await self._call(self.client.get_album, album_id)
+            album = await self._call(self.client.get_album, album_id)
         except Exception:
             logger.exception("get_album failed for %r", album_id)
             return {}
+        return enrich_album_tracks(album)
 
     async def get_artist(self, artist_id: str) -> dict[str, Any]:
         """Return artist page data (top songs, albums, related, etc.)."""

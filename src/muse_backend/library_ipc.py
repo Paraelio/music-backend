@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from muse_backend.ipc import DISCOVERY_COMMANDS
-from muse_backend.utils.formatting import VALID_VIDEO_ID
+from muse_backend.utils.formatting import VALID_VIDEO_ID, enrich_album_tracks
 
 
 def _required(args: dict[str, Any], key: str) -> str:
@@ -81,9 +81,13 @@ async def dispatch_library(music: Any, command: str, args: dict[str, Any]) -> An
         ):
             result = {**result, "tracks": result["tracks"][:limit]}
         return result
-    if command in {"album", "artist"}:
+    if command == "album":
         item_id = _required(args, "id")
-        return await music._call(getattr(music.client, f"get_{command}"), item_id)
+        result = await music._call(music.client.get_album, item_id)
+        return enrich_album_tracks(result)
+    if command == "artist":
+        item_id = _required(args, "id")
+        return await music._call(music.client.get_artist, item_id)
     if command == "search":
         query = _required(args, "query")
         category = args.get("filter")

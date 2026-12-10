@@ -837,6 +837,30 @@ class TestAddHistoryItem:
         assert await youtube_music_service.add_history_item("vid123") is False
 
 
+class TestGetAlbum:
+    async def test_tracks_inherit_the_album_cover(self):
+        service = make_youtube_music_service()
+        cover = [{"url": "http://img/cover"}]
+        service._music.get_album = MagicMock(
+            return_value={
+                "title": "Album",
+                "thumbnails": cover,
+                "tracks": [{"videoId": "v", "thumbnails": None}],
+            }
+        )
+
+        result = await service.get_album("MPREb_x")
+
+        assert result["tracks"][0]["thumbnails"] == cover
+        service._music.get_album.assert_called_once_with("MPREb_x")
+
+    async def test_failure_returns_empty(self):
+        service = make_youtube_music_service()
+        service._music.get_album = MagicMock(side_effect=RuntimeError("boom"))
+
+        assert await service.get_album("MPREb_x") == {}
+
+
 class TestGetArtistAlbums:
     async def test_passes_limit_none_and_returns_list(self):
         service = make_youtube_music_service()
