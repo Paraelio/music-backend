@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from muse_backend.services.queue import QueueManager, RepeatMode
-from muse_backend.session import Session
+from paraelio_backend.services.queue import QueueManager, RepeatMode
+from paraelio_backend.session import Session
 
 
 async def test_restore_and_save_existing_session_without_playing(tmp_path):
