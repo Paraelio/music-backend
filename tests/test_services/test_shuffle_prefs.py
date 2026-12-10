@@ -1,11 +1,11 @@
-"""Tests for muse_backend.services.shuffle_prefs.ShufflePreferences."""
+"""Tests for paraelio_backend.services.shuffle_prefs.ShufflePreferences."""
 
 from __future__ import annotations
 
 import json
 import threading
 
-from muse_backend.services.shuffle_prefs import _MAX_ENTRIES, ShufflePreferences
+from paraelio_backend.services.shuffle_prefs import _MAX_ENTRIES, ShufflePreferences
 
 
 class TestBasicRoundtrip:
