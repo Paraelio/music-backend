@@ -16,9 +16,9 @@ import requests.exceptions
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 
-from muse_backend.config.paths import AUTH_FILE
-from muse_backend.config.settings import get_settings
-from muse_backend.services.auth import AuthManager
+from paraelio_backend.config.paths import AUTH_FILE
+from paraelio_backend.config.settings import get_settings
+from paraelio_backend.services.auth import AuthManager
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ _EXPECTED_MUTATION_EXCEPTIONS = (
 # so callers can show a per-cause toast instead of a generic failure message.
 #
 # - "success":       server accepted the mutation
-# - "auth_required": user has no auth set up at all (run `muse-backend setup`)
+# - "auth_required": user has no auth set up at all (run `paraelio-backend setup`)
 # - "auth_expired":  HTTP 401/403 from the server (cookies/session stale)
 # - "network":       requests.RequestException other than a read timeout
 # - "timeout":       no confirmation in time (asyncio.TimeoutError from wait_for,
@@ -133,8 +133,8 @@ def _classify_mutation_failure(exc: BaseException) -> MutationResult:
 # their own action-specific prefix (e.g. "Couldn't like — <suffix>").
 _MUTATION_TOAST_SUFFIX: dict[MutationResult, str] = {
     "success": "",
-    "auth_required": "sign in first (run `muse-backend setup`)",
-    "auth_expired": "session expired, run `muse-backend setup` to sign in again",
+    "auth_required": "sign in first (run `paraelio-backend setup`)",
+    "auth_expired": "session expired, run `paraelio-backend setup` to sign in again",
     "network": "check your connection",
     "timeout": (
         "No confirmation in time; the change may have gone through. "
@@ -256,7 +256,7 @@ class YouTubeMusicService:
             if self._music is None or self._client_generation != generation:
                 if self._auth_manager is not None:
                     if not self._auth_manager.is_authenticated():
-                        raise RuntimeError("Not authenticated. Use auth_setup or muse-backend setup.")
+                        raise RuntimeError("Not authenticated. Use auth_setup or paraelio-backend setup.")
                     client, channel_id = self._auth_manager.create_bound_client(user=self._user)
                     self._client_identities[client] = channel_id
                     self._music = client
@@ -316,7 +316,7 @@ class YouTubeMusicService:
         """Renew the expired session of *failed_client*; return the client to retry on.
 
         The retry is bound to the account of the client the call failed on.
-        A replacement client for any other account — `muse-backend setup` switching
+        A replacement client for any other account — `paraelio-backend setup` switching
         accounts while the call was pending, or between the renewal check
         and the rebuild below — must not have the call replayed on it.
         Raises *error* when renewal is refused, fails, or a recent attempt
@@ -329,7 +329,7 @@ class YouTubeMusicService:
         if identity is None:
             logger.warning(
                 "YouTube Music session expired and this client has no recorded account "
-                "identity; not renewing automatically. Run `muse-backend setup`."
+                "identity; not renewing automatically. Run `paraelio-backend setup`."
             )
             raise error
         async with self._auth_refresh_lock:
@@ -531,7 +531,7 @@ class YouTubeMusicService:
         Returns ``None`` on failure so callers can distinguish a fetch
         failure from a region with no chart data — mirrors ``get_history``.
         """
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         country = normalise_region(country)
         try:
@@ -565,7 +565,7 @@ class YouTubeMusicService:
 
     async def get_album(self, album_id: str) -> dict[str, Any]:
         """Return full album details including track listing."""
-        from muse_backend.utils.formatting import enrich_album_tracks
+        from paraelio_backend.utils.formatting import enrich_album_tracks
 
         try:
             album = await self._call(self.client.get_album, album_id)
@@ -824,7 +824,7 @@ class YouTubeMusicService:
         """
         import random
 
-        from muse_backend.utils.formatting import normalize_tracks
+        from paraelio_backend.utils.formatting import normalize_tracks
 
         if isinstance(video_ids, str):
             video_ids = [video_ids]
@@ -878,7 +878,7 @@ class YouTubeMusicService:
         sources = [(start + i - 1) % total + 1 for i in range(total)]
 
         async def _charts_mix() -> tuple[list[dict], str]:
-            from muse_backend.config.settings import get_settings
+            from paraelio_backend.config.settings import get_settings
 
             region = get_settings().general.region
             charts = await self._call(self.client.get_charts, country=region)
@@ -893,7 +893,7 @@ class YouTubeMusicService:
             self._last_chart_shelf = idx
             shelf = shelves[idx]
             playlist_id = shelf.get("playlistId", "")
-            from muse_backend.utils.formatting import clean_shelf_title
+            from paraelio_backend.utils.formatting import clean_shelf_title
 
             shelf_title = clean_shelf_title(shelf.get("title", "Charts"))
             if not playlist_id:
