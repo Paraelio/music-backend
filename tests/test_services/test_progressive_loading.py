@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from muse_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.services.youtube_music import YouTubeMusicService
 from tests.conftest import make_youtube_music_service
 
 
@@ -42,7 +42,7 @@ class TestCallTimeoutOverride:
             return await awaitable
 
         func = MagicMock(return_value="result")
-        with patch("muse_backend.services.youtube_music.get_settings") as mock_settings:
+        with patch("paraelio_backend.services.youtube_music.get_settings") as mock_settings:
             mock_settings.return_value.playback.api_timeout = 15
             with patch("asyncio.wait_for", side_effect=fake_wait_for) as wf:
                 result = await svc._call(func, "arg1")
@@ -58,7 +58,7 @@ class TestCallTimeoutOverride:
             return await awaitable
 
         func = MagicMock(return_value="result")
-        with patch("muse_backend.services.youtube_music.get_settings") as mock_settings:
+        with patch("paraelio_backend.services.youtube_music.get_settings") as mock_settings:
             mock_settings.return_value.playback.api_timeout = 15
             with patch("asyncio.wait_for", side_effect=fake_wait_for) as wf:
                 result = await svc._call(func, "arg1", timeout=120)

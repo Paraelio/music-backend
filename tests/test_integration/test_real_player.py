@@ -9,8 +9,8 @@ import wave
 
 import pytest
 
-from muse_backend.services import player as player_module
-from muse_backend.services.player import Player, PlayerEvent
+from paraelio_backend.services import player as player_module
+from paraelio_backend.services.player import Player, PlayerEvent
 
 
 @pytest.mark.skipif(

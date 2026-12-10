@@ -4,8 +4,8 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from muse_backend.backend_mpris import BackendMPRIS
-from muse_backend.services.player import PlayerEvent
+from paraelio_backend.backend_mpris import BackendMPRIS
+from paraelio_backend.services.player import PlayerEvent
 
 
 async def test_mpris_forwards_controls_and_player_events():

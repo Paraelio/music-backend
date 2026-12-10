@@ -1,11 +1,11 @@
-"""Tests for muse_backend.services.cache.CacheManager."""
+"""Tests for paraelio_backend.services.cache.CacheManager."""
 
 import sqlite3
 from unittest.mock import Mock
 
 import pytest
 
-from muse_backend.services.cache import CacheError, CacheManager
+from paraelio_backend.services.cache import CacheError, CacheManager
 
 
 @pytest.fixture

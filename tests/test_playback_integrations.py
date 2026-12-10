@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from muse_backend.playback_integrations import PlaybackIntegrations
+from paraelio_backend.playback_integrations import PlaybackIntegrations
 
 
 async def test_forwarding_and_shutdown():

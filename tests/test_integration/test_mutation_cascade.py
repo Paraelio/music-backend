@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock
 import requests
 from ytmusicapi.exceptions import YTMusicServerError
 
-from muse_backend.services.youtube_music import mutation_failure_suffix
+from paraelio_backend.services.youtube_music import mutation_failure_suffix
 from tests.conftest import make_youtube_music_service
 
 
@@ -49,7 +49,7 @@ async def test_rate_song_returns_network_on_connection_failure(monkeypatch):
 
 async def test_rate_song_returns_auth_expired_on_http_401(monkeypatch):
     """Auth-expired must map to the dedicated Literal, not "server_error",
-    so cascade sites can prompt the user to re-run `muse-backend setup`.
+    so cascade sites can prompt the user to re-run `paraelio-backend setup`.
     """
     svc = make_youtube_music_service()
 

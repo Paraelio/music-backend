@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 import requests
 
-from muse_backend.admin_ipc import AdminCommands, AuthError
-from muse_backend.config.settings import Settings
-from muse_backend.local_operations import config_get, config_update
-from muse_backend.services import spotify_import
-from muse_backend.services.auth import SUPPORTED_BROWSERS
+from paraelio_backend.admin_ipc import AdminCommands, AuthError
+from paraelio_backend.config.settings import Settings
+from paraelio_backend.local_operations import config_get, config_update
+from paraelio_backend.services import spotify_import
+from paraelio_backend.services.auth import SUPPORTED_BROWSERS
 
 
 @pytest.mark.parametrize(

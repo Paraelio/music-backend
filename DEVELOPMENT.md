@@ -2,7 +2,7 @@
 
 ## Project purpose
 
-`muse-backend` is a foreground, local YouTube Music playback service. It owns
+`paraelio-backend` is a foreground, local YouTube Music playback service. It owns
 playback, account access, queue state, and optional integrations independently
 of any graphical toolkit. A separate frontend, including a Qt application,
 communicates through the local JSON IPC protocol in [API.md](API.md). The
@@ -29,7 +29,7 @@ part of ordinary backend or frontend work.
 
 ## Process and data flow
 
-`muse-backend serve` claims a PID file, loads settings, initializes logging and
+`paraelio-backend serve` claims a PID file, loads settings, initializes logging and
 exception hooks, and starts `run_server`. The server allows authentication
 through IPC after startup, initializes the player and optional cache, restores the session without starting
 audio, connects history and configured integrations, starts IPC and optional
@@ -46,7 +46,7 @@ frontend / CLI -- JSON IPC --> BackendCommands --> Backend --> Player / libmpv
                                                                MPRIS, history, integrations
 ```
 
-`src/muse_backend/ipc.py` implements framing, local transport, the instance
+`src/paraelio_backend/ipc.py` implements framing, local transport, the instance
 guard, and request dispatch. `backend_ipc.py` validates commands and exposes
 playback and queue state; `library_ipc.py` handles library and playlist requests.
 `state_changes.py` provides revision-based long polling. `backend.py`
@@ -89,7 +89,7 @@ controls require `serve` to be running.
 
 ## Authentication and persistent files
 
-Run `muse-backend setup` with a signed-in browser session. `--browser` selects a
+Run `paraelio-backend setup` with a signed-in browser session. `--browser` selects a
 browser; `--manual` uses pasted request headers; `--slots` changes the number of
 account slots probed. Setup can replace existing authentication after confirmation.
 If the server is running during setup, restart it to use the new session.
@@ -114,17 +114,19 @@ On Unix, the configuration root is `$XDG_CONFIG_HOME/muse-backend`, or
 | `muse-backend.pid` | Single-instance claim; not a configuration file. |
 | Cache root `audio/`, `cache.db` | Cached audio and cache metadata. |
 
-The current application does **not** automatically discover or copy data from
-previously named application directories. Existing files there are not deleted,
-but the current backend reads its own `muse-backend` paths. Do not overwrite a
-user's existing data when arranging a manual transfer. Never print, commit, or
-send authentication files, cookies, tokens, signed stream URLs, or private
-history as part of troubleshooting.
+Paraelio Backend reads and writes the same `muse-backend` XDG profile as its
+predecessor. This includes `$XDG_DATA_HOME/muse-backend/downloads` (under
+`~/.local/share` by default). Upgrades, retries and rollbacks require no file
+moves, copies or symlinks. The socket, PID file and MPRIS bus name
+(`org.mpris.MediaPlayer2.muse_backend`) stay stable. The new process also keeps
+its PID recognizable to the old guard, so both versions cannot serve the same
+profile at once. Never print, commit, or send authentication files, cookies,
+tokens, signed stream URLs, or private history as part of troubleshooting.
 
 ## Configuration
 
 `config.toml` is created with defaults when needed. The settings dataclasses
-and loader in `src/muse_backend/config/settings.py` define the available fields
+and loader in `src/paraelio_backend/config/settings.py` define the available fields
 and their defaults; a declared field is not necessarily consumed by the current
 server, so check its call sites before relying on it. For example:
 
@@ -169,25 +171,32 @@ The suite contains unit tests, simulated service tests, and Linux integration
 tests for real local IPC, libmpv, and D-Bus. Some tests require `dbus-run-session`
 and `playerctl`; unavailable dependencies or absent opt-in credentials cause
 skips. Sandboxes that disallow local sockets or thread wakeups cannot validate
-those paths without appropriate execution permissions. `MUSE_LIVE_AUTH_FILE`
+those paths without appropriate execution permissions. `PARAELIO_LIVE_AUTH_FILE`
 enables an opt-in real-account lookup and public playback test; it isolates
 configuration, uses null audio output, and disables account history sync. Do not
 run it without access to an authorized test account and network connectivity.
 
 `python scripts/build_binary.py` uses PyInstaller to create
-`dist/muse-backend` for the current operating system. It collects the
+`dist/paraelio-backend` for the current operating system. It collects the
 `ytmusicapi` data files, including the translation catalogs required during
 client initialization, and excludes the unused Pillow package. To test the
 built executable against local IPC and MPRIS:
 
 ```sh
-MUSE_TEST_BINARY="$PWD/dist/muse-backend" \
+PARAELIO_TEST_BINARY="$PWD/dist/paraelio-backend" \
   python -m pytest -q tests/test_integration/test_backend_process.py
 ```
 
-The test also checks that the executable contains the installed translation
-catalogs. Report the actual test results and skipped tests; a successful source
-test does not by itself validate a rebuilt executable or another platform.
+The test checks that the executable contains the installed translation catalogs
+without bundling raw backend source files. Report the actual test results and
+skipped tests; a successful source test does not by itself validate a rebuilt
+executable or another platform.
+
+Paraelio Music v1.6.10 expects `muse-backend, version …` during update
+verification. The new standalone binary emits that compatibility string only
+when run under the old filename. The canonical executable is `paraelio-backend`.
+The private backend is built from a pinned source revision for Paraelio Music;
+there is no public package update endpoint.
 
 ## Troubleshooting
 
@@ -196,11 +205,11 @@ test does not by itself validate a rebuilt executable or another platform.
   binary integration test above; replacing Python source alone does not update
   an existing executable.
 - **Authentication rejected or an OAuth credential error:** the current setup
-  flow uses browser-session authentication. Re-run `muse-backend setup`; use
+  flow uses browser-session authentication. Re-run `paraelio-backend setup`; use
   `--manual` if browser extraction fails, and restart a running server. Do not
   paste credentials into logs, chat, or issue reports.
 - **Server unavailable or already running:** verify which configuration and
-  runtime directories the client and server use, and inspect `muse-backend
+  runtime directories the client and server use, and inspect `paraelio-backend
   doctor`. The IPC endpoint and one-request-per-connection protocol are
   documented in [API.md](API.md).
 - **Playback fails after a successful request:** inspect `status.last_error`;

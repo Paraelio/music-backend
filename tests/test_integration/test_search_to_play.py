@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-from muse_backend.services.history import HistoryManager
-from muse_backend.services.player import Player, PlayerEvent
-from muse_backend.services.stream import StreamInfo, StreamResolver
-from muse_backend.utils.formatting import normalize_tracks
+from paraelio_backend.services.history import HistoryManager
+from paraelio_backend.services.player import Player, PlayerEvent
+from paraelio_backend.services.stream import StreamInfo, StreamResolver
+from paraelio_backend.utils.formatting import normalize_tracks
 
 
 async def test_search_then_queue_then_play_logs_history(

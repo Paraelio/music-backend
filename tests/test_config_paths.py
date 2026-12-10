@@ -2,7 +2,7 @@
 
 import os
 
-from muse_backend.config import paths
+from paraelio_backend.config import paths
 
 
 def test_ensure_dirs_creates_private_directories(tmp_path, monkeypatch):

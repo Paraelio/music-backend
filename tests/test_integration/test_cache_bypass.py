@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
-from muse_backend.services.cache import CacheManager
-from muse_backend.services.stream import StreamResolver
+from paraelio_backend.services.cache import CacheManager
+from paraelio_backend.services.stream import StreamResolver
 
 # Valid 11-char YouTube-style video ID — CacheManager validates against VALID_VIDEO_ID.
 VID = "dQw4w9WgXcQ"

@@ -207,7 +207,7 @@ class TestClientThreadSafety:
             time.sleep(0.05)
             return MagicMock(name=f"music-mock-{construction_count}")
 
-        monkeypatch.setattr("muse_backend.services.youtube_music.YTMusic", fake_youtube_music_ctor)
+        monkeypatch.setattr("paraelio_backend.services.youtube_music.YTMusic", fake_youtube_music_ctor)
 
         svc = make_youtube_music_service(_music=None)
 
@@ -461,7 +461,7 @@ class TestMutationMethodsReturnTypedResult:
         """A refused removal is HTTP 200 + ``STATUS_FAILED``, no exception:
         the row is no longer in the playlist, or the account can't edit it.
         """
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         async def fake_call(func, *_args, **_kwargs):
             return "STATUS_FAILED"
@@ -676,17 +676,17 @@ class TestClassifyMutationFailure:
     """
 
     def test_wait_for_timeout_is_a_timeout(self):
-        from muse_backend.services.youtube_music import _classify_mutation_failure
+        from paraelio_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(asyncio.TimeoutError()) == "timeout"
 
     def test_read_timeout_is_a_timeout(self):
-        from muse_backend.services.youtube_music import _classify_mutation_failure
+        from paraelio_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(requests.exceptions.ReadTimeout()) == "timeout"
 
     def test_connect_timeout_and_connection_error_stay_network(self):
-        from muse_backend.services.youtube_music import _classify_mutation_failure
+        from paraelio_backend.services.youtube_music import _classify_mutation_failure
 
         assert _classify_mutation_failure(requests.exceptions.ConnectTimeout()) == "network"
         assert _classify_mutation_failure(requests.exceptions.ConnectionError()) == "network"
@@ -714,7 +714,7 @@ class TestMutationFailureSuffix:
     """Task 4.11: cascade sites compose toast text via mutation_failure_suffix."""
 
     def test_suffix_is_empty_for_success(self):
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         assert mutation_failure_suffix("success") == ""
 
@@ -722,7 +722,7 @@ class TestMutationFailureSuffix:
         """Each non-success kind has a non-empty, distinct suffix so users
         can tell them apart in the UI.
         """
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         kinds = ("auth_required", "auth_expired", "network", "timeout", "rejected", "server_error")
         suffixes = [mutation_failure_suffix(k) for k in kinds]  # type: ignore[arg-type]
@@ -730,10 +730,10 @@ class TestMutationFailureSuffix:
         assert len(set(suffixes)) == len(kinds), "suffixes must be distinct"
 
     def test_auth_suffixes_mention_setup(self):
-        """Auth failures must point users at `muse-backend setup` so they know how
+        """Auth failures must point users at `paraelio-backend setup` so they know how
         to fix it.
         """
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         assert "setup" in mutation_failure_suffix("auth_required").lower()
         assert "setup" in mutation_failure_suffix("auth_expired").lower()
@@ -741,7 +741,7 @@ class TestMutationFailureSuffix:
     def test_timeout_suffix_says_the_change_may_have_gone_through(self):
         """The agreed wording: no claim that the request reached the server,
         no claim that it didn't."""
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         assert mutation_failure_suffix("timeout") == (
             "No confirmation in time; the change may have gone through. "
@@ -749,7 +749,7 @@ class TestMutationFailureSuffix:
         )
 
     def test_rejected_suffix_says_to_reload_and_check_access(self):
-        from muse_backend.services.youtube_music import mutation_failure_suffix
+        from paraelio_backend.services.youtube_music import mutation_failure_suffix
 
         suffix = mutation_failure_suffix("rejected")
         assert "reload" in suffix

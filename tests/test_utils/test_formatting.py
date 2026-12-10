@@ -1,10 +1,10 @@
-"""Tests for muse_backend.utils.formatting."""
+"""Tests for paraelio_backend.utils.formatting."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from muse_backend.utils.formatting import (
+from paraelio_backend.utils.formatting import (
     VALID_VIDEO_ID,
     build_playlist_subtitle,
     clean_shelf_title,

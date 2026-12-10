@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from ytmusicapi.exceptions import YTMusicServerError
 
-from muse_backend.services import youtube_music as youtube_music_module
+from paraelio_backend.services import youtube_music as youtube_music_module
 from tests.conftest import make_youtube_music_service
 
 CHANNEL = "UCa1b2c3d4e5f6g7h8i9j0k1"
@@ -149,7 +149,7 @@ class TestSortedPlaylistRenewal:
         switched = _Client()
 
         def swap_then_fail(*args, **kwargs):
-            # `muse-backend setup` for another account landed while the sorted load was in flight.
+            # `paraelio-backend setup` for another account landed while the sorted load was in flight.
             svc._music = switched
             svc._client_identities[switched] = OTHER
             raise EXPIRED

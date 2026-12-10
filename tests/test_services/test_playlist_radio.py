@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from muse_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.services.youtube_music import YouTubeMusicService
 from tests.conftest import make_youtube_music_service
 
 
@@ -77,7 +77,7 @@ async def test_get_playlist_radio_empty_response_logs_warning(
     with patch.object(service, "_call", new=AsyncMock(return_value={"tracks": []})):
         import logging
 
-        with caplog.at_level(logging.WARNING, logger="muse_backend.services.youtube_music"):
+        with caplog.at_level(logging.WARNING, logger="paraelio_backend.services.youtube_music"):
             tracks = await service.get_playlist_radio("PLempty")
 
     assert tracks == []

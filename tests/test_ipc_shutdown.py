@@ -3,11 +3,11 @@
 import asyncio
 import json
 
-from muse_backend.ipc import IPCServer
+from paraelio_backend.ipc import IPCServer
 
 
 async def test_stop_cancels_inflight_request(tmp_path, monkeypatch):
-    import muse_backend.config.paths as paths
+    import paraelio_backend.config.paths as paths
 
     # Linux Unix socket paths are limited to about 108 bytes.
     sock = tmp_path.parent / f"{tmp_path.name[-4:]}-shutdown.sock"

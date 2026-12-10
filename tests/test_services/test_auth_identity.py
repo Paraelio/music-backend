@@ -1,6 +1,6 @@
 """Automatic session renewal is tied to the account recorded at setup.
 
-`muse-backend setup` records the chosen account's channel ID in account.json, bound to
+`paraelio-backend setup` records the chosen account's channel ID in account.json, bound to
 the exact auth.json it describes. Automatic renewal (try_auto_refresh, and the
 non-interactive cookies-file path) may only replace the session with the SAME
 channel ID — found in the saved browser slot or, after a browser re-order, in
@@ -22,8 +22,8 @@ from requests import Response, Session
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError
 
-from muse_backend.services.auth import AuthManager, _channel_id_from_account_menu
-from muse_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.services.auth import AuthManager, _channel_id_from_account_menu
+from paraelio_backend.services.youtube_music import YouTubeMusicService
 from tests.conftest import make_youtube_music_service
 
 ME_ID = "UCa1b2c3d4e5f6g7h8i9j0k1"
@@ -255,7 +255,7 @@ def _service_for(auth: AuthManager, channel_id: str | None):
 
 
 def _switch_session_to(auth: AuthManager, slot: str, channel_id: str) -> None:
-    """What `muse-backend setup` in another process does: new auth.json + matching record."""
+    """What `paraelio-backend setup` in another process does: new auth.json + matching record."""
     auth.auth_file.write_bytes(
         json.dumps({"cookie": "SAPISID=new", "x-goog-authuser": slot}).encode()
     )
@@ -271,7 +271,7 @@ def _make_record_strict(auth: AuthManager) -> None:
 
 
 def _real_atomic_write():
-    from muse_backend.services.auth import _atomic_write
+    from paraelio_backend.services.auth import _atomic_write
 
     return _atomic_write
 
@@ -281,8 +281,8 @@ def browser(monkeypatch):
     monkeypatch.setattr(
         AuthManager, "_detect_browser", staticmethod(lambda: ("brave", [_cookie()], [_cookie()]))
     )
-    monkeypatch.setattr("muse_backend.services.auth.sapisid_from_cookie", lambda s: "sapisid")
-    monkeypatch.setattr("muse_backend.services.auth.get_authorization", lambda s: "SAPISIDHASH x")
+    monkeypatch.setattr("paraelio_backend.services.auth.sapisid_from_cookie", lambda s: "sapisid")
+    monkeypatch.setattr("paraelio_backend.services.auth.get_authorization", lambda s: "SAPISIDHASH x")
 
 
 # ── Silent renewal ──────────────────────────────────────────────────────────
@@ -292,14 +292,14 @@ class TestSilentRenewal:
     def test_saved_slot_dead_other_account_valid_refuses(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
         before = auth._account_file.read_bytes()
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}))
 
         assert (auth.try_auto_refresh(), _saved_slot(auth)) == (False, "2")
         assert auth._account_file.read_bytes() == before
 
     def test_same_slot_now_different_account_refuses(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "0")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}))
 
         assert auth.try_auto_refresh() is False
         assert _saved_slot(auth) == "0"
@@ -309,7 +309,7 @@ class TestSilentRenewal:
     ):
         auth = _auth(tmp_path, "2")
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: OTHER}, calls))
         service = _service_for(auth, ME_ID)
 
         assert await service.rate_song("vid", "LIKE") == "auth_expired"
@@ -318,7 +318,7 @@ class TestSilentRenewal:
     async def test_same_identity_refresh_recovers_and_retries(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
         service = _service_for(auth, ME_ID)
 
         assert await service.rate_song("vid", "LIKE") == "success"
@@ -333,7 +333,7 @@ class TestSilentRenewal:
     ):
         auth = _auth(tmp_path, "2")
         lookalike = (ME_INFO, account_menu(channel_link(OTHER_ID)))
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: lookalike}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: lookalike}))
 
         assert auth.try_auto_refresh() is False
         assert _saved_slot(auth) == "2"
@@ -341,7 +341,7 @@ class TestSilentRenewal:
     def test_probe_without_channel_id_refuses(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
         no_channel = (ME_INFO, account_menu())
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: no_channel}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: no_channel}))
 
         assert auth.try_auto_refresh() is False
 
@@ -349,7 +349,7 @@ class TestSilentRenewal:
         auth = _auth(tmp_path, "2", record=None)
         _record(auth, "2", None)
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
 
         assert auth.try_auto_refresh() is False
         assert calls == {}
@@ -359,17 +359,17 @@ class TestSilentRenewal:
     ):
         auth = _auth(tmp_path, "2", record=None)
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
 
-        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
+        with caplog.at_level("WARNING", logger="paraelio_backend.services.auth"):
             assert auth.try_auto_refresh() is False
         assert calls == {}
         assert _saved_slot(auth) == "2"
-        assert "Run `muse-backend setup` once" in caplog.text
+        assert "Run `paraelio-backend setup` once" in caplog.text
 
     def test_reordered_slot_recovers_by_exact_identity(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 0: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 0: ME}))
 
         assert auth.try_auto_refresh() is True
         assert _saved_slot(auth) == "0"
@@ -381,7 +381,7 @@ class TestSilentRenewal:
     ):
         """Account recorded at slot 2 moving to slot 7 recovers within default 10 slots."""
         auth = _auth(tmp_path, "2")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 7: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 7: ME}))
 
         assert auth.try_auto_refresh() is True
         assert _saved_slot(auth) == "7"
@@ -395,7 +395,7 @@ class TestSilentRenewal:
         probe_limit = max(slots, recorded.slot + 1).
         """
         auth = _auth(tmp_path, "12")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({12: OTHER, 11: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({12: OTHER, 11: ME}))
 
         assert auth.try_auto_refresh() is True
         assert _saved_slot(auth) == "11"
@@ -407,7 +407,7 @@ class TestSilentRenewal:
     ):
         """Set up at slot 12 with `--slots 15`, then moved to slot 14: still found."""
         auth = _auth(tmp_path, "12")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({12: OTHER, 14: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({12: OTHER, 14: ME}))
 
         assert auth.try_auto_refresh() is True
         assert _saved_slot(auth) == "14"
@@ -435,7 +435,7 @@ class TestSilentRenewal:
             probed.append(int(headers["x-goog-authuser"]))
             return fake(auth_arg, user)
 
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", factory)
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", factory)
 
         assert auth.try_auto_refresh() is False
         assert probed == [int(recorded), *scanned]
@@ -443,7 +443,7 @@ class TestSilentRenewal:
     def test_ambiguous_identity_match_refuses(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "2")
         monkeypatch.setattr(
-            "muse_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 0: ME, 1: ME})
+            "paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: OTHER, 0: ME, 1: ME})
         )
 
         assert auth.try_auto_refresh() is False
@@ -453,7 +453,7 @@ class TestSilentRenewal:
         auth = _auth(tmp_path, "2", record=None)
         _record(auth, "2", ME_ID, auth_bytes=b"some other auth.json content")
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}, calls))
 
         assert auth.try_auto_refresh() is False
         assert calls == {}
@@ -465,7 +465,7 @@ class TestSilentRenewal:
     def test_malformed_record_refuses(self, tmp_path, browser, monkeypatch, content):
         auth = _auth(tmp_path, "2", record=None)
         auth._account_file.write_text(content, encoding="utf-8")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}))
 
         assert auth.try_auto_refresh() is False
 
@@ -479,10 +479,10 @@ class TestPendingCallAcrossAccountSwitch:
     ):
         auth = _auth(tmp_path, "0")  # session + record: account A
         service = _service_for(auth, ME_ID)  # the client the like is sent from
-        # `muse-backend setup` for account B lands while A's call is still pending.
+        # `paraelio-backend setup` for account B lands while A's call is still pending.
         _switch_session_to(auth, "1", OTHER_ID)
         calls: dict[int, MagicMock] = {}
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({1: OTHER}, calls))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({1: OTHER}, calls))
 
         assert await service.rate_song("vid", "LIKE") == "auth_expired"
         assert not any(c.rate_song.called for c in calls.values())
@@ -495,7 +495,7 @@ class TestPendingCallAcrossAccountSwitch:
         service = _service_for(auth, ME_ID)
         calls: dict[int, MagicMock] = {}
         monkeypatch.setattr(
-            "muse_backend.services.auth.YTMusic", _fake_youtube_music({0: ME, 1: OTHER}, calls)
+            "paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: ME, 1: OTHER}, calls)
         )
         real_refresh = auth.try_auto_refresh
 
@@ -542,7 +542,7 @@ class TestPendingCallAcrossAccountSwitch:
         self, tmp_path, browser, monkeypatch
     ):
         auth = _auth(tmp_path, "0")
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
 
         client, channel_id = auth.create_bound_client()
 
@@ -552,7 +552,7 @@ class TestPendingCallAcrossAccountSwitch:
     def test_rollback_during_construction_cannot_tag_b_client_with_a_identity(
         self, tmp_path, browser, monkeypatch
     ):
-        """A -> B -> A while the client is being built: `muse-backend setup` for B
+        """A -> B -> A while the client is being built: `paraelio-backend setup` for B
         lands, then a failed setup rolls the files back to A. The client's
         credentials and the returned identity must both come from the same
         snapshot, whatever the files do in between."""
@@ -568,7 +568,7 @@ class TestPendingCallAcrossAccountSwitch:
             auth._account_file.write_bytes(a_record)
             return MagicMock(name="client")
 
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _factory)
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _factory)
 
         _client, channel_id = auth.create_bound_client()
 
@@ -583,7 +583,7 @@ class TestPendingCallAcrossAccountSwitch:
 
     def test_bound_client_without_record_has_no_identity(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "0", record=None)
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
 
         _client, channel_id = auth.create_bound_client()
 
@@ -653,7 +653,7 @@ class TestPendingCallAcrossAccountSwitch:
 class TestSetupRecordsIdentity:
     def test_interactive_setup_records_identity(self, tmp_path, browser, monkeypatch):
         auth = _auth(tmp_path, "0", record=None)
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({1: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({1: ME}))
 
         assert auth._save_youtube_cookies([_cookie()], interactive=True) is True
         assert _saved_slot(auth) == "1"
@@ -668,7 +668,7 @@ class TestSetupRecordsIdentity:
     ):
         auth = _auth(tmp_path, "0", record=None)
         no_channel = (ME_INFO, account_menu())
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: no_channel}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: no_channel}))
 
         assert auth._save_youtube_cookies([_cookie()], interactive=True) is True
         assert "automatic session renewal is not available" in capsys.readouterr().out
@@ -679,10 +679,10 @@ class TestSetupRecordsIdentity:
     ):
         """The record is the last file written. When only that write fails the
         new auth.json is already in place: the session works, but without a
-        record describing it renewal is refused until `muse-backend setup`."""
+        record describing it renewal is refused until `paraelio-backend setup`."""
         auth = _auth(tmp_path, "0")
         _make_record_strict(auth)
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({0: ME}))
         real_atomic_write = _real_atomic_write()
 
         def _fail_record(path, *args, **kwargs):
@@ -691,8 +691,8 @@ class TestSetupRecordsIdentity:
             return real_atomic_write(path, *args, **kwargs)
 
         with (
-            patch("muse_backend.services.auth._atomic_write", side_effect=_fail_record),
-            caplog.at_level("WARNING", logger="muse_backend.services.auth"),
+            patch("paraelio_backend.services.auth._atomic_write", side_effect=_fail_record),
+            caplog.at_level("WARNING", logger="paraelio_backend.services.auth"),
         ):
             assert auth._save_youtube_cookies([_cookie()], interactive=True) is False
         assert _saved_slot(auth) == "0"
@@ -711,7 +711,7 @@ class TestSetupRecordsIdentity:
         _make_record_strict(auth)  # else step 0b rewrites the record first
         old_auth = auth.auth_file.read_bytes()
         old_record = auth._account_file.read_bytes()
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({2: ME}))
         real_atomic_write = _real_atomic_write()
 
         def _fail_auth(path, *args, **kwargs):
@@ -719,7 +719,7 @@ class TestSetupRecordsIdentity:
                 raise OSError("read-only")
             return real_atomic_write(path, *args, **kwargs)
 
-        with patch("muse_backend.services.auth._atomic_write", side_effect=_fail_auth):
+        with patch("paraelio_backend.services.auth._atomic_write", side_effect=_fail_auth):
             assert auth.try_auto_refresh() is False
         assert auth.auth_file.read_bytes() == old_auth
         assert auth._account_file.read_bytes() == old_record
@@ -772,7 +772,7 @@ class TestSetupRecordsIdentity:
         def _fake_setup(headers_raw=None, filepath=None):
             return '{"cookie": "__Secure-3PAPISID=synthetic"}'
 
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({}))
         with patch("ytmusicapi.setup", side_effect=_fake_setup):
             assert auth.setup_interactive(manual=True) is True
 
@@ -795,7 +795,7 @@ class TestSetupRecordsIdentity:
         cookies_file.write_text(
             "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc\n"
         )
-        monkeypatch.setattr("muse_backend.services.auth.YTMusic", _fake_youtube_music({}))
+        monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _fake_youtube_music({}))
 
         assert auth._refresh_from_cookies_file(cookies_file, interactive=True) is False
         assert auth.auth_file.read_bytes() == old_auth

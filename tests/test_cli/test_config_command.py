@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from click.testing import CliRunner
 
-from muse_backend.cli import main
+from paraelio_backend.cli import main
 
 
 @pytest.fixture
@@ -16,8 +16,8 @@ def isolated_config(tmp_path, monkeypatch):
     writes to the developer's real config."""
     config_dir = tmp_path / "config"
     config_file = config_dir / "config.toml"
-    monkeypatch.setattr("muse_backend.cli.CONFIG_DIR", config_dir)
-    monkeypatch.setattr("muse_backend.cli.CONFIG_FILE", config_file)
+    monkeypatch.setattr("paraelio_backend.cli.CONFIG_DIR", config_dir)
+    monkeypatch.setattr("paraelio_backend.cli.CONFIG_FILE", config_file)
     return config_dir, config_file
 
 
@@ -30,7 +30,7 @@ def _patch_subprocess(monkeypatch) -> dict[str, Any]:
         captured["kwargs"] = kwargs
         return None
 
-    monkeypatch.setattr("muse_backend.cli.subprocess.run", fake_run)
+    monkeypatch.setattr("paraelio_backend.cli.subprocess.run", fake_run)
     return captured
 
 

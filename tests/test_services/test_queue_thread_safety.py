@@ -2,7 +2,7 @@
 
 import threading
 
-from muse_backend.services.queue import QueueManager
+from paraelio_backend.services.queue import QueueManager
 
 
 def _make_track(i: int) -> dict:

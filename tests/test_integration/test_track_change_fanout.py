@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import MagicMock
 
-from muse_backend.services.player import Player, PlayerEvent
+from paraelio_backend.services.player import Player, PlayerEvent
 
 
 async def test_track_change_event_fans_out_to_all_subscribers(mock_mpv):

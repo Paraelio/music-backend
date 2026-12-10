@@ -2,7 +2,7 @@
 
 import pytest
 
-from muse_backend.services.lastfm import _SCROBBLE_MAX_SECONDS, _SCROBBLE_PERCENT, LastFMService
+from paraelio_backend.services.lastfm import _SCROBBLE_MAX_SECONDS, _SCROBBLE_PERCENT, LastFMService
 
 
 class TestLastFMInit:

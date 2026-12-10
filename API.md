@@ -1,14 +1,15 @@
 # Frontend IPC API
 
 This document describes the current local protocol implemented by
-`muse-backend`. It is usable from Qt or any language with Unix domain sockets
+`paraelio-backend`. It is usable from Qt or any language with Unix domain sockets
 and JSON. The backend has no HTTP endpoint and does not provide a
 graphical interface. The supported platform is Linux.
 
 ## Lifecycle and connection
 
-Start `muse-backend serve` in the foreground. You can authenticate from a
-client using `auth_setup` or from the terminal using `muse-backend setup`. Only one server instance can run for the same configuration.
+Start `paraelio-backend serve` in the foreground. You can authenticate from a
+client using `auth_setup` or from the terminal using `paraelio-backend setup`.
+Only one server instance can run for the same configuration.
 `Ctrl+C` and `SIGTERM` request a clean shutdown. Configuration and authentication
 use the `muse-backend` directory. A restored session is staged in the paused
 state; it plays only after a command.
@@ -47,7 +48,7 @@ change: refresh the data before retrying. An error does not imply that every
 local state change was rolled back; refresh state after a failed control action.
 Transport failure and malformed/incomplete responses must be handled separately.
 
-`muse-backend request COMMAND '{"key":"value"}'` is a CLI convenience for
+`paraelio-backend request COMMAND '{"key":"value"}'` is a CLI convenience for
 testing protocol commands. It is not necessary to spawn a process per command
 in a frontend. Starting the process and stopping it with a signal are lifecycle
 operations. The remaining CLI capabilities have IPC equivalents below.

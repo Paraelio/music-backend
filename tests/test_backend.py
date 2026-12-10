@@ -6,11 +6,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from muse_backend.backend import Backend
-from muse_backend.backend_ipc import BackendCommands
-from muse_backend.services.queue import RepeatMode
-from muse_backend.session import Session
-from muse_backend.state_changes import StateChanges
+from paraelio_backend.backend import Backend
+from paraelio_backend.backend_ipc import BackendCommands
+from paraelio_backend.services.queue import RepeatMode
+from paraelio_backend.session import Session
+from paraelio_backend.state_changes import StateChanges
 
 
 def make_backend(tmp_path):
