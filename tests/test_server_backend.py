@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from muse_backend.cli import main
-from muse_backend.server import run_server
+from paraelio_backend.cli import main
+from paraelio_backend.server import run_server
 
 
 def test_no_arguments_show_help_without_starting_services():
@@ -41,10 +41,10 @@ async def test_failed_restore_cleans_up_without_overwriting_session(tmp_path):
         restored=False, restore=AsyncMock(side_effect=RuntimeError("restore failed"))
     )
     with (
-        patch("muse_backend.server.AuthManager", return_value=auth),
-        patch("muse_backend.server.Player", return_value=player),
-        patch("muse_backend.server.Session", return_value=session),
-        patch("muse_backend.server.IPCServer", return_value=ipc),
+        patch("paraelio_backend.server.AuthManager", return_value=auth),
+        patch("paraelio_backend.server.Player", return_value=player),
+        patch("paraelio_backend.server.Session", return_value=session),
+        patch("paraelio_backend.server.IPCServer", return_value=ipc),
     ):
         with pytest.raises(RuntimeError, match="restore failed"):
             await run_server(settings)
@@ -78,16 +78,16 @@ async def test_cancelled_server_closes_resources(tmp_path):
         started.set()
 
     ipc = MagicMock(start=AsyncMock(side_effect=start), stop=AsyncMock())
-    from muse_backend.session import Session
+    from paraelio_backend.session import Session
 
     session = Session(tmp_path / "session.json")
     with (
-        patch("muse_backend.server.AuthManager", return_value=auth),
-        patch("muse_backend.server.Player", return_value=player),
-        patch("muse_backend.server.Session", return_value=session),
-        patch("muse_backend.server.IPCServer", return_value=ipc),
+        patch("paraelio_backend.server.AuthManager", return_value=auth),
+        patch("paraelio_backend.server.Player", return_value=player),
+        patch("paraelio_backend.server.Session", return_value=session),
+        patch("paraelio_backend.server.IPCServer", return_value=ipc),
         patch(
-            "muse_backend.server.HistoryManager",
+            "paraelio_backend.server.HistoryManager",
             return_value=MagicMock(init=AsyncMock(), close=AsyncMock()),
         ),
     ):
