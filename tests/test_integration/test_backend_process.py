@@ -20,12 +20,13 @@ import pytest
 from paraelio_backend.services.auth import SUPPORTED_BROWSERS
 
 
-def test_binary_contains_youtube_music_translations():
+def test_binary_contains_translations_without_backend_sources():
     executable = os.environ.get("PARAELIO_TEST_BINARY")
     if not executable:
         pytest.skip("requires a built executable")
-    readers = pytest.importorskip("PyInstaller.archive.readers")
-    archive = readers.CArchiveReader(executable)
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(executable)
     locales = importlib.resources.files("ytmusicapi").joinpath("locales")
     expected = {
         f"ytmusicapi/locales/{language.name}/LC_MESSAGES/base.mo"
@@ -33,7 +34,11 @@ def test_binary_contains_youtube_music_translations():
         if language.joinpath("LC_MESSAGES", "base.mo").is_file()
     }
     assert expected
-    assert expected <= {name.replace("\\", "/") for name in archive.toc}
+    files = {name.replace("\\", "/") for name in archive.toc}
+    assert expected <= files
+    assert not {
+        name for name in files if name.startswith("paraelio_backend/") and name.endswith(".py")
+    }
 
 
 def _request(path: Path, command: str, args: dict | None = None) -> dict:
