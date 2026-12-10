@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from muse_backend.library_ipc import dispatch_library
+from paraelio_backend.library_ipc import dispatch_library
 
 
 async def test_library_query_propagates_service_errors():
