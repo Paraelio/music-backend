@@ -8,6 +8,7 @@ from muse_backend.utils.formatting import (
     VALID_VIDEO_ID,
     build_playlist_subtitle,
     clean_shelf_title,
+    enrich_album_tracks,
     extract_artist,
     extract_duration,
     format_ago,
@@ -394,6 +395,90 @@ class TestNormalizeTracks:
     def test_set_video_id_none_when_missing(self):
         result = normalize_tracks([{"videoId": "x"}])
         assert result[0]["setVideoId"] is None
+
+
+# ── enrich_album_tracks ─────────────────────────────────────────────
+
+
+class TestEnrichAlbumTracks:
+    COVER = [
+        {"url": "http://img/small", "width": 60, "height": 60},
+        {"url": "http://img/large", "width": 1200, "height": 1200},
+    ]
+
+    def test_missing_track_thumbnails_inherit_album_cover(self):
+        album = {
+            "thumbnails": self.COVER,
+            "tracks": [
+                {"videoId": "a", "thumbnails": None},
+                {"videoId": "b"},
+                {"videoId": "c", "thumbnails": []},
+            ],
+        }
+
+        result = enrich_album_tracks(album)
+
+        assert [track["thumbnails"] for track in result["tracks"]] == [self.COVER] * 3
+
+    def test_individual_thumbnails_are_preserved(self):
+        own = [{"url": "http://img/own"}]
+        album = {
+            "thumbnails": self.COVER,
+            "tracks": [
+                {"videoId": "a", "thumbnails": own},
+                {"videoId": "b", "thumbnail": own},
+            ],
+        }
+
+        result = enrich_album_tracks(album)
+
+        assert result["tracks"][0]["thumbnails"] == own
+        assert result["tracks"][1]["thumbnail"] == own
+        assert "thumbnails" not in result["tracks"][1]
+
+    @pytest.mark.parametrize(
+        "cover",
+        [
+            None,
+            [],
+            [{"url": ""}],
+            [{"url": None}],
+            [{"width": 1200}],
+            "not-a-list",
+        ],
+    )
+    def test_tracks_are_untouched_without_a_usable_album_cover(self, cover):
+        album = {"thumbnails": cover, "tracks": [{"videoId": "a", "thumbnails": None}]}
+
+        assert enrich_album_tracks(album) is album
+
+    def test_album_without_tracks_is_unchanged(self):
+        album = {"thumbnails": self.COVER}
+
+        assert enrich_album_tracks(album) is album
+
+    def test_input_is_not_mutated(self):
+        track = {"videoId": "a", "thumbnails": None}
+        album = {"thumbnails": self.COVER, "tracks": [track]}
+
+        enrich_album_tracks(album)
+
+        assert track["thumbnails"] is None
+        assert album["tracks"][0] is track
+
+    def test_normalize_tracks_keeps_inherited_thumbnails(self):
+        album = {"thumbnails": self.COVER, "tracks": [{"videoId": "a", "thumbnails": None}]}
+
+        result = normalize_tracks(enrich_album_tracks(album)["tracks"])
+
+        assert result[0]["thumbnail_url"] == "http://img/large"
+
+    def test_normalize_tracks_leaves_thumbnail_empty_without_cover(self):
+        album = {"thumbnails": None, "tracks": [{"videoId": "a", "thumbnails": None}]}
+
+        result = normalize_tracks(enrich_album_tracks(album)["tracks"])
+
+        assert result[0]["thumbnail_url"] is None
 
 
 # ── format_ago ───────────────────────────────────────────────────────
