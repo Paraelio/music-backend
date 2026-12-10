@@ -20,8 +20,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from muse_backend.services import auth as auth_module
-from muse_backend.services.auth import AuthManager, SessionBusyError, _ProbedAccount
+from paraelio_backend.services import auth as auth_module
+from paraelio_backend.services.auth import AuthManager, SessionBusyError, _ProbedAccount
 from tests.conftest import make_youtube_music_service
 
 A_ID = "UC" + "a" * 22
@@ -35,7 +35,7 @@ _CHILD = r"""
 import sys
 from pathlib import Path
 
-from muse_backend.services.auth import _SessionLock
+from paraelio_backend.services.auth import _SessionLock
 
 lock = _SessionLock(Path(sys.argv[1]))
 lock.acquire(timeout=10)
@@ -56,7 +56,7 @@ def _no_real_browser_or_network(monkeypatch):
     def _no_network(*args, **kwargs):
         raise RuntimeError("network isolation: YTMusic constructed in a test")
 
-    monkeypatch.setattr("muse_backend.services.auth.YTMusic", _no_network)
+    monkeypatch.setattr("paraelio_backend.services.auth.YTMusic", _no_network)
 
 
 def _payload(headers: dict) -> bytes:
@@ -184,7 +184,7 @@ def test_commit_refuses_when_another_process_holds_the_lock_for_the_whole_wait(
     monkeypatch.setattr(auth_module, "_LOCK_TIMEOUT_SECONDS", 0.2)
 
     with _child_holding(mgr._lock_path) as child:
-        with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
+        with caplog.at_level("WARNING", logger="paraelio_backend.services.auth"):
             assert _commit(mgr, HEADERS_B, B) is False
         _release(child)
 
@@ -199,14 +199,14 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
 
     with _child_holding(mgr._lock_path) as child:
         # Consistent pair, lock held elsewhere: the read returns at once.
-        with patch("muse_backend.services.auth.YTMusic", side_effect=identity_client):
+        with patch("paraelio_backend.services.auth.YTMusic", side_effect=identity_client):
             client, identity = mgr.create_bound_client()
         assert (client, identity) == (HEADERS_A, A_ID)
 
         # The pair becomes inconsistent while the child still holds the lock:
         # a writer may be mid-commit, so fail closed — no client at all.
         mgr.auth_file.write_bytes(_payload(HEADERS_B))
-        with patch("muse_backend.services.auth.YTMusic") as ctor:
+        with patch("paraelio_backend.services.auth.YTMusic") as ctor:
             with pytest.raises(SessionBusyError):
                 mgr.create_bound_client()
         ctor.assert_not_called()
@@ -221,7 +221,7 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
             # An unopenable lock file proves nothing about other holders.
             os.chmod(mgr._lock_path, 0)
             try:
-                with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
+                with caplog.at_level("WARNING", logger="paraelio_backend.services.auth"):
                     with pytest.raises(SessionBusyError):
                         mgr.create_bound_client()
                 assert str(mgr._lock_path) in caplog.text
@@ -230,8 +230,8 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
         _release(child)
 
     # Lock free, same pair: a crash leftover → usable, unbound, with a warning.
-    with caplog.at_level("WARNING", logger="muse_backend.services.auth"):
-        with patch("muse_backend.services.auth.YTMusic", side_effect=identity_client):
+    with caplog.at_level("WARNING", logger="paraelio_backend.services.auth"):
+        with patch("paraelio_backend.services.auth.YTMusic", side_effect=identity_client):
             client, identity = mgr.create_bound_client()
     assert (client, identity) == (HEADERS_B, None)
     assert "does not describe the current auth.json" in caplog.text
