@@ -8,8 +8,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from muse_backend.services.offline_library import LOCAL_PREFIX
-from muse_backend.services.player import PlayerEvent
+from paraelio_backend.services.offline_library import LOCAL_PREFIX
+from paraelio_backend.services.player import PlayerEvent
 
 logger = logging.getLogger(__name__)
 
