@@ -9,10 +9,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from muse_backend.config.paths import SECURE_FILE_MODE, secure_chmod
-from muse_backend.config.settings import get_settings
-from muse_backend.services.yt_dlp_options import apply_configured_yt_dlp_options
-from muse_backend.utils.formatting import VALID_VIDEO_ID
+from paraelio_backend.config.paths import SECURE_FILE_MODE, secure_chmod
+from paraelio_backend.config.settings import get_settings
+from paraelio_backend.services.yt_dlp_options import apply_configured_yt_dlp_options
+from paraelio_backend.utils.formatting import VALID_VIDEO_ID
 
 logger = logging.getLogger(__name__)
 
