@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from muse_backend.config.settings import Settings, get_settings
+from paraelio_backend.config.settings import Settings, get_settings
 
 __all__ = ["Settings", "get_settings"]
