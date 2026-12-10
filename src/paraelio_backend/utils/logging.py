@@ -1,6 +1,6 @@
-"""File-based logging setup for muse-backend.
+"""File-based logging setup for paraelio-backend.
 
-Why this exists: muse-backend runs inside Textual's alt-screen, which hides
+Why this exists: paraelio-backend runs inside Textual's alt-screen, which hides
 stderr.  Calling logging.basicConfig() (which targets stderr by default)
 means every logger.* call is silently lost — making bug reports
 unactionable.  This module routes logs to a rotating file under
@@ -79,14 +79,14 @@ def _crash_metadata_header(label: str) -> str:
     """Build the self-identifying header prepended to every crash file.
 
     Records the app version, time, Python, and platform so a crash file is
-    interpretable on its own and ``muse-backend doctor`` can tell whether a crash
+    interpretable on its own and ``paraelio-backend doctor`` can tell whether a crash
     predates the running build — otherwise a stale, already-fixed crash log
     reads as a live bug (the #89 ANSI-theme crash log did exactly that).
     """
     import platform
 
     try:
-        from muse_backend import __version__
+        from paraelio_backend import __version__
     except Exception:
         __version__ = "unknown"
     return (
@@ -105,7 +105,7 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
     Module-level so any code path that catches an exception that would
     otherwise be silently swallowed (notably ``App._handle_exception`` —
     Textual's worker/render error path which bypasses ``sys.excepthook``)
-    can persist it for later inspection via ``muse-backend doctor``.
+    can persist it for later inspection via ``paraelio-backend doctor``.
 
     Returns the written path, or None if writing failed.
 
@@ -117,7 +117,7 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
     global _crash_dir
     if _crash_dir is None:
         try:
-            from muse_backend.config.paths import CRASH_DIR
+            from paraelio_backend.config.paths import CRASH_DIR
 
             CRASH_DIR.mkdir(parents=True, exist_ok=True)
             _crash_dir = CRASH_DIR
@@ -282,7 +282,7 @@ def get_recent_crash(crash_dir: Path) -> tuple[Path, str] | None:
 def list_active_hooks() -> str:
     """Return a human-readable summary of which crash hooks are installed.
 
-    Used by muse-backend doctor's 'Active hooks' section as a sanity check —
+    Used by paraelio-backend doctor's 'Active hooks' section as a sanity check —
     if any hook reports 'default (unhooked)' when music is running, the
     diagnostic story is broken and finalisation/fatal-signal failures
     will be invisible.
