@@ -4,8 +4,8 @@
 
 - This repository is a local, interface-independent YouTube Music backend. Keep
   playback and account logic independent of any particular frontend or toolkit.
-- The public process and executable are named `muse-backend`; the Python package
-  is `muse_backend`. Preserve existing configuration and cache data when changing
+- The public process and executable are named `paraelio-backend`; the Python package
+  is `paraelio_backend`. Preserve existing configuration and cache data when changing
   their paths, and never overwrite user data.
 - Linux is the supported platform.
 - Keep the original license. Do not restore the removed TUI, its dependencies,
@@ -30,7 +30,7 @@
 
 ## Architecture
 
-- `src/muse_backend/cli.py`: CLI and process entry points; `server.py`: service
+- `src/paraelio_backend/cli.py`: CLI and process entry points; `server.py`: service
   lifecycle and cleanup.
 - `backend.py`, `session.py`, and `services/queue.py`: playback coordination,
   persisted state, and queue behavior. `services/player.py` owns libmpv.
