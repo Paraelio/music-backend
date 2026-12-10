@@ -187,9 +187,10 @@ PARAELIO_TEST_BINARY="$PWD/dist/paraelio-backend" \
   python -m pytest -q tests/test_integration/test_backend_process.py
 ```
 
-The test also checks that the executable contains the installed translation
-catalogs. Report the actual test results and skipped tests; a successful source
-test does not by itself validate a rebuilt executable or another platform.
+The test checks that the executable contains the installed translation catalogs
+without bundling raw backend source files. Report the actual test results and
+skipped tests; a successful source test does not by itself validate a rebuilt
+executable or another platform.
 
 Paraelio Music v1.6.10 expects `muse-backend, version …` during update
 verification. The new standalone binary emits that compatibility string only
