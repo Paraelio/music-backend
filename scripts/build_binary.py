@@ -24,7 +24,8 @@ def main() -> None:
             "paraelio-backend",
             "--exclude-module",
             "PIL",
-            "--collect-all",
+            # Collect backend modules as bytecode, without shipping raw source files.
+            "--collect-submodules",
             "paraelio_backend",
             "--collect-data",
             "ytmusicapi",
