@@ -14,8 +14,8 @@ from threading import Event
 from time import monotonic
 from typing import Callable
 
-from muse_backend.services import commons_audio
-from muse_backend.services.commons_audio import DownloadError
+from paraelio_backend.services import commons_audio
+from paraelio_backend.services.commons_audio import DownloadError
 
 logger = logging.getLogger(__name__)
 
