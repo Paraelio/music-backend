@@ -18,7 +18,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from muse_backend.config.paths import PID_FILE, secure_chmod
+from paraelio_backend.config.paths import PID_FILE, secure_chmod
 
 logger = logging.getLogger(__name__)
 
@@ -128,11 +128,16 @@ def _cmdline_of(pid: int) -> list[str] | None:
 
 
 def _looks_like_backend(argv: list[str]) -> bool:
-    return any(Path(arg).name == "muse-backend" or "muse_backend" in arg for arg in argv)
+    return any(
+        Path(arg).name in {"paraelio-backend", "muse-backend"}
+        or "paraelio_backend" in arg
+        or "muse_backend" in arg
+        for arg in argv
+    )
 
 
 def _is_backend_process(pid: int) -> bool:
-    """Whether the live *pid* actually looks like a muse-backend process.
+    """Whether the live *pid* actually looks like a paraelio-backend process.
 
     Unknown (cmdline unavailable) counts as ours — see ``_looks_like_backend``.
     """
@@ -168,7 +173,7 @@ def _unlink_pid_if_still(expected_raw: str) -> bool:
 
 
 def get_running_pid() -> int | None:
-    """Return the PID of the live muse-backend process, or None.
+    """Return the PID of the live paraelio-backend process, or None.
 
     Cleans up the stale PID file when the
     recorded process is dead — or when its PID was recycled by an unrelated
@@ -205,7 +210,7 @@ def try_claim_pid() -> int | None:
 
     Returns None when the claim succeeded (this process is now the
     recorded instance). Returns the other instance's PID when a live
-    muse-backend already holds the file. Stale files are cleaned up and
+    paraelio-backend already holds the file. Stale files are cleaned up and
     re-claimed.
 
     The claim publishes the file with its PID content in one atomic step
@@ -318,7 +323,7 @@ class IPCServer:
         self._clients: set[asyncio.Task[Any]] = set()
 
     async def start(self) -> None:
-        from muse_backend.config.paths import SOCKET_PATH
+        from paraelio_backend.config.paths import SOCKET_PATH
 
         # Remove stale socket.
         SOCKET_PATH.unlink(missing_ok=True)
@@ -348,7 +353,7 @@ class IPCServer:
             await self._server.wait_closed()
             self._server = None
 
-        from muse_backend.config.paths import SOCKET_PATH
+        from paraelio_backend.config.paths import SOCKET_PATH
 
         SOCKET_PATH.unlink(missing_ok=True)
 
@@ -478,7 +483,7 @@ def _ipc_request_unix(
     args: dict[str, Any] | None,
     timeout: float,
 ) -> dict[str, Any]:
-    from muse_backend.config.paths import SOCKET_PATH
+    from paraelio_backend.config.paths import SOCKET_PATH
 
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sock.settimeout(timeout)
