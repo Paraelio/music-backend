@@ -94,7 +94,7 @@ def _mpris_status() -> str:
         "MPRIS: UNAVAILABLE — dbus-fast is missing or failed to load (it's a "
         "Linux core dependency, so this install is broken/partial; an "
         "incompatible dbus-fast build logs the failure to muse-backend.log — see the "
-        "recent-errors section below). Reinstall Paraelio Backend from its private "
+        "recent-errors section below). Reinstall Paraelio Backend from its source "
         "checkout, or install dbus-fast."
     )
 
