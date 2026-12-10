@@ -1,4 +1,4 @@
-"""Discord Rich Presence integration for muse-backend.
+"""Discord Rich Presence integration for paraelio-backend.
 
 Shows the currently playing track in the user's Discord status.
 Requires the optional `pypresence` package.
