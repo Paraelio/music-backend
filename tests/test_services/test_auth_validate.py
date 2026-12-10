@@ -15,7 +15,7 @@ import pytest
 import requests.exceptions
 from click.testing import CliRunner
 
-from muse_backend.services.auth import AuthManager
+from paraelio_backend.services.auth import AuthManager
 
 # ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -158,7 +158,7 @@ class TestValidate:
 
 
 class TestSetupCLI:
-    """Test the `muse-backend setup` CLI command's error handling paths.
+    """Test the `paraelio-backend setup` CLI command's error handling paths.
 
     These reproduce the exact user-reported scenarios.
     """
@@ -168,8 +168,8 @@ class TestSetupCLI:
         return CliRunner()
 
     def _invoke_setup(self, runner, monkeypatch, validate_side_effect):
-        """Run `muse-backend setup` with mocked auth, returning the CLI result."""
-        from muse_backend.cli import main
+        """Run `paraelio-backend setup` with mocked auth, returning the CLI result."""
+        from paraelio_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = False
@@ -180,14 +180,14 @@ class TestSetupCLI:
         else:
             mock_auth.validate.return_value = validate_side_effect
 
-        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("paraelio_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("paraelio_backend.cli.get_settings", lambda: mock_settings)
 
         return runner.invoke(main, ["setup"])
 
@@ -201,7 +201,7 @@ class TestSetupCLI:
         result = self._invoke_setup(runner, monkeypatch, validate_side_effect=False)
         assert result.exit_code == 0
         assert "cookies were saved and may still work" in result.output
-        assert "muse-backend setup --manual" in result.output
+        assert "paraelio-backend setup --manual" in result.output
 
     def test_connection_error_no_crash(self, runner, monkeypatch):
         """Void Linux scenario: ConnectionError during validation must not crash."""
@@ -212,7 +212,7 @@ class TestSetupCLI:
         )
         assert result.exit_code == 0
         assert "Could not reach YouTube Music servers" in result.output
-        assert "try `muse-backend serve`" in result.output
+        assert "try `paraelio-backend serve`" in result.output
         # Must NOT contain a traceback
         assert "Traceback" not in result.output
 
@@ -229,20 +229,20 @@ class TestSetupCLI:
 
     def test_setup_failure_exits_with_error(self, runner, monkeypatch):
         """If setup_interactive() itself fails, we exit before validate."""
-        from muse_backend.cli import main
+        from paraelio_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = False
         mock_auth.setup_interactive.return_value = False
 
-        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("paraelio_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("paraelio_backend.cli.get_settings", lambda: mock_settings)
 
         result = runner.invoke(main, ["setup"])
         assert result.exit_code != 0
@@ -250,19 +250,19 @@ class TestSetupCLI:
 
     def test_reauth_prompt_decline(self, runner, monkeypatch):
         """User declines re-authentication."""
-        from muse_backend.cli import main
+        from paraelio_backend.cli import main
 
         mock_auth = MagicMock(spec=AuthManager)
         mock_auth.is_authenticated.return_value = True
 
-        monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: mock_auth)
+        monkeypatch.setattr("paraelio_backend.cli.AuthManager", lambda **kwargs: mock_auth)
         mock_settings = MagicMock()
         mock_settings.yt_dlp.cookies_file = None
         mock_settings.logging.level = "WARNING"
         mock_settings.logging.max_bytes = 5 * 1024 * 1024
         mock_settings.logging.backup_count = 3
         mock_settings.logging.keep_crashes = 10
-        monkeypatch.setattr("muse_backend.cli.get_settings", lambda: mock_settings)
+        monkeypatch.setattr("paraelio_backend.cli.get_settings", lambda: mock_settings)
 
         result = runner.invoke(main, ["setup"], input="N\n")
         assert result.exit_code == 0
