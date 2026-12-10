@@ -2,7 +2,7 @@
 
 yt-dlp infers the Chromium cookie keyring from the desktop environment. On
 desktops it reports as unknown (Hyprland/omarchy, Sway/i3, ...) it picks
-BASICTEXT and silently decrypts nothing, so muse-backend retries the concrete
+BASICTEXT and silently decrypts nothing, so paraelio-backend retries the concrete
 keyring backends. These tests pin that behaviour without touching a real
 browser profile.
 """
@@ -12,7 +12,7 @@ import time
 from http.cookiejar import Cookie
 from unittest.mock import MagicMock
 
-from muse_backend.services.auth import _extract_browser_jar, _has_youtube_auth_cookies
+from paraelio_backend.services.auth import _extract_browser_jar, _has_youtube_auth_cookies
 
 
 def _cookie(domain=".youtube.com", name="__Secure-3PAPISID", value="token", expires=None):
