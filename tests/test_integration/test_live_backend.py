@@ -14,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-_AUTH_FILE = os.environ.get("MUSE_LIVE_AUTH_FILE")
+_AUTH_FILE = os.environ.get("PARAELIO_LIVE_AUTH_FILE")
 _ENTRY = """
-from muse_backend.services import player as player_module
+from paraelio_backend.services import player as player_module
 original = player_module.mpv.MPV
 def null_audio(*args, **kwargs):
     return original(*args, ao="null", **kwargs)
 player_module.mpv.MPV = null_audio
-from muse_backend.cli import main
+from paraelio_backend.cli import main
 main()
 """
 
