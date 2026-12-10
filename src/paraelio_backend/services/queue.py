@@ -6,7 +6,7 @@ import logging
 import random
 import threading
 
-from muse_backend.utils.compat import StrEnum, auto
+from paraelio_backend.utils.compat import StrEnum, auto
 
 logger = logging.getLogger(__name__)
 
