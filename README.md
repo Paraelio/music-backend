@@ -9,8 +9,8 @@ changes are in [CHANGELOG.md](CHANGELOG.md) and agent instructions are in
 
 ## Install and run
 
-Install Python 3.10 or later and the system `libmpv` library. From an
-authorized checkout of the private `Paraelio/music-backend` repository,
+Install Python 3.10 or later and the system `libmpv` library. From a
+[Paraelio/music-backend](https://github.com/Paraelio/music-backend) checkout,
 create a virtual environment and install the package.
 
 ```sh

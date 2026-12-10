@@ -195,7 +195,7 @@ executable or another platform.
 Paraelio Music v1.6.10 expects `muse-backend, version …` during update
 verification. The new standalone binary emits that compatibility string only
 when run under the old filename. The canonical executable is `paraelio-backend`.
-The private backend is built from a pinned source revision for Paraelio Music;
+The backend is built from a pinned source revision for Paraelio Music;
 there is no public package update endpoint.
 
 ## Troubleshooting
