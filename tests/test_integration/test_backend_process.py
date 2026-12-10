@@ -11,16 +11,17 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import pytest
 
-from muse_backend.services.auth import SUPPORTED_BROWSERS
+from paraelio_backend.services.auth import SUPPORTED_BROWSERS
 
 
 def test_binary_contains_youtube_music_translations():
-    executable = os.environ.get("MUSE_TEST_BINARY")
+    executable = os.environ.get("PARAELIO_TEST_BINARY")
     if not executable:
         pytest.skip("requires a built executable")
     readers = pytest.importorskip("PyInstaller.archive.readers")
@@ -51,8 +52,8 @@ def _request(path: Path, command: str, args: dict | None = None) -> dict:
 
 def _run_child(config: Path, runtime: Path, detached: bool) -> None:
     socket_path = runtime / "muse-backend.sock"
-    executable = os.environ.get("MUSE_TEST_BINARY")
-    command = [executable] if executable else [sys.executable, "-m", "muse_backend"]
+    executable = os.environ.get("PARAELIO_TEST_BINARY")
+    command = [executable] if executable else [sys.executable, "-m", "paraelio_backend"]
     process = subprocess.Popen([*command, "serve"])
     try:
         deadline = time.monotonic() + 15
@@ -208,9 +209,6 @@ def _run_child(config: Path, runtime: Path, detached: bool) -> None:
 def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
     config = tmp_path / "config"
     cache = tmp_path / "cache"
-    # Keep the Unix socket below the OS path-length limit.
-    runtime = Path.cwd() / ".test-tmp" / f"runtime-{os.getpid()}"
-    runtime.mkdir(parents=True, exist_ok=True)
     app_config = config / "muse-backend"
     app_config.mkdir(parents=True)
     if not detached:
@@ -229,27 +227,28 @@ def test_foreground_server_over_real_ipc_and_mpris(tmp_path, detached):
             }
         )
     )
-    env = {
-        **os.environ,
-        "XDG_CONFIG_HOME": str(config),
-        "XDG_CACHE_HOME": str(cache),
-        "XDG_RUNTIME_DIR": str(runtime),
-    }
-    subprocess.run(
-        [
-            "dbus-run-session",
-            "--",
-            sys.executable,
-            __file__,
-            "--child",
-            str(config),
-            str(runtime),
-            str(detached),
-        ],
-        env=env,
-        timeout=30,
-        check=True,
-    )
+    # A deep checkout path can exceed the Unix socket length limit.
+    with tempfile.TemporaryDirectory(prefix="paraelio-ipc-") as runtime:
+        subprocess.run(
+            [
+                "dbus-run-session",
+                "--",
+                sys.executable,
+                __file__,
+                "--child",
+                str(config),
+                runtime,
+                str(detached),
+            ],
+            env={
+                **os.environ,
+                "XDG_CONFIG_HOME": str(config),
+                "XDG_CACHE_HOME": str(cache),
+                "XDG_RUNTIME_DIR": runtime,
+            },
+            timeout=30,
+            check=True,
+        )
 
 
 if __name__ == "__main__" and sys.argv[1] == "--child":
