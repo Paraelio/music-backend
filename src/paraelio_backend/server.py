@@ -7,26 +7,26 @@ import logging
 import signal
 from typing import Any
 
-from muse_backend.admin_ipc import AdminCommands
-from muse_backend.backend import Backend
-from muse_backend.backend_ipc import BackendCommands
-from muse_backend.backend_mpris import BackendMPRIS
-from muse_backend.config.paths import OFFLINE_DIR
-from muse_backend.ipc import IPCServer
-from muse_backend.playback_history import PlaybackHistory
-from muse_backend.playback_integrations import PlaybackIntegrations
-from muse_backend.services.auth import AuthManager
-from muse_backend.services.cache import CacheManager
-from muse_backend.services.discord_rpc import DiscordRPC
-from muse_backend.services.history import HistoryManager
-from muse_backend.services.lastfm import LastFMService
-from muse_backend.services.mpris import MPRISService
-from muse_backend.services.offline_library import OfflineLibrary
-from muse_backend.services.player import Player
-from muse_backend.services.stream import StreamResolver
-from muse_backend.services.youtube_music import YouTubeMusicService
-from muse_backend.session import Session
-from muse_backend.state_changes import StateChanges
+from paraelio_backend.admin_ipc import AdminCommands
+from paraelio_backend.backend import Backend
+from paraelio_backend.backend_ipc import BackendCommands
+from paraelio_backend.backend_mpris import BackendMPRIS
+from paraelio_backend.config.paths import OFFLINE_DIR
+from paraelio_backend.ipc import IPCServer
+from paraelio_backend.playback_history import PlaybackHistory
+from paraelio_backend.playback_integrations import PlaybackIntegrations
+from paraelio_backend.services.auth import AuthManager
+from paraelio_backend.services.cache import CacheManager
+from paraelio_backend.services.discord_rpc import DiscordRPC
+from paraelio_backend.services.history import HistoryManager
+from paraelio_backend.services.lastfm import LastFMService
+from paraelio_backend.services.mpris import MPRISService
+from paraelio_backend.services.offline_library import OfflineLibrary
+from paraelio_backend.services.player import Player
+from paraelio_backend.services.stream import StreamResolver
+from paraelio_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.session import Session
+from paraelio_backend.state_changes import StateChanges
 
 logger = logging.getLogger(__name__)
 
