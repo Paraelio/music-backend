@@ -4,7 +4,7 @@ requires = ["hatchling>=1.14"]
 build-backend = "hatchling.build"
 
 [project]
-name = "muse-backend"
+name = "paraelio-backend"
 dynamic = ["version"]
 description = "A local YouTube Music playback backend"
 readme = "README.md"
@@ -81,7 +81,7 @@ binary = [
 ]
 
 [project.scripts]
-muse-backend = "muse_backend.cli:main"
+paraelio-backend = "paraelio_backend.cli:run"
 
 [tool.hatch.build]
 exclude = ["**/*.local.md"]
@@ -92,7 +92,7 @@ exclude = ["**/*.local.md"]
 # tests/test_packaging reports untracked files inside them.
 [tool.hatch.build.targets.sdist]
 only-include = [
-    "src/muse_backend",
+    "src/paraelio_backend",
     "tests",
     "scripts",
     "README.md",
@@ -103,10 +103,10 @@ only-include = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/muse_backend"]
+packages = ["src/paraelio_backend"]
 
 [tool.hatch.version]
-path = "src/muse_backend/__init__.py"
+path = "src/paraelio_backend/__init__.py"
 
 [tool.ruff]
 target-version = "py310"
@@ -117,14 +117,14 @@ select = ["E", "F", "I", "N", "W"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/muse_backend/services/mpris.py" = ["N802", "N803", "F821", "F722"]
+"src/paraelio_backend/services/mpris.py" = ["N802", "N803", "F821", "F722"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
-source = ["muse_backend"]
+source = ["paraelio_backend"]
 
 [tool.coverage.report]
 fail_under = 47
@@ -135,7 +135,7 @@ exclude_lines = [
     "if TYPE_CHECKING:",
 ]
 omit = [
-    "src/muse_backend/__main__.py",
+    "src/paraelio_backend/__main__.py",
 ]
 
 [tool.pyright]
