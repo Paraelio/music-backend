@@ -11,7 +11,7 @@ still works when bidi_mode="reorder" is explicitly set.
 
 import pytest
 
-from muse_backend.utils.bidi import (
+from paraelio_backend.utils.bidi import (
     FSI,
     PDI,
     _do_reorder,
