@@ -7,18 +7,18 @@ import pytest
 
 class TestChartRegions:
     def test_module_imports(self):
-        from muse_backend.services import regions
+        from paraelio_backend.services import regions
 
         assert hasattr(regions, "CHART_REGIONS")
 
     def test_regions_is_tuple_of_pairs(self):
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         assert isinstance(CHART_REGIONS, tuple)
         assert all(isinstance(item, tuple) and len(item) == 2 for item in CHART_REGIONS)
 
     def test_codes_are_uppercase_2char(self):
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         for code, name in CHART_REGIONS:
             assert isinstance(code, str)
@@ -27,27 +27,27 @@ class TestChartRegions:
             assert len(code) == 2, f"non-2-char code: {code!r}"
 
     def test_names_non_empty(self):
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         for code, name in CHART_REGIONS:
             assert name.strip(), f"empty name for code {code!r}"
 
     def test_no_duplicate_codes(self):
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         codes = [c for c, _ in CHART_REGIONS]
         assert len(codes) == len(set(codes)), "duplicate codes present"
 
     def test_us_present(self):
         """US is the default region in settings; must always be available."""
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         codes = [c for c, _ in CHART_REGIONS]
         assert "US" in codes
 
     def test_global_first_then_alphabetical(self):
         """Global ("ZZ") sits at position 0 as the default; rest alphabetical."""
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         assert CHART_REGIONS[0] == ("ZZ", "Global")
         rest = [name for _, name in CHART_REGIONS[1:]]
@@ -56,13 +56,13 @@ class TestChartRegions:
     def test_minimum_size(self):
         """YouTube's advertised list is 62 codes (including ZZ = Global);
         we add 6 historically-supported ones outside that list. Total ≥ 60."""
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         assert len(CHART_REGIONS) >= 60
 
     def test_spain_present(self):
         """Spain was reported missing in issue #73 (user tried locale-style ES-ES)."""
-        from muse_backend.services.regions import CHART_REGIONS
+        from paraelio_backend.services.regions import CHART_REGIONS
 
         codes = [c for c, _ in CHART_REGIONS]
         assert "ES" in codes
@@ -70,20 +70,20 @@ class TestChartRegions:
 
 class TestNormaliseRegion:
     def test_two_letter_passthrough(self):
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("ES") == "ES"
         assert normalise_region("US") == "US"
 
     def test_lowercase_uppercased(self):
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("es") == "ES"
         assert normalise_region("gb") == "GB"
 
     def test_locale_dash_stripped(self):
         """Locale territory, not language, determines the chart region."""
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("ES-ES") == "ES"
         assert normalise_region("ES-MX") == "MX"
@@ -91,7 +91,7 @@ class TestNormaliseRegion:
 
     def test_locale_underscore_stripped(self):
         """es_ES (POSIX locale) → ES."""
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("es_ES") == "ES"
         assert normalise_region("en_GB") == "GB"
@@ -104,7 +104,7 @@ class TestNormaliseRegion:
         youtube_music_service._music.get_charts.assert_called_once_with(country="GB")
 
     def test_existing_bare_values_are_preserved(self):
-        from muse_backend.services.regions import CHART_REGIONS, normalise_region
+        from paraelio_backend.services.regions import CHART_REGIONS, normalise_region
 
         for code, name in CHART_REGIONS:
             assert normalise_region(code.lower()) == code
@@ -113,11 +113,11 @@ class TestNormaliseRegion:
         assert normalise_region("  ") == ""
 
     def test_whitespace_trimmed(self):
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("  es-ES  ") == "ES"
 
     def test_empty_returns_empty(self):
-        from muse_backend.services.regions import normalise_region
+        from paraelio_backend.services.regions import normalise_region
 
         assert normalise_region("") == ""
