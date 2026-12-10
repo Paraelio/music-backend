@@ -11,12 +11,12 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from muse_backend.config.settings import get_settings
-from muse_backend.services.yt_dlp_options import (
+from paraelio_backend.config.settings import get_settings
+from paraelio_backend.services.yt_dlp_options import (
     apply_configured_yt_dlp_options,
     normalize_cookiefile,
 )
-from muse_backend.utils.formatting import VALID_VIDEO_ID
+from paraelio_backend.utils.formatting import VALID_VIDEO_ID
 
 logger = logging.getLogger(__name__)
 
@@ -42,13 +42,13 @@ def _detect_stream_cookies() -> str | None:
     """Return the AuthManager-written stream cookiejar path if present, else None.
 
     AuthManager (services/auth.py) is the only component that ever decrypts
-    browser cookies — during `muse-backend setup` or a validate()-triggered
+    browser cookies — during `paraelio-backend setup` or a validate()-triggered
     try_auto_refresh(). This function never triggers extraction itself; if
     the file doesn't exist (e.g. extraction failed, or extraction hasn't
     happened yet), resolution proceeds without cookies rather than
     decrypting independently.
     """
-    from muse_backend.config.paths import STREAM_COOKIES_FILE
+    from paraelio_backend.config.paths import STREAM_COOKIES_FILE
 
     return str(STREAM_COOKIES_FILE) if STREAM_COOKIES_FILE.exists() else None
 
@@ -59,7 +59,7 @@ def _detect_session_record() -> tuple[str, str] | None:
     auth.read_vouched_stream_jar). No existence check: a missing file is
     part of what the check decides on. Tests point this at a scratch pair.
     """
-    from muse_backend.config.paths import ACCOUNT_FILE, AUTH_FILE
+    from paraelio_backend.config.paths import ACCOUNT_FILE, AUTH_FILE
 
     return str(AUTH_FILE), str(ACCOUNT_FILE)
 
@@ -73,7 +73,7 @@ def _session_cookiejar_signature() -> tuple[Any, ...] | None:
     by default) and no explicit ``[yt_dlp] cookies_file`` is configured (that
     file is the user's own and goes through yt-dlp's ``cookiefile``), or when
     the jar file doesn't exist. Compared on every _get_ydl() call so a change
-    to ANY of the three files — a jar rewritten by ``muse-backend setup`` or a
+    to ANY of the three files — a jar rewritten by ``paraelio-backend setup`` or a
     mid-session auto-refresh, but also an auth.json or account.json replaced
     on its own — rebuilds the instance and reruns the vouching check instead
     of the cached YoutubeDL instance keeping cookies it may no longer use.
@@ -84,7 +84,7 @@ def _session_cookiejar_signature() -> tuple[Any, ...] | None:
     path = _detect_stream_cookies()
     if path is None:
         return None
-    from muse_backend.services.auth import file_signature
+    from paraelio_backend.services.auth import file_signature
 
     session = _detect_session_record()
     auth_path, record_path = session if session is not None else (None, None)
@@ -232,7 +232,7 @@ class StreamResolver:
         The jar is loaded into the instance's cookiejar rather than passed as
         ``cookiefile``: YoutubeDL.close() writes ``cookiefile`` back to disk
         from memory, so a discarded instance closing later (quality change,
-        failure reset) would overwrite a jar that ``muse-backend setup`` or a session
+        failure reset) would overwrite a jar that ``paraelio-backend setup`` or a session
         refresh had just replaced. Loaded this way the file is read-only to
         yt-dlp. A user-configured ``[yt_dlp] cookies_file`` still goes
         through ``cookiefile`` — that file is theirs, and write-back is
@@ -252,7 +252,7 @@ class StreamResolver:
         ydl = yt_dlp.YoutubeDL(opts)  # type: ignore[arg-type]
         sig = _session_cookiejar_signature()
         if sig is not None:
-            from muse_backend.services.auth import read_vouched_stream_jar
+            from paraelio_backend.services.auth import read_vouched_stream_jar
 
             vouched = read_vouched_stream_jar(sig[0], _detect_session_record())
             sig = vouched.signature
@@ -297,7 +297,7 @@ class StreamResolver:
                         self._active_resolves += 1
                         return self._ydl
                     # The jar file changed since this instance loaded it
-                    # (muse-backend setup / auto-refresh wrote a new one): drop the
+                    # (paraelio-backend setup / auto-refresh wrote a new one): drop the
                     # instance so the rebuild below loads the new cookies.
                     self._discard_ydl_locked()
                 generation = self._ydl_generation
@@ -428,7 +428,7 @@ class StreamResolver:
             if _session_cookiejar_signature() is not None and re.search(
                 r"sign in|login_required|confirm you", str(exc), re.I
             ):
-                hint = " (stream cookiejar may be stale/revoked — try `muse-backend setup` to refresh it)"
+                hint = " (stream cookiejar may be stale/revoked — try `paraelio-backend setup` to refresh it)"
             logger.warning(
                 "yt-dlp download error for video_id=%s (attempt %d): %s%s",
                 video_id,
