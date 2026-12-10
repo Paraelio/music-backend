@@ -8,14 +8,14 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, get_type_hints
 
-from muse_backend.config.paths import CACHE_DB, CONFIG_FILE, HISTORY_DB
-from muse_backend.config.settings import (
+from paraelio_backend.config.paths import CACHE_DB, CONFIG_FILE, HISTORY_DB
+from paraelio_backend.config.settings import (
     SECTION_MAP,
     Settings,
     _value_matches_type,
 )
-from muse_backend.services.cache import CacheManager
-from muse_backend.utils.formatting import format_size
+from paraelio_backend.services.cache import CacheManager
+from paraelio_backend.utils.formatting import format_size
 
 _HISTORY_SQL = {
     "history": "SELECT * FROM play_history ORDER BY played_at DESC LIMIT ?",
