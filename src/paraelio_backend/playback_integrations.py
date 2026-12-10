@@ -6,7 +6,7 @@ import asyncio
 import logging
 from typing import Any
 
-from muse_backend.services.player import PlayerEvent
+from paraelio_backend.services.player import PlayerEvent
 
 logger = logging.getLogger(__name__)
 
