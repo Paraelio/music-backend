@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from muse_backend.services.download import DownloadResult, DownloadService
+from paraelio_backend.services.download import DownloadResult, DownloadService
 
 
 class TestDownloadResult:
