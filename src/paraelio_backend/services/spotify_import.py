@@ -24,9 +24,9 @@ except ImportError:
 
 from pathlib import Path
 
-from muse_backend.config.paths import CONFIG_DIR, SECURE_FILE_MODE, SPOTIFY_CREDS_FILE
-from muse_backend.services.auth import AuthManager
-from muse_backend.utils.formatting import (
+from paraelio_backend.config.paths import CONFIG_DIR, SECURE_FILE_MODE, SPOTIFY_CREDS_FILE
+from paraelio_backend.services.auth import AuthManager
+from paraelio_backend.utils.formatting import (
     VALID_VIDEO_ID,
     extract_artist,
     extract_duration,
@@ -228,7 +228,8 @@ def _fuzzy_score(spotify_track: dict, music_track: dict) -> int:
     """Compute a fuzzy match score between a Spotify track and a MUSIC result."""
     if not _HAS_SPOTIFY_DEPS:
         raise ImportError(
-            "thefuzz is required for Spotify playlist import. Install with: pip install 'muse-backend[spotify]'"
+            "thefuzz is required for Spotify playlist import. From the backend checkout, "
+            "run: pip install '.[spotify]'"
         )
 
     sp_title = spotify_track.get("name", "").lower()
@@ -295,7 +296,7 @@ def match_tracks(
     """Search MUSIC for each Spotify track and categorize matches."""
     if not _HAS_SPOTIFY_DEPS:
         click.echo(
-            "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
+            "From the backend checkout, install the Spotify extra with: pip install '.[spotify]'"
         )
         return []
 
@@ -367,7 +368,7 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
     """Orchestrate the full interactive Spotify → MUSIC import flow."""
     if not _HAS_SPOTIFY_DEPS:
         click.echo(
-            "Spotify import requires extra dependencies: pip install 'muse-backend[spotify]'"
+            "From the backend checkout, install the Spotify extra with: pip install '.[spotify]'"
         )
         return
     console = Console()  # type: ignore[possibly-unbound]
@@ -395,7 +396,7 @@ def run_import(spotify_url: str, auth_file: Path) -> None:
 
     # Step 2: Initialize MUSIC client.
     try:
-        from muse_backend.config.settings import get_settings
+        from paraelio_backend.config.settings import get_settings
 
         brand_account = get_settings().general.brand_account_id or None
         youtube_music = AuthManager(auth_file=auth_file).create_youtube_music_client(
