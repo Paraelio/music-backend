@@ -7,9 +7,9 @@ from threading import Event
 
 import pytest
 
-from muse_backend.services import commons_audio, offline_library
-from muse_backend.services.commons_audio import DownloadError
-from muse_backend.services.offline_library import OfflineLibrary
+from paraelio_backend.services import commons_audio, offline_library
+from paraelio_backend.services.commons_audio import DownloadError
+from paraelio_backend.services.offline_library import OfflineLibrary
 
 PAGE = "https://commons.wikimedia.org/wiki/File:Example.ogg"
 MEDIA = "https://upload.wikimedia.org/wikipedia/commons/a/aa/Example.ogg"
