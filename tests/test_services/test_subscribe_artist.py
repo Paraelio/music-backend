@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from muse_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.services.youtube_music import YouTubeMusicService
 
 
 async def test_subscribe_artist_success(youtube_music_service: YouTubeMusicService):
