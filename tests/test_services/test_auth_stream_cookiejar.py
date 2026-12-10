@@ -26,15 +26,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from muse_backend.config.paths import SECURE_FILE_MODE
-from muse_backend.services.auth import (
+from paraelio_backend.config.paths import SECURE_FILE_MODE
+from paraelio_backend.services.auth import (
     AuthManager,
     _atomic_write,
     _cookies_from_raw_header,
     _ProbedAccount,
 )
 
-_PATCH_SAPISID = patch("muse_backend.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
+_PATCH_SAPISID = patch("paraelio_backend.services.auth.sapisid_from_cookie", return_value="fake_sapisid")
 _ACCOUNT = _ProbedAccount(slot=0, name="Alice", handle="", channel_id=None)
 _PAYLOAD = b'{"cookie": "SAPISID=synthetic", "x-goog-authuser": "0"}'
 
@@ -217,7 +217,7 @@ def test_extract_and_save_threads_wide_jar_to_stream_cookiejar(tmp_path):
     with (
         _PATCH_SAPISID,
         patch("yt_dlp.cookies.extract_cookies_from_browser", return_value=jar),
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save("vivaldi", interactive=True)
 
@@ -253,7 +253,7 @@ def test_extract_and_save_from_cookies_file_threads_wide_jar_to_stream_cookiejar
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save_from_cookies_file(cookies_file, interactive=True)
 
@@ -299,7 +299,7 @@ def test_cookiejar_write_failure_stops_the_commit_before_auth_json(tmp_path):
     with (
         _PATCH_SAPISID,
         patch("yt_dlp.cookies.extract_cookies_from_browser", return_value=jar),
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._extract_and_save("vivaldi", interactive=True)
 
@@ -318,7 +318,7 @@ def test_cookiejar_write_failure_keeps_the_previous_jar_and_session(tmp_path):
     jar = [_cookie(".youtube.com", name="SAPISID", value="secret")]
 
     with patch(
-        "muse_backend.services.auth._atomic_write", side_effect=OSError("simulated write failure")
+        "paraelio_backend.services.auth._atomic_write", side_effect=OSError("simulated write failure")
     ):
         result = _commit(auth, jar)
 
@@ -396,7 +396,7 @@ def test_setup_manual_saves_stream_cookiejar_from_pasted_cookie_header(tmp_path,
     responses = iter(["Cookie: __Secure-3PAPISID=synthetic", "X-Goog-AuthUser: 0", ""])
     monkeypatch.setattr("builtins.input", lambda: next(responses))
 
-    with patch("muse_backend.services.auth.YTMusic", return_value=MagicMock()):
+    with patch("paraelio_backend.services.auth.YTMusic", return_value=MagicMock()):
         result = auth.setup_interactive(manual=True)
 
     assert result is True
@@ -411,7 +411,7 @@ def test_paste_without_cookie_header_is_rejected_and_writes_nothing(tmp_path, mo
     responses = iter(["Host: music.youtube.com", "Accept: */*", ""])
     monkeypatch.setattr("builtins.input", lambda: next(responses))
 
-    with patch("muse_backend.services.auth.YTMusic", return_value=MagicMock()):
+    with patch("paraelio_backend.services.auth.YTMusic", return_value=MagicMock()):
         result = auth.setup_interactive(manual=True)
 
     assert result is False
@@ -433,7 +433,7 @@ def test_no_valid_account_skips_stream_cookiejar_write(tmp_path):
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
         patch.object(auth, "_commit_session", wraps=auth._commit_session) as mock_commit,
     ):
         result = auth._save_youtube_cookies(cookies, interactive=True, stream_jar=stream_jar)
@@ -462,7 +462,7 @@ def test_refresh_from_cookies_file_refused_probe_leaves_auth_and_jar_untouched(t
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._refresh_from_cookies_file(cookies_file, interactive=True)
 
@@ -486,7 +486,7 @@ def test_refresh_from_cookies_file_refused_probe_on_fresh_install_writes_nothing
 
     with (
         _PATCH_SAPISID,
-        patch("muse_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
+        patch("paraelio_backend.services.auth.YTMusic", side_effect=_slot_zero_only(mock_music)),
     ):
         result = auth._refresh_from_cookies_file(cookies_file, interactive=True)
 
@@ -551,7 +551,7 @@ def test_atomic_write_removes_temp_file_and_reraises_when_replace_fails(tmp_path
     def _raise_replace(*_args, **_kwargs):
         raise OSError("simulated os.replace failure")
 
-    monkeypatch.setattr("muse_backend.services.auth.os.replace", _raise_replace)
+    monkeypatch.setattr("paraelio_backend.services.auth.os.replace", _raise_replace)
 
     with pytest.raises(OSError, match="simulated os.replace failure"):
         _atomic_write(target, "w", _write_str("hello"), encoding="utf-8")
@@ -566,7 +566,7 @@ def test_atomic_write_removes_temp_file_and_reraises_when_chmod_fails(tmp_path, 
     def _raise_chmod(*_args, **_kwargs):
         raise OSError("simulated secure_chmod failure")
 
-    monkeypatch.setattr("muse_backend.services.auth.secure_chmod", _raise_chmod)
+    monkeypatch.setattr("paraelio_backend.services.auth.secure_chmod", _raise_chmod)
 
     with pytest.raises(OSError, match="simulated secure_chmod failure"):
         _atomic_write(target, "w", _write_str("hello"), encoding="utf-8")
