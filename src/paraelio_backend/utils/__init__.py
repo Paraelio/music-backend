@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from muse_backend.utils.formatting import (
+from paraelio_backend.utils.formatting import (
     format_ago,
     format_count,
     format_duration,
     format_size,
     truncate,
 )
-from muse_backend.utils.terminal import (
+from paraelio_backend.utils.terminal import (
     detect_image_protocol,
     get_orientation,
     get_terminal_size,
