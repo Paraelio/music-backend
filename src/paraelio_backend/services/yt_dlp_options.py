@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from muse_backend.config.settings import YtDlpSettings
+    from paraelio_backend.config.settings import YtDlpSettings
 
 
 logger = logging.getLogger(__name__)
