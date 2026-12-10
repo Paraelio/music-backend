@@ -27,7 +27,7 @@ classifiers = [
 ]
 dependencies = [
     "ytmusicapi>=1.11.0",
-    "yt-dlp>=2026.8.19",
+    "yt-dlp[default]>=2026.12.06",
     # yt-dlp treats this as optional and falls back to a pure-Python AES
     # implementation without it — fine for occasional use, but browser
     # cookie extraction (see AuthManager's _extract_and_save and
