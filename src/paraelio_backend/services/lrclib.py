@@ -26,7 +26,7 @@ async def get_lyrics(
             _BASE_URL,
             params=params,
             headers={
-                "User-Agent": f"paraelio-backend/{__version__} (https://github.com/Paraelio/paraelio-backend)"
+                "User-Agent": f"paraelio-backend/{__version__} (https://github.com/Paraelio/music-backend)"
             },
             timeout=_TIMEOUT,
         ) as response:
