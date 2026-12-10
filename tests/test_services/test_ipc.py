@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from muse_backend.ipc import (
+from paraelio_backend.ipc import (
     _MAX_MSG,
     _VALID_COMMANDS,
     IPCServer,
@@ -28,7 +28,7 @@ class TestGetRunningPid:
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
         pid_file = tmp_path / "muse-backend.pid"
-        monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
+        monkeypatch.setattr("paraelio_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
     def test_no_pid_file_means_not_running(self, pid_file):
@@ -36,16 +36,16 @@ class TestGetRunningPid:
 
     def test_live_process_returns_pid(self, pid_file, monkeypatch):
         pid_file.write_text("12345", encoding="utf-8")
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: True)
         # Identity pinned to "ours" — this test covers liveness resolution;
         # TestPidIdentityCheck covers the recycled-PID paths.
-        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_backend_process", lambda pid: True)
         assert get_running_pid() == 12345
         assert pid_file.exists()
 
     def test_dead_process_cleans_stale_pid_file(self, pid_file, monkeypatch):
         pid_file.write_text("12345", encoding="utf-8")
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: False)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: False)
         assert get_running_pid() is None
         assert not pid_file.exists()
 
@@ -56,8 +56,8 @@ class TestGetRunningPid:
 
     def test_is_backend_running_delegates(self, pid_file, monkeypatch):
         pid_file.write_text("777", encoding="utf-8")
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
-        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_backend_process", lambda pid: True)
         assert is_backend_running() is True
 
 
@@ -67,7 +67,7 @@ class TestTryClaimPid:
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
         pid_file = tmp_path / "muse-backend.pid"
-        monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
+        monkeypatch.setattr("paraelio_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
     def test_claim_succeeds_and_records_own_pid(self, pid_file):
@@ -85,7 +85,7 @@ class TestTryClaimPid:
         """
         import os
 
-        monkeypatch.setattr("muse_backend.ipc._is_backend_process", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_backend_process", lambda pid: True)
         assert try_claim_pid() is None
         assert try_claim_pid() == os.getpid()
 
@@ -93,7 +93,7 @@ class TestTryClaimPid:
         import os
 
         pid_file.write_text("99999", encoding="utf-8")
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: False)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: False)
         assert try_claim_pid() is None
         assert pid_file.read_text(encoding="utf-8") == str(os.getpid())
 
@@ -127,7 +127,7 @@ class TestTryClaimPid:
 
     def test_remove_pid_only_removes_own_claim(self, pid_file, monkeypatch):
         # Another instance's claim must survive our cleanup.
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: True)
         pid_file.write_text("424242", encoding="utf-8")
         remove_pid()
         assert pid_file.exists()
@@ -150,8 +150,8 @@ class TestPidIdentityCheck:
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
         pid_file = tmp_path / "muse-backend.pid"
-        monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", lambda pid: True)
+        monkeypatch.setattr("paraelio_backend.ipc.PID_FILE", pid_file)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", lambda pid: True)
         return pid_file
 
     def test_recycled_pid_of_unrelated_process_is_cleaned(self, pid_file, monkeypatch):
@@ -159,7 +159,7 @@ class TestPidIdentityCheck:
         # raising=False so this test fails on behavior (not on setup) against
         # code that has no _cmdline_of seam at all.
         monkeypatch.setattr(
-            "muse_backend.ipc._cmdline_of",
+            "paraelio_backend.ipc._cmdline_of",
             lambda pid: ["/usr/lib/systemd/systemd-oomd"],
             raising=False,
         )
@@ -171,7 +171,7 @@ class TestPidIdentityCheck:
 
         pid_file.write_text("54321", encoding="utf-8")
         monkeypatch.setattr(
-            "muse_backend.ipc._cmdline_of",
+            "paraelio_backend.ipc._cmdline_of",
             lambda pid: ["/usr/bin/unrelated-daemon"],
             raising=False,
         )
@@ -181,8 +181,8 @@ class TestPidIdentityCheck:
     def test_live_music_process_still_blocks(self, pid_file, monkeypatch):
         pid_file.write_text("12345", encoding="utf-8")
         monkeypatch.setattr(
-            "muse_backend.ipc._cmdline_of",
-            lambda pid: ["/usr/bin/python3", "-m", "muse_backend"],
+            "paraelio_backend.ipc._cmdline_of",
+            lambda pid: ["/usr/bin/python3", "-m", "paraelio_backend"],
             raising=False,
         )
         assert get_running_pid() == 12345
@@ -191,7 +191,7 @@ class TestPidIdentityCheck:
     def test_unknown_cmdline_counts_as_music(self, pid_file, monkeypatch):
         """Only positive evidence of NOT-ours may unblock; unknown blocks."""
         pid_file.write_text("12345", encoding="utf-8")
-        monkeypatch.setattr("muse_backend.ipc._cmdline_of", lambda pid: None, raising=False)
+        monkeypatch.setattr("paraelio_backend.ipc._cmdline_of", lambda pid: None, raising=False)
         assert get_running_pid() == 12345
         assert pid_file.exists()
 
@@ -206,11 +206,11 @@ class TestStaleEvictionSafety:
     @pytest.fixture
     def pid_file(self, tmp_path, monkeypatch):
         pid_file = tmp_path / "muse-backend.pid"
-        monkeypatch.setattr("muse_backend.ipc.PID_FILE", pid_file)
+        monkeypatch.setattr("paraelio_backend.ipc.PID_FILE", pid_file)
         return pid_file
 
     def test_fresh_claim_survives_racing_eviction(self, pid_file):
-        import muse_backend.ipc as ipc_mod
+        import paraelio_backend.ipc as ipc_mod
 
         # We judged "999" stale; before our unlink lands, another launcher
         # evicted the file and claimed it — the content no longer matches.
@@ -219,14 +219,14 @@ class TestStaleEvictionSafety:
         assert pid_file.read_text(encoding="utf-8") == "31337"
 
     def test_matching_stale_content_is_removed(self, pid_file):
-        import muse_backend.ipc as ipc_mod
+        import paraelio_backend.ipc as ipc_mod
 
         pid_file.write_text("999", encoding="utf-8")
         assert ipc_mod._unlink_pid_if_still("999") is True
         assert not pid_file.exists()
 
     def test_missing_file_is_noop(self, pid_file):
-        import muse_backend.ipc as ipc_mod
+        import paraelio_backend.ipc as ipc_mod
 
         assert ipc_mod._unlink_pid_if_still("999") is False  # must not raise
         assert not pid_file.exists()
@@ -245,7 +245,7 @@ class TestStaleEvictionSafety:
             pid_file.write_text("31337", encoding="utf-8")
             return False
 
-        monkeypatch.setattr("muse_backend.ipc._is_pid_alive", dies_but_someone_claims)
+        monkeypatch.setattr("paraelio_backend.ipc._is_pid_alive", dies_but_someone_claims)
         assert get_running_pid() is None
         assert pid_file.read_text(encoding="utf-8") == "31337"
 
@@ -263,17 +263,19 @@ class TestLooksLikeYtm:
             # Real entry points.
             (["/home/u/.venv/bin/python", "/home/u/.venv/bin/muse-backend"], True),
             (["/usr/bin/python3", "-m", "muse_backend"], True),
+            (["/usr/bin/python3", "-m", "paraelio_backend"], True),
             (["/usr/local/bin/muse-backend", "serve"], True),
+            (["/usr/local/bin/paraelio-backend", "serve"], True),
             # Positive not-ours evidence unblocks.
             (["/usr/lib/systemd/systemd-oomd"], False),
             (["/usr/bin/python3", "/home/u/scripts/backup.py"], False),
-            # An editor with a muse_backend file open blocks (conservative)
+            # An editor with a paraelio_backend file open blocks (conservative)
             # rather than risk stealing a live instance's claim.
-            (["nvim", "src/muse_backend/ipc.py"], True),
+            (["nvim", "src/paraelio_backend/ipc.py"], True),
         ],
     )
     def test_match(self, argv, expected):
-        import muse_backend.ipc as ipc_mod
+        import paraelio_backend.ipc as ipc_mod
 
         assert ipc_mod._looks_like_backend(argv) is expected
 
@@ -281,7 +283,7 @@ class TestLooksLikeYtm:
     def test_cmdline_of_reads_own_process(self):
         import os
 
-        import muse_backend.ipc as ipc_mod
+        import paraelio_backend.ipc as ipc_mod
 
         argv = ipc_mod._cmdline_of(os.getpid())
         assert argv is not None
@@ -401,7 +403,7 @@ class TestIPCServerHandler:
         server = IPCServer(handler)
 
         # Patch SOCKET_PATH in the paths module so the server uses the temp path.
-        import muse_backend.config.paths as paths_mod
+        import paraelio_backend.config.paths as paths_mod
 
         monkeypatch.setattr(paths_mod, "SOCKET_PATH", socket_path)
 
@@ -485,7 +487,7 @@ class TestIPCUnixFraming:
             return {"ok": True, "command": command, "args": args}
 
         server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
+        import paraelio_backend.config.paths as paths_mod
 
         monkeypatch.setattr(paths_mod, "SOCKET_PATH", socket_path)
         try:
@@ -560,7 +562,7 @@ class TestIPCUnixFraming:
             return {"ok": True, "command": command}
 
         server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
+        import paraelio_backend.config.paths as paths_mod
 
         monkeypatch.setattr(paths_mod, "SOCKET_PATH", socket_path)
         try:
@@ -593,7 +595,7 @@ class TestIPCEarlyReply:
             return {"ok": True, "late": True}
 
         server = IPCServer(handler)
-        import muse_backend.config.paths as paths_mod
+        import paraelio_backend.config.paths as paths_mod
 
         monkeypatch.setattr(paths_mod, "SOCKET_PATH", sock)
         await server.start()
