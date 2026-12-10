@@ -10,9 +10,9 @@ from pathlib import Path
 
 import aiosqlite
 
-from muse_backend.config.paths import CACHE_DB, SECURE_FILE_MODE, secure_chmod
-from muse_backend.config.settings import get_settings
-from muse_backend.utils.formatting import VALID_VIDEO_ID
+from paraelio_backend.config.paths import CACHE_DB, SECURE_FILE_MODE, secure_chmod
+from paraelio_backend.config.settings import get_settings
+from paraelio_backend.utils.formatting import VALID_VIDEO_ID
 
 logger = logging.getLogger(__name__)
 
