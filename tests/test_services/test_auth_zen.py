@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from muse_backend.services.auth import _BROWSERS, _extract_browser_jar, _zen_profile_roots
+from paraelio_backend.services.auth import _BROWSERS, _extract_browser_jar, _zen_profile_roots
 
 
 def test_zen_is_supported_browser():
@@ -18,7 +18,7 @@ def test_extract_zen_uses_first_existing_profile_root(tmp_path, monkeypatch):
     zen_root = tmp_path / "zen"
     zen_root.mkdir()
     monkeypatch.setattr(
-        "muse_backend.services.auth._zen_profile_roots",
+        "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [missing_root, zen_root],
     )
     extractor = MagicMock()
@@ -31,7 +31,7 @@ def test_extract_zen_uses_first_existing_profile_root(tmp_path, monkeypatch):
 
 def test_extract_zen_raises_when_no_profile_root_exists(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        "muse_backend.services.auth._zen_profile_roots",
+        "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [tmp_path / "missing"],
     )
     extractor = MagicMock()
@@ -50,7 +50,7 @@ def test_extract_zen_skips_unusable_root_and_uses_next(tmp_path, monkeypatch):
     zen_root = tmp_path / "zen"
     zen_root.mkdir()
     monkeypatch.setattr(
-        "muse_backend.services.auth._zen_profile_roots",
+        "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [empty_root, zen_root],
     )
 
@@ -77,7 +77,7 @@ def test_extract_zen_prefers_signed_in_root_and_never_merges(tmp_path, monkeypat
     root_a.mkdir()
     root_b.mkdir()
     monkeypatch.setattr(
-        "muse_backend.services.auth._zen_profile_roots",
+        "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [root_a, root_b],
     )
 
@@ -123,7 +123,7 @@ def test_extract_zen_reraises_when_all_roots_unusable(tmp_path, monkeypatch):
     bad_root = tmp_path / "bad"
     bad_root.mkdir()
     monkeypatch.setattr(
-        "muse_backend.services.auth._zen_profile_roots",
+        "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [bad_root],
     )
 
