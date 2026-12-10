@@ -1,4 +1,4 @@
-"""Shared test fixtures for muse-backend."""
+"""Shared test fixtures for paraelio-backend."""
 
 import asyncio
 import threading
@@ -17,7 +17,7 @@ def make_youtube_music_service(**overrides):
     keyword ``overrides`` to deviate a single attribute, e.g.
     ``make_youtube_music_service(_music=None)`` to exercise the lazy client path.
     """
-    from muse_backend.services.youtube_music import YouTubeMusicService
+    from paraelio_backend.services.youtube_music import YouTubeMusicService
 
     svc = YouTubeMusicService.__new__(YouTubeMusicService)
     svc._auth_path = MagicMock()
@@ -105,6 +105,6 @@ def sample_tracks() -> list[dict]:
 
 @pytest.fixture
 def queue_manager():
-    from muse_backend.services.queue import QueueManager
+    from paraelio_backend.services.queue import QueueManager
 
     return QueueManager()
