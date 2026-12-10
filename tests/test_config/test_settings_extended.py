@@ -2,7 +2,7 @@
 
 
 
-from muse_backend.config.settings import (
+from paraelio_backend.config.settings import (
     DEFAULT_HISTORY_MIN_LISTEN_SECONDS,
     DiscordSettings,
     LastFMSettings,
