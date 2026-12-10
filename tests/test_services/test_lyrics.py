@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from muse_backend.services import lrclib
-from muse_backend.services.lyrics import LyricsLookup
+from paraelio_backend.services import lrclib
+from paraelio_backend.services.lyrics import LyricsLookup
 
 
 def recording(**changes):
