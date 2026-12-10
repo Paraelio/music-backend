@@ -2,8 +2,8 @@
 
 import sys
 
-from muse_backend.services import player
-from muse_backend.utils.doctor import _libmpv_status
+from paraelio_backend.services import player
+from paraelio_backend.utils.doctor import _libmpv_status
 
 
 class TestFindBrewLibmpv:
