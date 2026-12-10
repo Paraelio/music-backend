@@ -55,6 +55,10 @@
 
 ### Fixed
 
+- Use the album cover for album tracks whose own `thumbnails` field is
+  missing or empty, so clients show artwork in album listings and in the
+  playback queue. Tracks with their own thumbnail keep it, and no extra API
+  request is made per track.
 - Cancel pending radio lookups on pause, stop, or queue clear so late results
   cannot repopulate the queue or start playback after those actions.
 - Report asynchronous load failures in playback status, preserve the current
