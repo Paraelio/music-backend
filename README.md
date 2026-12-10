@@ -1,4 +1,4 @@
-# muse-backend
+# Paraelio Backend
 
 Local YouTube Music playback service controlled through a command line or a
 newline-delimited JSON protocol. Linux is the supported platform.
@@ -9,8 +9,9 @@ changes are in [CHANGELOG.md](CHANGELOG.md) and agent instructions are in
 
 ## Install and run
 
-Install Python 3.10 or later and the system `libmpv` library. From the
-checkout, create a virtual environment and install the package.
+Install Python 3.10 or later and the system `libmpv` library. From an
+authorized checkout of the private `Paraelio/paraelio-backend` repository,
+create a virtual environment and install the package.
 
 ```sh
 python3 -m venv .venv
@@ -19,12 +20,12 @@ python -m pip install .
 ```
 
 Sign in to YouTube Music in a supported browser, then run the setup wizard
-and start the service. Run `muse-backend setup --help` for browser selection
+and start the service. Run `paraelio-backend setup --help` for browser selection
 and manual sign-in options.
 
 ```sh
-muse-backend setup
-muse-backend serve
+paraelio-backend setup
+paraelio-backend serve
 ```
 
 The service runs in the foreground and exits on Ctrl+C or SIGTERM. It
@@ -36,32 +37,40 @@ to control the running service. Replace `VIDEO_ID` with a YouTube video ID.
 
 ```sh
 . .venv/bin/activate
-muse-backend status
-muse-backend play VIDEO_ID
-muse-backend pause
-muse-backend request library_albums '{"limit": 25}'
+paraelio-backend status
+paraelio-backend play VIDEO_ID
+paraelio-backend pause
+paraelio-backend request library_albums '{"limit": 25}'
 ```
 
-Run `muse-backend --help` for the complete CLI command list.
+Run `paraelio-backend --help` for the complete CLI command list.
+
+### Upgrade from Muse Backend
+
+Stop the old service and install from the new checkout. Update service
+launchers and scripts to use `paraelio-backend` (or `python -m paraelio_backend`).
+Your existing sign-in, preferences, playback session, history, and cached
+or downloaded audio are reused from the same XDG directories. Keep those
+directories in place. Existing IPC clients can keep using the same socket.
 
 ## Account session
 
 With the service running, check the saved session against YouTube Music.
 
 ```sh
-muse-backend request auth_status '{"verify": true}'
+paraelio-backend request auth_status '{"verify": true}'
 ```
 
 The response distinguishes a missing session, an expired session, and a
 verification or network error. An expired session can be renewed by running
-`muse-backend setup` again and restarting the service.
+`paraelio-backend setup` again and restarting the service.
 
 To sign out of the running backend, send the confirmed logout request. This
 removes the saved backend sign-in and leaves the browser session, local
 settings, queue, and history in place.
 
 ```sh
-muse-backend request auth_logout '{"confirm": true}'
+paraelio-backend request auth_logout '{"confirm": true}'
 ```
 
 ## Configuration
@@ -72,7 +81,7 @@ Edit `config.toml` under `$XDG_CONFIG_HOME/muse-backend/` (default
 
 Configuration changes take effect the next time the backend starts. While
 the service is running, inspect the saved settings with
-`muse-backend request config_get`.
+`paraelio-backend request config_get`.
 
 - With `[playback] autoplay` enabled and repeat off, the backend fetches radio
   recommendations when the last queued track starts. Autoplay defaults to
@@ -167,8 +176,8 @@ python -m pip install '.[binary]'
 python scripts/build_binary.py
 ```
 
-The executable is written to `dist/muse-backend` and requires the system
-`libmpv` library. Check it with `./dist/muse-backend --version`.
+The executable is written to `dist/paraelio-backend` and requires the system
+`libmpv` library. Check it with `./dist/paraelio-backend --version`.
 
 ## Live integration test
 
@@ -179,9 +188,9 @@ configuration uses a custom XDG location.
 
 ```sh
 python -m pip install -e '.[dev]'
-MUSE_LIVE_AUTH_FILE="$HOME/.config/muse-backend/auth.json" python -m pytest tests/test_integration/test_live_backend.py
+PARAELIO_LIVE_AUTH_FILE="$HOME/.config/muse-backend/auth.json" python -m pytest tests/test_integration/test_live_backend.py
 ```
 
 ## License
 
-Muse Backend is licensed under the [MIT License](LICENSE).
+Paraelio Backend is licensed under the [MIT License](LICENSE).
