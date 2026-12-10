@@ -8,7 +8,7 @@ from collections import OrderedDict
 from time import monotonic
 from typing import Any
 
-from muse_backend.services import lrclib
+from paraelio_backend.services import lrclib
 
 _TIMESTAMP = re.compile(r"\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]")
 _OFFSET = re.compile(r"\[offset:\s*([+-]?\d{1,8})\]", re.IGNORECASE)
