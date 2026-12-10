@@ -310,6 +310,24 @@ async def test_queue_set_stages_collection_and_validates_before_stopping(tmp_pat
     commands.mpris.staged_track.assert_awaited_once()
 
 
+async def test_queue_set_keeps_album_cover_for_tracks_without_thumbnails(tmp_path):
+    commands = make_commands(tmp_path)
+    commands.backend.player.stop = AsyncMock()
+    cover = [{"url": "http://img/cover"}]
+
+    response = await commands.handle(
+        "queue_set",
+        {"tracks": [{"videoId": "a", "title": "A", "thumbnails": cover}]},
+    )
+
+    assert response["ok"]
+    assert commands.backend.queue.current_track["thumbnail_url"] == "http://img/cover"
+    status = await commands.handle("status", {})
+    assert status["data"]["track"]["thumbnail_url"] == "http://img/cover"
+    snapshot = await commands.handle("queue", {})
+    assert snapshot["data"]["tracks"][0]["thumbnail_url"] == "http://img/cover"
+
+
 async def test_queue_set_does_not_replace_a_newer_play_request(tmp_path):
     commands = make_commands(tmp_path)
     entered, release = asyncio.Event(), asyncio.Event()
