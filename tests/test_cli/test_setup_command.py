@@ -1,4 +1,4 @@
-"""`muse-backend setup` tells the user when a music instance is running."""
+"""`paraelio-backend setup` tells the user when a music instance is running."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 import pytest
 from click.testing import CliRunner
 
-from muse_backend.cli import main
-from muse_backend.config.settings import Settings
-from muse_backend.services.auth import DEFAULT_ACCOUNT_PROBE_SLOTS
+from paraelio_backend.cli import main
+from paraelio_backend.config.settings import Settings
+from paraelio_backend.services.auth import DEFAULT_ACCOUNT_PROBE_SLOTS
 
 
 def _fake_manager(monkeypatch) -> MagicMock:
@@ -17,19 +17,19 @@ def _fake_manager(monkeypatch) -> MagicMock:
     manager.is_authenticated.return_value = False
     manager.setup_interactive.return_value = True
     manager.validate.return_value = True
-    monkeypatch.setattr("muse_backend.cli.AuthManager", lambda **kwargs: manager)
-    monkeypatch.setattr("muse_backend.cli.get_settings", lambda: Settings())
+    monkeypatch.setattr("paraelio_backend.cli.AuthManager", lambda **kwargs: manager)
+    monkeypatch.setattr("paraelio_backend.cli.get_settings", lambda: Settings())
     return manager
 
 
 def test_setup_says_to_restart_a_running_instance(monkeypatch):
     manager = _fake_manager(monkeypatch)
-    monkeypatch.setattr("muse_backend.cli.get_running_pid", lambda: 4242)
+    monkeypatch.setattr("paraelio_backend.cli.get_running_pid", lambda: 4242)
 
     result = CliRunner().invoke(main, ["setup"])
 
     assert result.exit_code == 0, result.output
-    assert "muse-backend is running (PID 4242). Restart it after setup" in result.output
+    assert "paraelio-backend is running (PID 4242). Restart it after setup" in result.output
     manager.setup_interactive.assert_called_once_with(
         manual=False, browser=None, slots=DEFAULT_ACCOUNT_PROBE_SLOTS
     )
@@ -37,7 +37,7 @@ def test_setup_says_to_restart_a_running_instance(monkeypatch):
 
 def test_setup_is_quiet_when_no_instance_is_running(monkeypatch):
     _fake_manager(monkeypatch)
-    monkeypatch.setattr("muse_backend.cli.get_running_pid", lambda: None)
+    monkeypatch.setattr("paraelio_backend.cli.get_running_pid", lambda: None)
 
     result = CliRunner().invoke(main, ["setup"])
 
@@ -47,7 +47,7 @@ def test_setup_is_quiet_when_no_instance_is_running(monkeypatch):
 
 def test_setup_passes_custom_slots(monkeypatch):
     manager = _fake_manager(monkeypatch)
-    monkeypatch.setattr("muse_backend.cli.get_running_pid", lambda: None)
+    monkeypatch.setattr("paraelio_backend.cli.get_running_pid", lambda: None)
 
     result = CliRunner().invoke(main, ["setup", "--slots", "15"])
 
@@ -66,7 +66,7 @@ def test_setup_rejects_invalid_slots(monkeypatch, invalid_slot):
 @pytest.mark.parametrize("valid_slot", [1, 30])
 def test_setup_accepts_boundary_slots(monkeypatch, valid_slot):
     manager = _fake_manager(monkeypatch)
-    monkeypatch.setattr("muse_backend.cli.get_running_pid", lambda: None)
+    monkeypatch.setattr("paraelio_backend.cli.get_running_pid", lambda: None)
 
     result = CliRunner().invoke(main, ["setup", "--slots", str(valid_slot)])
 
