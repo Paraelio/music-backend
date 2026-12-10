@@ -13,10 +13,10 @@
   lines or plain text with source attribution. Playback and account identities
   let clients discard responses that arrive after a track or account change.
 
-- Run `muse-backend serve` as a foreground YouTube Music service. The
+- Run `paraelio-backend serve` as a foreground YouTube Music service. The
   [local IPC API](API.md) covers playback, queue editing, search, library and
   playlist management, and notifications for playback and queue changes.
-- Play a zero-based queue position with `muse-backend play-index`. IPC
+- Play a zero-based queue position with `paraelio-backend play-index`. IPC
   clients can replace the queue, append tracks in batches, and use entry IDs
   to distinguish duplicate tracks and reject stale queue operations.
 - Control the foreground service with Linux MPRIS media controls. The
@@ -32,17 +32,18 @@
   empty and error responses.
 - Setup can use a configured browser for cookie extraction and renewal.
   It checks ten account slots by default and supports up to 30 with
-  `muse-backend setup --slots`.
+  `paraelio-backend setup --slots`.
 - Build a standalone Linux executable with `python scripts/build_binary.py`
   after installing the `binary` extra. The executable is written to
-  `dist/muse-backend` and requires the system `libmpv` library.
+  `dist/paraelio-backend` and requires the system `libmpv` library.
 
 ### Changed
 
-- The executable is now `muse-backend` and the Python package is `muse_backend`.
-  Configuration and cache use `muse-backend` directories under the XDG roots.
-  Transfer any data you want to reuse from the old `ytm-player` directories
-  manually. IPC clients must use `muse-backend.sock`.
+- Rename the service and executable to `paraelio-backend` and the Python
+  module to `paraelio_backend`. Existing accounts, settings, sessions, history,
+  cached and downloaded audio use the original XDG profile in place.
+  IPC clients and media controls continue to use the existing endpoints.
+  Ancient `ytm-player` directories still require a manual transfer.
 - Rename the former history sync setting to
   `[playback] sync_history_to_youtube_music` when reusing an older
   configuration. A configuration with only the old key leaves sync disabled.
