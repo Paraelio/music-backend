@@ -9,8 +9,8 @@ from typing import Any
 
 import requests.exceptions
 
-from muse_backend.config.settings import Settings
-from muse_backend.local_operations import (
+from paraelio_backend.config.settings import Settings
+from paraelio_backend.local_operations import (
     cache_status,
     clear_cache,
     config_get,
@@ -18,16 +18,16 @@ from muse_backend.local_operations import (
     read_history,
     read_stats,
 )
-from muse_backend.services.auth import (
+from paraelio_backend.services.auth import (
     DEFAULT_ACCOUNT_PROBE_SLOTS,
     MAX_ACCOUNT_PROBE_SLOTS,
     SUPPORTED_BROWSERS,
     AuthManager,
 )
-from muse_backend.services.cache import CacheManager
-from muse_backend.services.youtube_music import YouTubeMusicService
-from muse_backend.utils.doctor import gather_diagnostics
-from muse_backend.utils.formatting import VALID_VIDEO_ID
+from paraelio_backend.services.cache import CacheManager
+from paraelio_backend.services.youtube_music import YouTubeMusicService
+from paraelio_backend.utils.doctor import gather_diagnostics
+from paraelio_backend.utils.formatting import VALID_VIDEO_ID
 
 
 class AuthError(RuntimeError):
@@ -233,7 +233,7 @@ class AdminCommands:
             await self._on_session_change()
 
     async def _spotify_preview(self, url: Any) -> dict:
-        from muse_backend.services import spotify_import
+        from paraelio_backend.services import spotify_import
 
         if not isinstance(url, str) or not re.fullmatch(
             r"https?://open\.spotify\.com/(?:playlist|album)/[A-Za-z0-9]+/?(?:\?[^#\s]*)?(?:#[^\s]*)?",
