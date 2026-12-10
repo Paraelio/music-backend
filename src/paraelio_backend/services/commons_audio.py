@@ -18,7 +18,7 @@ from paraelio_backend import __version__
 
 _PAGE_HOST = "commons.wikimedia.org"
 _FILE_HOST = "upload.wikimedia.org"
-_HEADERS = {"User-Agent": f"paraelio-backend/{__version__} (https://github.com/Paraelio/paraelio-backend)"}
+_HEADERS = {"User-Agent": f"paraelio-backend/{__version__} (https://github.com/Paraelio/music-backend)"}
 LICENSES = {
     "cc0": ("CC0 1.0", "https://creativecommons.org/publicdomain/zero/1.0/"),
     "cc-by-3.0": ("CC BY 3.0", "https://creativecommons.org/licenses/by/3.0/"),
