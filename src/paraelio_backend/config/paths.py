@@ -1,4 +1,4 @@
-"""Centralized path definitions for muse-backend.
+"""Centralized path definitions for paraelio-backend.
 
 Single source of truth for all filesystem paths used across the application.
 Respects $XDG_CONFIG_HOME and $XDG_CACHE_HOME when set.
@@ -17,12 +17,14 @@ SECURE_DIR_MODE = 0o700
 _xdg_config = os.environ.get("XDG_CONFIG_HOME")
 _xdg_cache = os.environ.get("XDG_CACHE_HOME")
 _xdg_data = os.environ.get("XDG_DATA_HOME")
-CONFIG_DIR = (Path(_xdg_config) if _xdg_config else Path.home() / ".config") / "muse-backend"
-_cache_root = (Path(_xdg_cache) if _xdg_cache else Path.home() / ".cache") / "muse-backend"
+# Keep the on-disk namespace shared with earlier versions, including during rollback.
+_PROFILE_NAME = "muse-backend"
+CONFIG_DIR = (Path(_xdg_config) if _xdg_config else Path.home() / ".config") / _PROFILE_NAME
+_cache_root = (Path(_xdg_cache) if _xdg_cache else Path.home() / ".cache") / _PROFILE_NAME
 CACHE_DIR = _cache_root / "audio"
 CACHE_DB = _cache_root / "cache.db"
 _data_root = Path(_xdg_data) if _xdg_data else Path.home() / ".local" / "share"
-OFFLINE_DIR = _data_root / "muse-backend" / "downloads"
+OFFLINE_DIR = _data_root / _PROFILE_NAME / "downloads"
 
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 AUTH_FILE = CONFIG_DIR / "auth.json"
@@ -40,7 +42,6 @@ THEME_FILE = CONFIG_DIR / "theme.toml"
 RECENT_PLAYLISTS_FILE = CONFIG_DIR / "recent_playlists.json"
 SESSION_STATE_FILE = CONFIG_DIR / "session.json"
 SHUFFLE_PREFS_FILE = CONFIG_DIR / "shuffle_prefs.json"
-UPDATE_CHECK_CACHE = CONFIG_DIR / "update_check.json"
 HISTORY_DB = CONFIG_DIR / "history.db"
 
 # Log files (rotated by RotatingFileHandler).
