@@ -22,7 +22,7 @@ else:
     # Python 3.10 backport via PyPI
     from typing_extensions import Self  # pyright: ignore[reportMissingImports]
 
-from muse_backend.config.paths import CACHE_DIR, CONFIG_FILE
+from paraelio_backend.config.paths import CACHE_DIR, CONFIG_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ class PlaybackSettings:
 class YtDlpSettings:
     cookies_file: str = ""
     use_session_cookies: bool = False
-    # Browser to read YouTube cookies from for `muse-backend setup` and automatic
+    # Browser to read YouTube cookies from for `paraelio-backend setup` and automatic
     # session renewal (chrome, chromium, brave, firefox, zen, helium, ...).
     # Empty = auto-detect the first browser that has a signed-in session.
     cookie_browser: str = ""
