@@ -1,4 +1,4 @@
-"""Command-line entry point for muse-backend."""
+"""Command-line entry point for paraelio-backend."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ from typing import Any, NoReturn, cast
 import click
 import requests.exceptions
 
-from muse_backend import __version__
-from muse_backend.config.paths import (
+from paraelio_backend import __version__
+from paraelio_backend.config.paths import (
     CONFIG_DIR,
     CONFIG_FILE,
     CRASH_DIR,
@@ -29,16 +29,16 @@ from muse_backend.config.paths import (
     PID_FILE,
     ensure_dirs,
 )
-from muse_backend.config.settings import get_settings
-from muse_backend.ipc import get_running_pid, ipc_request, is_backend_running, try_claim_pid
-from muse_backend.local_operations import cache_status as read_cache_status
-from muse_backend.local_operations import clear_cache, read_history, read_stats
-from muse_backend.services.auth import (
+from paraelio_backend.config.settings import get_settings
+from paraelio_backend.ipc import get_running_pid, ipc_request, is_backend_running, try_claim_pid
+from paraelio_backend.local_operations import cache_status as read_cache_status
+from paraelio_backend.local_operations import clear_cache, read_history, read_stats
+from paraelio_backend.services.auth import (
     DEFAULT_ACCOUNT_PROBE_SLOTS,
     MAX_ACCOUNT_PROBE_SLOTS,
     AuthManager,
 )
-from muse_backend.utils.logging import install_excepthooks, setup_logging
+from paraelio_backend.utils.logging import install_excepthooks, setup_logging
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -60,7 +60,7 @@ def _error(msg: str) -> NoReturn:
 def _require_backend() -> None:
     """Exit with an error if the backend is not currently running."""
     if not is_backend_running():
-        _error("muse-backend is not running. Launch with `muse-backend serve` first.")
+        _error("paraelio-backend is not running. Launch with `paraelio-backend serve` first.")
 
 
 def _ipc(command: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -68,7 +68,7 @@ def _ipc(command: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     try:
         return ipc_request(command, args)
     except (ConnectionRefusedError, FileNotFoundError, OSError):
-        _error("Backend is not responding. Is muse-backend running?")
+        _error("Backend is not responding. Is paraelio-backend running?")
 
 
 def _ipc_action(command: str, success: str, args: dict[str, Any] | None = None) -> None:
@@ -93,12 +93,12 @@ def _require_auth() -> Path:
     yt_dlp = get_settings().yt_dlp
     auth = AuthManager(cookies_file=yt_dlp.cookies_file, cookie_browser=yt_dlp.cookie_browser)
     if not auth.is_authenticated():
-        _error("Not authenticated. Run `muse-backend setup` to configure YouTube Music credentials.")
+        _error("Not authenticated. Run `paraelio-backend setup` to configure YouTube Music credentials.")
     return auth.auth_file
 
 
 def _apply_ca_bundle(settings: Any) -> None:
-    from muse_backend.services.yt_dlp_options import normalize_cafile
+    from paraelio_backend.services.yt_dlp_options import normalize_cafile
 
     ca_bundle = normalize_cafile(settings.yt_dlp.ca_bundle)
     if ca_bundle:
@@ -110,9 +110,15 @@ def _apply_ca_bundle(settings: Any) -> None:
 # Main group
 # ---------------------------------------------------------------------------
 
+_LEGACY_PID_MARKER = "--compat-muse_backend"
+_LEGACY_EXECUTABLE = "muse-backend"
+
 
 @click.group(invoke_without_command=True)
-@click.version_option(version=__version__, prog_name="muse-backend")
+@click.version_option(
+    version=__version__,
+    prog_name=_LEGACY_EXECUTABLE if Path(sys.argv[0]).name == _LEGACY_EXECUTABLE else "paraelio-backend",
+)
 @click.option(
     "--json",
     "compact_json",
@@ -124,11 +130,11 @@ def _apply_ca_bundle(settings: Any) -> None:
     "--debug",
     is_flag=True,
     default=False,
-    help="Enable verbose DEBUG logging to ~/.config/muse-backend/logs/muse-backend.log",
+    help="Enable verbose DEBUG logging to the backend log file.",
 )
 @click.pass_context
 def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
-    """muse-backend -- a YouTube Music player."""
+    """paraelio-backend -- a YouTube Music player."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
         return
@@ -155,19 +161,37 @@ def main(ctx: click.Context, compact_json: bool, debug: bool) -> None:
         _logging.basicConfig(level=_logging.DEBUG, format="%(levelname)s: %(message)s")
 
 
+def run() -> None:
+    """Enter the CLI from a real executable or Python module."""
+    args = sys.argv[1:]
+    if args and args[-1] == _LEGACY_PID_MARKER:
+        args.pop()
+    main(args, obj={"process_entry": True})
+
+
 @main.command()
 @click.pass_context
 def serve(ctx: click.Context) -> None:
     """Run the backend in the foreground."""
     import asyncio
 
-    from muse_backend.ipc import remove_pid
-    from muse_backend.server import run_server
+    from paraelio_backend.ipc import remove_pid
+    from paraelio_backend.server import run_server
+
+    if (
+        ctx.obj.get("process_entry")
+        and sys.argv[-1] != _LEGACY_PID_MARKER
+        and Path(sys.argv[0]).name != _LEGACY_EXECUTABLE
+    ):
+        # The old PID guard checks /proc for its name. Preserve the same
+        # process and PID so an older executable cannot evict our claim.
+        argv = sys.argv if getattr(sys, "frozen", False) else sys.orig_argv
+        os.execv(sys.executable, [*argv, _LEGACY_PID_MARKER])
 
     ensure_dirs()
     existing_pid = try_claim_pid()
     if existing_pid is not None:
-        _error(f"muse-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
+        _error(f"paraelio-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
     try:
         settings = get_settings()
         _apply_ca_bundle(settings)
@@ -217,7 +241,7 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
     running = get_running_pid()
     if running is not None:
         click.echo(
-            f"muse-backend is running (PID {running}). Restart it after setup to use the new sign-in."
+            f"paraelio-backend is running (PID {running}). Restart it after setup to use the new sign-in."
         )
 
     if auth.is_authenticated():
@@ -237,15 +261,15 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
         else:
             click.echo(
                 "Warning: Could not validate authentication. "
-                "Try `muse-backend serve` anyway — cookies were saved and may still work.\n"
-                "If it doesn't work, run `muse-backend setup --manual` to paste headers directly.",
+                "Try `paraelio-backend serve` anyway — cookies were saved and may still work.\n"
+                "If it doesn't work, run `paraelio-backend setup --manual` to paste headers directly.",
                 err=True,
             )
     except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
         click.echo(
             "Warning: Could not reach YouTube Music servers to validate.\n"
             "Your credentials were saved but could not be verified. "
-            "They may still work — try `muse-backend serve`.",
+            "They may still work — try `paraelio-backend serve`.",
             err=True,
         )
 
@@ -575,7 +599,7 @@ def cache_clear() -> None:
 @main.command()
 def doctor() -> None:
     """Print diagnostics suitable for pasting into a GitHub issue."""
-    from muse_backend.utils.doctor import gather_diagnostics
+    from paraelio_backend.utils.doctor import gather_diagnostics
 
     click.echo(gather_diagnostics())
 
@@ -595,7 +619,7 @@ def import_playlist(spotify_url: str) -> None:
     """
     auth_path = _require_auth()
 
-    from muse_backend.services.spotify_import import run_import
+    from paraelio_backend.services.spotify_import import run_import
 
     run_import(spotify_url, auth_path)
 
@@ -610,7 +634,7 @@ def config() -> None:
 
     # Ensure a default config exists.
     if not CONFIG_FILE.exists():
-        from muse_backend.config.settings import Settings
+        from paraelio_backend.config.settings import Settings
 
         Settings().save(CONFIG_FILE)
 
@@ -643,7 +667,7 @@ def config() -> None:
 def play_index(index: int) -> None:
     """Play the track at zero-based INDEX in the current queue.
 
-    INDEX follows the playback order shown by `muse-backend queue`, including shuffle.
+    INDEX follows the playback order shown by `paraelio-backend queue`, including shuffle.
     Requires a running backend.
     """
     _ipc_action("play_index", f"Playing track at index {index}.", {"index": index})
