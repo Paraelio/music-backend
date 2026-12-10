@@ -7,7 +7,7 @@ from typing import Any
 
 import requests
 
-from muse_backend import __version__
+from paraelio_backend import __version__
 
 _BASE_URL = "https://lrclib.net/api/get"
 _TIMEOUT = 5
@@ -26,7 +26,7 @@ async def get_lyrics(
             _BASE_URL,
             params=params,
             headers={
-                "User-Agent": f"muse-backend/{__version__} (https://github.com/Caetanoag/muse-backend)"
+                "User-Agent": f"paraelio-backend/{__version__} (https://github.com/Paraelio/paraelio-backend)"
             },
             timeout=_TIMEOUT,
         ) as response:
