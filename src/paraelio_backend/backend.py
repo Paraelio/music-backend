@@ -7,10 +7,10 @@ import logging
 import math
 from typing import Any, Callable
 
-from muse_backend.services.offline_library import LOCAL_PREFIX, OfflineLibrary
-from muse_backend.services.player import PlayerEvent
-from muse_backend.services.queue import QueueManager, RepeatMode
-from muse_backend.session import Session
+from paraelio_backend.services.offline_library import LOCAL_PREFIX, OfflineLibrary
+from paraelio_backend.services.player import PlayerEvent
+from paraelio_backend.services.queue import QueueManager, RepeatMode
+from paraelio_backend.session import Session
 
 logger = logging.getLogger(__name__)
 
