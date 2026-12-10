@@ -6,7 +6,7 @@ import hashlib
 import secrets
 from typing import Any
 
-from muse_backend.services.player import PlayerEvent
+from paraelio_backend.services.player import PlayerEvent
 
 
 class BackendMPRIS:
