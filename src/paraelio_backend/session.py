@@ -8,9 +8,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from muse_backend.config.paths import SECURE_FILE_MODE, SESSION_STATE_FILE, secure_chmod
-from muse_backend.services.queue import QueueManager, RepeatMode
-from muse_backend.utils.formatting import normalize_tracks
+from paraelio_backend.config.paths import SECURE_FILE_MODE, SESSION_STATE_FILE, secure_chmod
+from paraelio_backend.services.queue import QueueManager, RepeatMode
+from paraelio_backend.utils.formatting import normalize_tracks
 
 
 class Session:
