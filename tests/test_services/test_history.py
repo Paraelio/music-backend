@@ -1,4 +1,4 @@
-"""Tests for muse_backend.services.history.HistoryManager."""
+"""Tests for paraelio_backend.services.history.HistoryManager."""
 
 import asyncio
 import os
@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import aiosqlite
 import pytest
 
-from muse_backend.services.history import HistoryManager
+from paraelio_backend.services.history import HistoryManager
 
 
 @pytest.fixture
@@ -282,7 +282,7 @@ class TestSqliteErrorsWrapped:
             conn.execute = execute_wrapper
             return conn
 
-        monkeypatch.setattr("muse_backend.services.history.aiosqlite.connect", poisoned_connect)
+        monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", poisoned_connect)
         with pytest.raises(RuntimeError, match="Failed to write to history database"):
             await history_manager.init()
         await history_manager.close()
@@ -348,7 +348,7 @@ class TestInitCleanup:
         garbage = os.urandom(64)
         db_path.write_bytes(garbage)
         capture = _CapturingConnect()
-        monkeypatch.setattr("muse_backend.services.history.aiosqlite.connect", capture)
+        monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", capture)
         manager = HistoryManager(db_path=db_path)
 
         with pytest.raises(RuntimeError, match="Failed to open history database"):
@@ -365,7 +365,7 @@ class TestInitCleanup:
         # loop. Join that thread while the loop is alive, or it dies later
         # with "Event loop is closed" attributed to whichever test is running.
         capture = _CapturingConnect()
-        monkeypatch.setattr("muse_backend.services.history.aiosqlite.connect", capture)
+        monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", capture)
         manager = HistoryManager(db_path=tmp_path)  # an existing directory
 
         try:
@@ -390,7 +390,7 @@ class TestInitCleanup:
             conn.execute = execute_wrapper
 
         capture = _CapturingConnect(on_connect=poison_prune)
-        monkeypatch.setattr("muse_backend.services.history.aiosqlite.connect", capture)
+        monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", capture)
 
         with pytest.raises(RuntimeError, match="Failed to write to history database"):
             await history_manager.init()
@@ -411,7 +411,7 @@ class TestInitCleanup:
             conn.executescript = blocked
 
         capture = _CapturingConnect(on_connect=block_schema)
-        monkeypatch.setattr("muse_backend.services.history.aiosqlite.connect", capture)
+        monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", capture)
         task = asyncio.create_task(history_manager.init())
         await reached_schema.wait()
 
