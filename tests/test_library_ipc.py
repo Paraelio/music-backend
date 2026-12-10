@@ -23,6 +23,35 @@ async def test_query_limit_caps_oversized_first_page():
     assert len(await dispatch_library(music, "library_albums", {"limit": None})) == 2
 
 
+async def test_album_command_inherits_the_album_cover():
+    music = MagicMock()
+    cover = [{"url": "http://img/cover"}]
+    music._call = AsyncMock(
+        return_value={"thumbnails": cover, "tracks": [{"videoId": "v", "thumbnails": None}]}
+    )
+
+    result = await dispatch_library(music, "album", {"id": "MPREb_x"})
+
+    assert result["tracks"][0]["thumbnails"] == cover
+    music._call.assert_awaited_once_with(music.client.get_album, "MPREb_x")
+
+
+async def test_album_command_propagates_service_errors():
+    music = MagicMock()
+    music._call = AsyncMock(side_effect=RuntimeError("connection failed"))
+
+    with pytest.raises(RuntimeError, match="connection failed"):
+        await dispatch_library(music, "album", {"id": "MPREb_x"})
+
+
+async def test_artist_command_keeps_the_existing_lookup():
+    music = MagicMock()
+    music._call = AsyncMock(return_value={"name": "Artist"})
+
+    assert await dispatch_library(music, "artist", {"id": "UCartist"}) == {"name": "Artist"}
+    music._call.assert_awaited_once_with(music.client.get_artist, "UCartist")
+
+
 async def test_playlist_creation_returns_id_and_checks_errors():
     music = MagicMock()
     music.create_playlist = AsyncMock(return_value=("success", "PL123"))
