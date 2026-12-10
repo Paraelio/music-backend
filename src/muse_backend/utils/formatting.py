@@ -131,6 +131,46 @@ def extract_duration(track: dict) -> int:
     return 0
 
 
+def _has_thumbnail(thumbnails: object) -> bool:
+    """Return whether *thumbnails* is a non-empty list with a usable URL."""
+    if not isinstance(thumbnails, list):
+        return False
+    return any(
+        isinstance(item, dict)
+        and isinstance(item.get("url"), str)
+        and bool(item["url"].strip())
+        for item in thumbnails
+    )
+
+
+def enrich_album_tracks(album: dict) -> dict:
+    """Give album tracks the album cover when they lack their own thumbnail.
+
+    ``ytmusicapi.get_album()`` returns album tracks with ``thumbnails: null``
+    even when the album itself carries artwork. Tracks that already have a
+    usable thumbnail keep it; the album cover is copied into the others
+    without any additional API request.
+    """
+    if not isinstance(album, dict):
+        return album
+    cover = album.get("thumbnails")
+    tracks = album.get("tracks")
+    if not isinstance(tracks, list) or not _has_thumbnail(cover):
+        return album
+
+    enriched = []
+    for track in tracks:
+        if (
+            not isinstance(track, dict)
+            or _has_thumbnail(track.get("thumbnails"))
+            or _has_thumbnail(track.get("thumbnail"))
+        ):
+            enriched.append(track)
+        else:
+            enriched.append({**track, "thumbnails": cover})
+    return {**album, "tracks": enriched}
+
+
 def normalize_tracks(raw_tracks: list[dict]) -> list[dict]:
     """Ensure tracks have the fields TrackTable expects.
 
