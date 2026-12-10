@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from muse_backend.utils.transliteration import has_non_ascii, transliterate_line
+from paraelio_backend.utils.transliteration import has_non_ascii, transliterate_line
 
 # ── has_non_ascii ─────────────────────────────────────────────────────────────
 
