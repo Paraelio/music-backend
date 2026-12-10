@@ -237,7 +237,7 @@ def clean_shelf_title(raw: str) -> str:
     event pills need the prefix to stay visually distinguishable
     from country chart pills.
     """
-    from muse_backend.services.regions import CHART_REGIONS
+    from paraelio_backend.services.regions import CHART_REGIONS
 
     s = raw.strip()
     if " - " in s:
