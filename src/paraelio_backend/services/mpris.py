@@ -1,6 +1,6 @@
 """MPRIS D-Bus integration for Linux media key support.
 
-Exposes muse-backend on the session bus so desktop environments and media key
+Exposes paraelio-backend on the session bus so desktop environments and media key
 daemons can control playback.
 """
 # pyright: reportPossiblyUnboundVariable=false
@@ -30,6 +30,7 @@ try:
 except (ImportError, ValueError):
     _DBUS_AVAILABLE = False
 
+# Keep the bus name so existing media-key and playerctl integrations keep working.
 BUS_NAME = "org.mpris.MediaPlayer2.muse_backend"
 OBJECT_PATH = "/org/mpris/MediaPlayer2"
 
@@ -63,7 +64,7 @@ try:
 
         @dbus_property(access=PropertyAccess.READ)
         def Identity(self) -> "s":  # type: ignore[override]
-            return "muse-backend"
+            return "Paraelio Backend"
 
         @dbus_property(access=PropertyAccess.READ)
         def CanQuit(self) -> "b":  # type: ignore[override]
@@ -79,7 +80,7 @@ try:
 
         @dbus_property(access=PropertyAccess.READ)
         def DesktopEntry(self) -> "s":  # type: ignore[override]
-            return "muse-backend"
+            return "paraelio"
 
         @dbus_property(access=PropertyAccess.READ)
         def SupportedUriSchemes(self) -> "as":  # type: ignore[override]
@@ -284,7 +285,7 @@ except (ImportError, ValueError, TypeError):
     # eagerly invokes it (#113, cython/cython#7767; fixed in Cython 3.2.8).
     if _DBUS_AVAILABLE:
         # Imports succeeded but the build is unusable — surface it so
-        # `muse-backend doctor` and the log explain why MPRIS is dead, instead of
+        # `paraelio-backend doctor` and the log explain why MPRIS is dead, instead of
         # degrading silently. (The not-installed / off-Linux path stays
         # quiet: it raises the ImportError above before reaching here.)
         _DBUS_AVAILABLE = False
@@ -292,13 +293,13 @@ except (ImportError, ValueError, TypeError):
 
 
 # Public, read-after-import view of whether MPRIS can run in this install. Other
-# modules (app startup hint, `muse-backend doctor`) check this to tell the user when
+# modules (app startup hint, `paraelio-backend doctor`) check this to tell the user when
 # dbus-fast (a Linux core dependency) is missing instead of silently degrading.
 DBUS_AVAILABLE = _DBUS_AVAILABLE
 
 
 class MPRISService:
-    """Manages the MPRIS D-Bus presence for muse-backend."""
+    """Manages the MPRIS D-Bus presence for paraelio-backend."""
 
     def __init__(self) -> None:
         self._bus: MessageBus | None = None
