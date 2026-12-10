@@ -9,8 +9,8 @@ from pathlib import Path
 
 import aiosqlite
 
-from muse_backend.config.paths import HISTORY_DB, SECURE_FILE_MODE, secure_chmod
-from muse_backend.config.settings import DEFAULT_HISTORY_MIN_LISTEN_SECONDS
+from paraelio_backend.config.paths import HISTORY_DB, SECURE_FILE_MODE, secure_chmod
+from paraelio_backend.config.settings import DEFAULT_HISTORY_MIN_LISTEN_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +221,7 @@ class HistoryManager:
         if self._db is None:
             raise RuntimeError("Database not initialized")
 
-        from muse_backend.utils.formatting import extract_duration
+        from paraelio_backend.utils.formatting import extract_duration
 
         video_id = track["video_id"]
         title = track.get("title", "")
