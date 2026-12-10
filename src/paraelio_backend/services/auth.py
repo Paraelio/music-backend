@@ -36,14 +36,14 @@ from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 from ytmusicapi.helpers import get_authorization, initialize_headers, sapisid_from_cookie
 
-from muse_backend.config.paths import (
+from paraelio_backend.config.paths import (
     AUTH_FILE,
     CONFIG_DIR,
     SECURE_FILE_MODE,
     STREAM_COOKIES_FILE,
     secure_chmod,
 )
-from muse_backend.services.yt_dlp_options import normalize_cookiefile
+from paraelio_backend.services.yt_dlp_options import normalize_cookiefile
 
 logger = logging.getLogger(__name__)
 
@@ -533,7 +533,7 @@ _CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 
 _NO_RENEWAL_NOTE = (
     "  Note: automatic session renewal is not available for this account; "
-    "re-run `muse-backend setup` when the session expires."
+    "re-run `paraelio-backend setup` when the session expires."
 )
 
 
@@ -564,7 +564,7 @@ class _RecordedIdentity:
 class _SessionOwner:
     """What a renewal attempt saw on disk when it started: the auth.json
     hash and the record's revision. A commit guarded by an owner refuses
-    when either differs — a newer ``muse-backend setup``, even one that wrote
+    when either differs — a newer ``paraelio-backend setup``, even one that wrote
     byte-identical headers, is never overwritten."""
 
     auth_sha256: str
@@ -784,7 +784,7 @@ def read_vouched_stream_jar(jar_path: str, session: tuple[str, str] | None) -> V
             return VouchedJar(jar.data, signature)
         logger.warning(
             "Stream cookie file %s is not used: %s. Streaming without session cookies; "
-            "run `muse-backend setup` to refresh it.",
+            "run `paraelio-backend setup` to refresh it.",
             jar_path,
             reason,
         )
@@ -898,8 +898,8 @@ def _prepare_browser_headers(headers: Any) -> Any:
 
 def _recovery_hint(slots: int) -> str:
     if slots < MAX_ACCOUNT_PROBE_SLOTS:
-        return f"retry with `muse-backend setup --slots {min(slots + 5, MAX_ACCOUNT_PROBE_SLOTS)}`."
-    return "retry with `muse-backend setup --manual`."
+        return f"retry with `paraelio-backend setup --slots {min(slots + 5, MAX_ACCOUNT_PROBE_SLOTS)}`."
+    return "retry with `paraelio-backend setup --manual`."
 
 
 class AuthManager:
@@ -975,7 +975,7 @@ class AuthManager:
         The client is built from the snapshot's parsed headers, never from
         the path: a constructor re-reading the file could load a different
         session than the one the record was checked against (another
-        process's ``muse-backend setup`` landing in between), and a client tagged
+        process's ``paraelio-backend setup`` landing in between), and a client tagged
         with the wrong identity would defeat the retry guard in
         YouTubeMusicService.
 
@@ -1026,7 +1026,7 @@ class AuthManager:
         return "verification_error"
 
     def logout(self) -> None:
-        """Remove only the files managed by Muse Backend under the writer lock."""
+        """Remove only the files managed by Paraelio Backend under the writer lock."""
         self._config_dir.mkdir(parents=True, exist_ok=True)
         paths = (self._stream_cookies_file, self._account_file, self._auth_file)
         with _SessionLock(self._lock_path), self._preserve_session(paths):
@@ -1043,7 +1043,7 @@ class AuthManager:
 
         Called when the app detects an auth failure at runtime. Returns
         True if fresh cookies were extracted, probed and committed. Only the
-        account recorded by the last ``muse-backend setup`` is accepted; when the
+        account recorded by the last ``paraelio-backend setup`` is accepted; when the
         caller knows which account its failed client belonged to, pass it
         as *expected_channel_id* and the recorded account must be that one.
 
@@ -1408,7 +1408,7 @@ class AuthManager:
     ) -> tuple[bool, str | None]:
         """Persist YouTube cookie headers and report a failure code on rejection.
 
-        Interactive (``muse-backend setup``): probe every browser slot, let the user
+        Interactive (``paraelio-backend setup``): probe every browser slot, let the user
         pick, and record the chosen account's identity in account.json.
 
         Silent (automatic renewal): only replace the session with the SAME
@@ -1417,7 +1417,7 @@ class AuthManager:
         slot or — if the browser re-ordered its accounts — in exactly one
         other slot. No recorded identity, no channel ID, no match, or an
         ambiguous match refuses the renewal; the caller then treats the
-        session as expired and the user runs ``muse-backend setup`` once. The commit
+        session as expired and the user runs ``paraelio-backend setup`` once. The commit
         itself refuses when the files no longer match *owner*.
         """
         base_headers = self._cookie_headers(cookies)
@@ -1487,7 +1487,7 @@ class AuthManager:
     def _select_account_interactively(
         self, base_headers: dict, slots: int = DEFAULT_ACCOUNT_PROBE_SLOTS
     ) -> _ProbedAccount | None:
-        """``muse-backend setup``: list every account the browser is signed in to and pick one."""
+        """``paraelio-backend setup``: list every account the browser is signed in to and pick one."""
         valid_accounts = [
             account
             for slot in range(slots)
@@ -1555,14 +1555,14 @@ class AuthManager:
         started from (never re-read here, so the check and the ownership
         guard in _commit_session see the same pair). With
         *expected_channel_id* (the account of the client whose call
-        failed), the recorded account must be that one: a ``muse-backend setup`` for
+        failed), the recorded account must be that one: a ``paraelio-backend setup`` for
         another account that landed in the meantime must not renew on its
         behalf.
         """
         if recorded is None:
             logger.warning(
                 "Automatic session renewal refused: no account identity is recorded for "
-                "this session. Run `muse-backend setup` once to enable it."
+                "this session. Run `paraelio-backend setup` once to enable it."
             )
             return None
         if expected_channel_id is not None and recorded.channel_id != expected_channel_id:
@@ -1577,7 +1577,7 @@ class AuthManager:
         if probed is not None and probed.channel_id == recorded.channel_id:
             return probed
 
-        # An account set up past the default range (`muse-backend setup --slots N`) may
+        # An account set up past the default range (`paraelio-backend setup --slots N`) may
         # have moved anywhere within the maximum; renewal does not know N.
         probe_limit = (
             DEFAULT_ACCOUNT_PROBE_SLOTS
@@ -1602,7 +1602,7 @@ class AuthManager:
 
         logger.warning(
             "Automatic session renewal refused: the browser's accounts %s the one this "
-            "session was set up with. Run `muse-backend setup` to sign in again.",
+            "session was set up with. Run `paraelio-backend setup` to sign in again.",
             "no longer include" if not matches else "ambiguously match",
         )
         return None
@@ -1773,7 +1773,7 @@ class AuthManager:
 
         0. With *owner* (an automatic renewal), refuse unless the pair on
            disk is still the one the attempt started from — a newer
-           ``muse-backend setup`` is never overwritten. Setup passes no owner.
+           ``paraelio-backend setup`` is never overwritten. Setup passes no owner.
         0b. A legacy pair (no record, or a record without ``stream_sha256``)
            first gets a strict record for the *current* files, so the jar
            published next can never be accepted under the legacy rule.
@@ -1787,7 +1787,7 @@ class AuthManager:
         whole: after step 1 the record still describes the old auth.json (the
         new jar is unvouched and refused by the resolver); after step 2 the
         record describes nothing (the session works unbound, renewal is
-        refused until ``muse-backend setup``). No rollback, no repair, no cleanup.
+        refused until ``paraelio-backend setup``). No rollback, no repair, no cleanup.
         """
         lock = _SessionLock(self._lock_path)
         try:
@@ -1838,7 +1838,7 @@ class AuthManager:
         if account.channel_id is None or not verified:
             logger.warning(
                 "No verified account identity for this session; automatic session renewal "
-                "is disabled until the next `muse-backend setup`"
+                "is disabled until the next `paraelio-backend setup`"
             )
         return True
 
