@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from muse_backend.ipc import DISCOVERY_COMMANDS
-from muse_backend.utils.formatting import VALID_VIDEO_ID, enrich_album_tracks
+from paraelio_backend.ipc import DISCOVERY_COMMANDS
+from paraelio_backend.utils.formatting import VALID_VIDEO_ID, enrich_album_tracks
 
 
 def _required(args: dict[str, Any], key: str) -> str:
