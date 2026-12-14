@@ -20,7 +20,7 @@ from typing import Any, NoReturn, cast
 import click
 import requests.exceptions
 
-from paraelio_backend import __version__
+from paraelio_backend import __version__, instance
 from paraelio_backend.config.paths import (
     CONFIG_DIR,
     CONFIG_FILE,
@@ -30,7 +30,7 @@ from paraelio_backend.config.paths import (
     ensure_dirs,
 )
 from paraelio_backend.config.settings import get_settings
-from paraelio_backend.ipc import get_running_pid, ipc_request, is_backend_running, try_claim_pid
+from paraelio_backend.ipc import get_running_pid, ipc_request, is_backend_running
 from paraelio_backend.local_operations import cache_status as read_cache_status
 from paraelio_backend.local_operations import clear_cache, read_history, read_stats
 from paraelio_backend.services.auth import (
@@ -175,23 +175,28 @@ def serve(ctx: click.Context) -> None:
     """Run the backend in the foreground."""
     import asyncio
 
-    from paraelio_backend.ipc import remove_pid
     from paraelio_backend.server import run_server
 
     if (
-        ctx.obj.get("process_entry")
+        sys.platform == "linux"
+        and ctx.obj.get("process_entry")
         and sys.argv[-1] != _LEGACY_PID_MARKER
         and Path(sys.argv[0]).name != _LEGACY_EXECUTABLE
     ):
         # The old PID guard checks /proc for its name. Preserve the same
-        # process and PID so an older executable cannot evict our claim.
+        # process and PID so an older executable cannot evict our claim. The
+        # marker is meaningless on Windows, where ownership is a held lock.
         argv = sys.argv if getattr(sys, "frozen", False) else sys.orig_argv
         os.execv(sys.executable, [*argv, _LEGACY_PID_MARKER])
 
     ensure_dirs()
-    existing_pid = try_claim_pid()
+    existing_pid = instance.acquire()
     if existing_pid is not None:
-        _error(f"paraelio-backend is already running (PID {existing_pid}; PID file: {PID_FILE})")
+        if existing_pid:
+            _error(
+                f"paraelio-backend is already running (PID {existing_pid}; PID file: {PID_FILE})"
+            )
+        _error("paraelio-backend is already running for this profile")
     try:
         settings = get_settings()
         _apply_ca_bundle(settings)
@@ -210,7 +215,7 @@ def serve(ctx: click.Context) -> None:
     except Exception as exc:
         _error(f"Backend failed: {exc}")
     finally:
-        remove_pid()
+        instance.release()
 
 
 # ---------------------------------------------------------------------------
@@ -240,8 +245,10 @@ def setup(manual: bool, browser: str | None, slots: int = DEFAULT_ACCOUNT_PROBE_
 
     running = get_running_pid()
     if running is not None:
+        identity = f"PID {running}" if running else "unknown PID"
         click.echo(
-            f"paraelio-backend is running (PID {running}). Restart it after setup to use the new sign-in."
+            f"paraelio-backend is running ({identity}). "
+            "Restart it after setup to use the new sign-in."
         )
 
     if auth.is_authenticated():
