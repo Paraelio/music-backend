@@ -147,9 +147,9 @@ claim.
     isolates concurrent profiles. The first instance is exclusive, remote
     clients are rejected, the DACL is owner-only and both sides verify
     SID/session.
-  - The hosted Windows source suite includes a real pipe round trip and
-    lifecycle acknowledgement independent of libmpv. Native results for that
-    test, wrong-user/remote access, cancellation, client bounds and handle
+  - The Windows Server 2022 source run at `7c40601` passed the real pipe
+    round trip and lifecycle acknowledgement independently of libmpv.
+    Wrong-user/remote access, cancellation, client bounds and handle
     retention remain open.
 
 - [~] **WIN-011 — Support cooperative shutdown**
@@ -288,7 +288,10 @@ claim.
   - The first hosted Windows job built the executable but failed to find the
     manifest because it was written inside the bundle. The follow-up hashes
     the whole bundle and writes the manifest beside it. Linux packaging tests
-    pass (`14 passed`); hosted Windows revalidation is pending.
+    passed (`14 passed`). The hosted Windows job at `7c40601` built and
+    inventoried the bundle, ran `--version` and `--help`, and passed its
+    packaging and executable checks (`15 passed, 4 skipped`). The shared
+    `serve` tests were skipped without libmpv or Linux MPRIS.
   - Skips/open: Windows artifact inspection, PE dependency closure,
     native DLL provenance, clean Windows 10/11 launch, missing-DLL behavior,
     license approval and restart checks.
@@ -305,10 +308,14 @@ claim.
   - [First hosted run](https://github.com/Paraelio/music-backend/actions/runs/49376379683)
     at `dd37e38`: static, four Linux source jobs, Linux process and Linux
     package jobs passed. Four Windows jobs installed dependencies, passed
-    `pip check`, and collected the suite; the test steps remained in progress
-    after more than ten minutes. The Windows package job failed at the
-    manifest path check (WIN-020). The follow-up enables a traceback and
-    nonzero exit for stalled source tests.
+    `pip check`, and collected the suite; the test steps stalled and were
+    cancelled when superseded. The Windows package job failed at the manifest
+    path check (WIN-020).
+  - [Second hosted run](https://github.com/Paraelio/music-backend/actions/runs/49379724543)
+    at `7c40601`: the Windows package job passed. The Windows source suites
+    failed on the history initialization test timeout. The Python 3.11 job
+    passed the native private-file, named-pipe and account rollback tests
+    before reaching that timeout; the rest of the suite was not exercised.
   - Skips/open: hosted Windows source and package success for the candidate.
     Pyright is omitted because the baseline is not type-clean. Hosted Windows
     Server results do not certify clean Windows 10/11 desktops.
