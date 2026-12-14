@@ -115,3 +115,28 @@ def test_apply_configured_options_omits_cafile_when_unset():
     settings = YtDlpSettings()
     opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
     assert "cafile" not in opts
+
+
+def test_normalize_js_runtimes_preserves_spaces_in_scalar_path():
+    assert normalize_js_runtimes(r"bun:C:\Program Files\bun\bun.exe") == {
+        "bun": {"path": r"C:\Program Files\bun\bun.exe"}
+    }
+
+
+def test_normalize_js_runtimes_splits_multiple_scalar_entries():
+    assert normalize_js_runtimes(
+        r"bun:C:\Program Files\bun.exe node:/usr/bin/node"
+    ) == {
+        "bun": {"path": r"C:\Program Files\bun.exe"},
+        "node": {"path": "/usr/bin/node"},
+    }
+    assert normalize_js_runtimes("bun, node:/opt/node") == {
+        "bun": {},
+        "node": {"path": "/opt/node"},
+    }
+
+
+def test_normalize_js_runtimes_preserves_list_entries_with_spaces():
+    assert normalize_js_runtimes([r"node:C:\Program Files\nodejs\node.exe"]) == {
+        "node": {"path": r"C:\Program Files\nodejs\node.exe"}
+    }
