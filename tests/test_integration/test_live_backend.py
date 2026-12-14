@@ -15,6 +15,7 @@ import pytest
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from paraelio_backend.file_security import ensure_private_directory
 from tests.test_integration import native_harness as native
 
 _AUTH_FILE = os.environ.get("PARAELIO_LIVE_AUTH_FILE")
@@ -52,7 +53,7 @@ def test_live_authenticated_lookup_and_public_playback(tmp_path):
     with tempfile.TemporaryDirectory(prefix="paraelio-live-") as runtime:
         env = native.isolated_environment(tmp_path / "run", runtime=Path(runtime))
         profile = native.profile_directory(env)
-        profile.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(profile)
         _link_auth(auth, profile / "auth.json")
         (profile / "config.toml").write_text(
             "[playback]\nsync_history_to_youtube_music = false\n[mpris]\nenabled = false\n",
