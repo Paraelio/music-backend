@@ -625,10 +625,20 @@ async def test_windows_shutdown_is_acknowledged_without_dispatch(fake_api, monke
         handled.append(command)
         return {"ok": True}
 
-    server = ipc_windows.WindowsIPCServer(
-        handler, on_shutdown=lambda: requested.append(True)
-    )
-    server._loop = asyncio.get_running_loop()
+    def shutdown():
+        pass
+
+    server = ipc_windows.WindowsIPCServer(handler, on_shutdown=shutdown)
+    loop = asyncio.get_running_loop()
+    server._loop = loop
+    real_schedule = loop.call_soon_threadsafe
+
+    def schedule(callback, *args, **kwargs):
+        if callback is shutdown:
+            requested.append(handle in fake_api.kernel32.flushed)
+        return real_schedule(callback, *args, **kwargs)
+
+    monkeypatch.setattr(loop, "call_soon_threadsafe", schedule)
     server._slots.acquire()
     server._client_handles.add(handle)
 
