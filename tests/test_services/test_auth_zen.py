@@ -158,3 +158,12 @@ def test_zen_profile_roots_linux_order(tmp_path, monkeypatch):
 
     assert roots[0] == Path.home() / ".zen"
     assert roots[1] == tmp_path / "zen"
+
+
+def test_profile_roots_are_linux_only(monkeypatch):
+    from paraelio_backend.services import auth
+
+    monkeypatch.setattr(auth.sys, "platform", "win32")
+
+    assert auth._zen_profile_roots() == []
+    assert auth._librewolf_profile_roots() == []
