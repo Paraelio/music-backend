@@ -352,6 +352,23 @@ def test_client_round_trip_uses_newline_framed_request(fake_api, monkeypatch):
     assert 7 in fake_api.kernel32.closed
 
 
+def test_client_can_address_an_isolated_profile_explicitly(fake_api, monkeypatch, tmp_path):
+    _same_identity(monkeypatch)
+    profile = tmp_path / "isolated" / "muse-backend"
+    names: list[object] = []
+
+    def fake_pipe_name(requested=None):
+        names.append(requested)
+        return r"\\.\pipe\test"
+
+    monkeypatch.setattr(ipc_windows, "pipe_name", fake_pipe_name)
+    fake_api.kernel32.next_handle = 7
+    fake_api.kernel32.pending[7] = bytearray(b'{"ok": true}\n')
+
+    assert ipc_windows.request("status", timeout=1, profile_dir=profile) == {"ok": True}
+    assert names == [profile]
+
+
 def test_client_refuses_unverified_server_without_writing(fake_api, monkeypatch):
     _same_identity(monkeypatch)
     monkeypatch.setattr(ipc_windows, "pipe_name", lambda: r"\\.\pipe\test")
