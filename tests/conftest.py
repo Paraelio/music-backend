@@ -3,7 +3,6 @@
 import asyncio
 import os
 import threading
-import uuid
 import weakref
 from unittest.mock import MagicMock
 
@@ -54,18 +53,13 @@ def youtube_music_service():
 
 
 @pytest.fixture
-def tmp_path(tmp_path_factory):
-    """Return a private temporary directory.
-
-    Windows storage validation rejects inherited or broad DACLs, so each test
-    root is created with the same private-storage helper the application uses.
-    POSIX keeps pytest's standard temporary directory factory.
-    """
+def tmp_path(tmp_path):
+    """Use a protected test root on Windows and retain pytest's cleanup."""
     if os.name != "nt":
-        return tmp_path_factory.mktemp("test")
+        return tmp_path
     from paraelio_backend.file_security import ensure_private_directory
 
-    path = tmp_path_factory.getbasetemp() / f"case-{uuid.uuid4().hex}"
+    path = tmp_path / "private"
     ensure_private_directory(path)
     return path
 
