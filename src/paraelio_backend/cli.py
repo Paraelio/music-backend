@@ -346,6 +346,12 @@ def stop() -> None:
     _ipc_action("stop", "Stopped.")
 
 
+@main.command()
+def shutdown() -> None:
+    """Shut down the backend service cleanly."""
+    _ipc_action("shutdown", "Backend stopped.")
+
+
 @main.command("next")
 def next_track() -> None:
     """Skip to the next track."""
