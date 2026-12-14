@@ -57,6 +57,16 @@ def expected_artifact(*, platform: str = sys.platform, dist_dir: Path | None = N
     return dist / "paraelio-backend"
 
 
+def packaged_artifact(*, platform: str = sys.platform, dist_dir: Path | None = None) -> Path:
+    """Return the file or directory whose contents belong in the manifest.
+
+    Windows ``onedir`` output is the whole ``paraelio-backend`` directory, not
+    just the launcher executable. Linux keeps the single-file artifact.
+    """
+    artifact = expected_artifact(platform=platform, dist_dir=dist_dir)
+    return artifact.parent if platform == "win32" else artifact
+
+
 def manifest_path(*, dist_dir: Path | None = None) -> Path:
     dist = REPO_ROOT / "dist" if dist_dir is None else dist_dir
     return dist / "paraelio-backend-manifest.json"
@@ -120,7 +130,7 @@ def main() -> None:
     (REPO_ROOT / "build").mkdir(exist_ok=True)
     subprocess.run(command, cwd=REPO_ROOT, check=True)
     artifact = expected_artifact()
-    manifest = write_manifest(artifact)
+    manifest = write_manifest(packaged_artifact())
     print(f"Built {artifact}")
     print(f"Manifest {manifest}")
 
