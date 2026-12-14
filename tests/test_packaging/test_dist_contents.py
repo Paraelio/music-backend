@@ -192,3 +192,18 @@ def test_synthetic_build_excludes_private_files(tmp_path, monkeypatch):
     assert {*AUTOMATIC_SDIST_FILES, *allowlisted} <= sdist
     assert all(name.startswith(("paraelio_backend/", "paraelio_backend-")) for name in wheel)
     assert "paraelio_backend/__init__.py" in wheel
+
+
+def test_python_floor_and_linux_only_desktop_dependency():
+    import tomllib
+
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["requires-python"] == ">=3.11"
+    classifiers = project["classifiers"]
+    assert "Programming Language :: Python :: 3.11" in classifiers
+    assert not any(":: 3.10" in classifier for classifier in classifiers)
+    dependencies = project["dependencies"]
+    assert not any(dep.startswith(("tomli", "typing_extensions")) for dep in dependencies)
+    dbus = [dep for dep in dependencies if dep.startswith("dbus-fast")]
+    assert dbus and "sys_platform == 'linux'" in dbus[0]
+    assert not any(dep.startswith("secretstorage") and "linux" not in dep for dep in dependencies)
