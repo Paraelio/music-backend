@@ -21,6 +21,7 @@ import pytest
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from paraelio_backend.file_security import ensure_private_directory
 from paraelio_backend.services.auth import SUPPORTED_BROWSERS
 from tests.test_integration import native_harness as native
 
@@ -196,7 +197,7 @@ def _launch_child(
     with tempfile.TemporaryDirectory(prefix="paraelio-ipc-") as runtime:
         env = native.isolated_environment(root, runtime=Path(runtime))
         profile = native.profile_directory(env)
-        profile.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(profile)
         if mode == "common":
             (profile / "config.toml").write_text(
                 "[mpris]\nenabled = false\n", encoding="utf-8"
