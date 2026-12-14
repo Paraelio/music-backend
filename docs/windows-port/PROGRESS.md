@@ -18,19 +18,18 @@ claim.
 - Owner: OpenCode implementation agent; worktree
   `/home/reinhack/Paraelio/music-backend`. These apply to every task below
   unless an entry says otherwise.
-- Host: Linux `7.3.7-arch1-1`, x86_64, CPython 3.14.10. No native Windows host,
-  Windows desktop VM or second Windows user was available. Hosted CI has not
-  been run.
+- Host: Linux `7.3.7-arch1-1`, x86_64, CPython 3.14.10. No Windows 10/11
+  desktop VM, real device or second Windows user was available. Hosted CI runs
+  on Windows Server 2022; see WIN-021 for observed results.
 - Commands use `.venv/bin/python` unless a disposable environment is named.
   Evidence logs are local and untracked under `/tmp/opencode/`; results and
   artifact hashes are recorded here so the ledger does not depend on those
   files remaining.
-- Final Linux gates for the recorded code state:
-  `python -m pytest --collect-only -q` → `1543 tests collected`;
-  `python -m pytest -q -ra` → `1540 passed, 3 skipped` in 28.75 s;
-  `ruff check src tests scripts` → `All checks passed!`.
-  Skips: no built executable during the source run, opt-in live credentials
-  absent, and `rich` absent for the optional cell-width test.
+- Linux validation at `d23647d`: `agt test run --adapter pytest --timeout 3m
+  --json` → `1542 passed, 7 skipped` (1549 collected);
+  `ruff check src tests scripts` and `git diff --check` passed.
+  Skips: four native Windows checks, the built executable check, the opt-in
+  live account check and the optional `rich` cell-width check.
 - Pyright is not activated as a CI gate. The untouched `dev` baseline reports
   29 errors; this branch reports 23 after removing the optional-import and
   Win32-typing errors introduced here. The remaining errors predate the port.
@@ -59,8 +58,8 @@ claim.
     tests/test_services/test_mpris_metadata.py
     tests/test_services/test_mpris_volume_seek.py` → `27 passed`; a disposable
     `.[dev,binary]` environment installed and built successfully.
-  - Skips/open: CPython 3.11, 3.12 and 3.13 were not installed locally; the
-    Windows side of the declared matrix has not run.
+  - Hosted CI passed install, dependency consistency and collection on 3.11–3.14
+    on both platforms. The Windows source-suite results remain open.
 
 - [~] **WIN-003 — Restrict desktop dependencies to Linux**
   - Commits: `d166063`, `5b345a0`, `1d5e0a4`.
@@ -85,11 +84,14 @@ claim.
 
 - [~] **WIN-005 — Protect Windows files and directories**
   - Commits: `5ea3764`, `238ab66`, `51f1471`, `164d1bb`, `1f93e68`, `7fa5863`.
+    Follow-ups: `bb2b08c`, `8a5683e`, `f7a6270`.
   - Validation: `pytest -q tests/test_file_security.py
     tests/test_config_paths.py tests/test_utils/test_logging.py` → `50 passed`.
   - Evidence: `file_security.py` applies/validates protected owner-only DACLs,
     rejects reparse targets, checks opened handles and preserves POSIX modes.
-    Windows-only API tests run with guarded fake APIs on Linux.
+    Windows files created through `secure_open` receive a protected DACL in
+    `CreateFileW`. Existing files are checked on the opened handle before
+    truncation. Sign-in temporaries use that open path before storing data.
   - Skips/open: effective denial for a real second standard user, inherited
     broad ACLs, junctions and native concurrent creation are open.
 
@@ -101,8 +103,8 @@ claim.
     recovery and immediate retry on Windows are open.
 
 - [ ] **WIN-007 — Verify NTFS account rollback**
-  - Commits: none specific to this task; WIN-014 hardened shared replacement
-    and cleanup boundaries.
+  - Commits: `f7a6270`, `886e7b8`. The Windows regression keeps `account.json`
+    open across an explicit account change and checks rollback and retry.
   - Validation: `pytest -q tests/test_services/test_auth_transactions.py
     tests/test_services/test_auth_identity.py
     tests/test_services/test_auth_stream_cookiejar.py` → `141 passed` on Linux.
@@ -136,6 +138,7 @@ claim.
 
 - [~] **WIN-010 — Implement the Windows listener and CLI client**
   - Commits: `b43d651`, `6951d35`, `fe35145`, `cbf0fcc`, `b032019`.
+    Follow-ups: `96fce8e`, `c7381a4`.
   - Validation: the 91-test command above passed; endpoint tests cover the
     derived name, SID/profile hashing, bounded length, occupied/first-instance
     behavior, wrong identity, framing, disconnect and shutdown.
@@ -144,8 +147,10 @@ claim.
     isolates concurrent profiles. The first instance is exclusive, remote
     clients are rejected, the DACL is owner-only and both sides verify
     SID/session.
-  - Skips/open: real Win32 pipe creation, wrong-user/remote connection,
-    cancellation, 32-client bound and handle-retention checks.
+  - The hosted Windows source suite includes a real pipe round trip and
+    lifecycle acknowledgement independent of libmpv. Native results for that
+    test, wrong-user/remote access, cancellation, client bounds and handle
+    retention remain open.
 
 - [~] **WIN-011 — Support cooperative shutdown**
   - Commits: `b54bf99`, `1d69f22`, `499a69e`, `c881840`, `1c429d1`,
@@ -265,7 +270,7 @@ claim.
 ## Phase 5
 
 - [~] **WIN-020 — Validate native portable artifacts**
-  - Commits: `5df6806`, `439a0e6`.
+  - Commits: `5df6806`, `439a0e6`, `948acb0`, `000d6d4`.
   - Validation: PyInstaller 6.22.3 on CPython 3.14.10/x86_64 Linux built
     `dist/paraelio-backend` plus a one-file manifest; `--version` printed
     `paraelio-backend, version 1.4.3`; `--help` succeeded; `pytest -q
@@ -280,24 +285,33 @@ claim.
     Catalogs, raw-source exclusion, license and manifest tests are covered.
     PyInstaller emitted non-fatal hook warnings (urllib3 emscripten, pycparser
     tables, ldd permission warnings); they did not fail the build or tests.
-  - Skips/open: Windows artifact build/inspection, PE dependency closure,
+  - The first hosted Windows job built the executable but failed to find the
+    manifest because it was written inside the bundle. The follow-up hashes
+    the whole bundle and writes the manifest beside it. Linux packaging tests
+    pass (`14 passed`); hosted Windows revalidation is pending.
+  - Skips/open: Windows artifact inspection, PE dependency closure,
     native DLL provenance, clean Windows 10/11 launch, missing-DLL behavior,
     license approval and restart checks.
 
 ## Phase 6
 
 - [~] **WIN-021 — Add Linux and Windows validation jobs**
-  - Commits: `e4fe887`, `27910ea`, `043aab8`.
+  - Commits: `e4fe887`, `27910ea`, `043aab8`, `d23647d`.
   - Validation: `.github/workflows/ci.yml` parses as YAML; `pytest -q
     tests/test_packaging` → `12 passed` including the workflow policy test.
   - Evidence: read-only permissions, Linux/Windows platform matrix for
     3.11–3.14, static checks, native Linux process checks, Linux and Windows
     package jobs, no publishing and no `continue-on-error`.
-  - Skips/open: no GitHub Actions run is recorded for this branch or SHA; the
-    Windows package job and full matrix have not executed. Pyright is omitted
-    because the baseline is not type-clean (see the execution environment).
-    Hosted Windows Server is not desktop certification and does not close
-    WIN-020.
+  - [First hosted run](https://github.com/Paraelio/music-backend/actions/runs/49376379683)
+    at `dd37e38`: static, four Linux source jobs, Linux process and Linux
+    package jobs passed. Four Windows jobs installed dependencies, passed
+    `pip check`, and collected the suite; the test steps remained in progress
+    after more than ten minutes. The Windows package job failed at the
+    manifest path check (WIN-020). The follow-up enables a traceback and
+    nonzero exit for stalled source tests.
+  - Skips/open: hosted Windows source and package success for the candidate.
+    Pyright is omitted because the baseline is not type-clean. Hosted Windows
+    Server results do not certify clean Windows 10/11 desktops.
 
 ## Phase 7
 
@@ -325,7 +339,7 @@ claim.
 | Transport, authentication and frontend discovery | WIN-010 implementation | Accepted: authenticated byte-mode named pipe, SID+session+profile hash; TCP rejected; ADR-05 |
 | Cooperative lifecycle contract and shutdown deadline | WIN-011 implementation | Accepted: `shutdown` plus console handler, reply flushed before teardown; global deadline not measured; ADR-06 |
 | Native inputs, licenses and bundle layout | WIN-020 distribution qualification | Layout/manifest implemented (`onedir` on Windows, `onefile` on Linux); DLL provenance, licensing and Windows artifact approval open; ADR-07 |
-| CI authorization and desktop validation hosts | WIN-021 activation | Validation-only workflow added; no run recorded and no desktop lab host scheduled |
+| CI authorization and desktop validation hosts | WIN-021 activation | Validation-only workflow running; no desktop lab host scheduled |
 | Optional extras dispositions | WIN-019 completion | Complete: per-extra environments, absent-package behavior and base runtime import verified |
 
 ## Open native gates
