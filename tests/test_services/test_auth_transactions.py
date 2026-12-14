@@ -477,6 +477,25 @@ class TestRenewalOwnership:
 # ── Atomic writes and symlinks ──────────────────────────────────────────────
 
 
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows file sharing semantics")
+def test_explicit_sign_in_rolls_back_when_open_account_file_blocks_replacement(tmp_path, caplog):
+    mgr = _mgr(tmp_path)
+    assert _commit(mgr, HEADERS_A, A)
+    files = (mgr.auth_file, mgr._account_file, mgr._stream_cookies_file)
+    previous = [path.read_bytes() for path in files]
+
+    # The CRT opens this file without FILE_SHARE_DELETE, blocking replacement.
+    with mgr._account_file.open("rb"):
+        assert not _commit(mgr, HEADERS_B, B, explicit=True)
+
+    assert "Failed to save the sign-in while writing account.json" in caplog.text
+    assert [path.read_bytes() for path in files] == previous
+    assert _temps(mgr) == []
+    assert not list(mgr.auth_file.parent.glob(".session-*"))
+    assert _commit(mgr, HEADERS_B, B, explicit=True)
+    assert _record(mgr)["channel_id"] == B_ID
+
+
 class TestAtomicWrite:
     def test_symlink_at_auth_json_is_refused_and_preserved(self, tmp_path, monkeypatch):
         """A4: a link planted at auth.json is neither written through nor
