@@ -54,7 +54,10 @@ jobs:
       - name: Collect tests
         run: python -m pytest --collect-only -q
       - name: Run source tests
-        run: python -m pytest -q -ra
+        run: >-
+          python -m pytest -q -ra
+          -o faulthandler_timeout=60
+          -o faulthandler_exit_on_timeout=true
 
   linux-native:
     name: Linux native process checks
