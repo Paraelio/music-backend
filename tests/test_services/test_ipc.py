@@ -383,6 +383,10 @@ class TestIPCPayloadValidation:
         assert len(payload.encode()) > 65536
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCServerHandler:
     """Exercise the real IPCServer._client_connected handler via a Unix socket."""
 
@@ -472,6 +476,10 @@ class TestIPCServerHandler:
         assert "unknown command" in resp["error"]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCUnixFraming:
     """Newline framing over the Unix-socket transport (fragmentation, oversize)."""
 
@@ -578,6 +586,10 @@ class TestIPCUnixFraming:
                 pass
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCEarlyReply:
     """A handler can reply before its work finishes (#201); over a Unix socket."""
 
