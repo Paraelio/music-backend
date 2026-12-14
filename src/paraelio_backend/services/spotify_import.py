@@ -9,20 +9,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 
 import click
 from ytmusicapi import YTMusic
-
-try:
-    from rich.console import Console
-    from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
-    from thefuzz import fuzz  # type: ignore[reportMissingImports]
-
-    _HAS_SPOTIFY_DEPS = True
-except ImportError:
-    _HAS_SPOTIFY_DEPS = False
-
-from pathlib import Path
 
 from paraelio_backend.config.paths import CONFIG_DIR, SECURE_FILE_MODE, SPOTIFY_CREDS_FILE
 from paraelio_backend.services.auth import AuthManager
@@ -33,6 +23,25 @@ from paraelio_backend.utils.formatting import (
     format_duration,
     get_video_id,
 )
+
+try:
+    from rich.console import Console
+    from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
+
+    _HAS_RICH = True
+except ImportError:
+    _HAS_RICH = False
+
+try:
+    from thefuzz import fuzz  # type: ignore[reportMissingImports]
+
+    _HAS_FUZZ = True
+except ImportError:
+    _HAS_FUZZ = False
+
+# Both packages belong to the [spotify] extra. Matching itself only needs
+# thefuzz; rich is presentational and must not break non-interactive use.
+_HAS_SPOTIFY_DEPS = _HAS_RICH and _HAS_FUZZ
 
 logger = logging.getLogger(__name__)
 
@@ -307,7 +316,7 @@ def match_tracks(
     # Pre-allocate results list so we can slot them back in order.
     results: list[MatchResult | None] = [None] * len(spotify_tracks)
 
-    display = nullcontext() if console is None else Progress(
+    display = nullcontext() if console is None or not _HAS_RICH else Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
         BarColumn(),
