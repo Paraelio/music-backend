@@ -120,8 +120,18 @@ def normalize_js_runtimes(
 
 
 def normalize_cafile(value: str | os.PathLike[str] | None) -> str | None:
-    """Return expanded CA bundle path, or None when unset."""
-    return _normalize_path(value)
+    """Return an absolute CA bundle path, or None when unset/relative.
+
+    Relative paths would resolve against the current working directory, which
+    is not a trusted CA source on any supported platform.
+    """
+    normalized = _normalize_path(value)
+    if normalized is None:
+        return None
+    if not Path(normalized).is_absolute():
+        logger.warning("Ignoring relative [yt_dlp] ca_bundle path: %s", normalized)
+        return None
+    return normalized
 
 
 def apply_configured_yt_dlp_options(opts: dict, yt_dlp_settings: YtDlpSettings) -> dict:
@@ -141,6 +151,9 @@ def apply_configured_yt_dlp_options(opts: dict, yt_dlp_settings: YtDlpSettings) 
         if "no-certifi" not in compat:
             compat.append("no-certifi")
         opts["compat_opts"] = set(compat)
+        # Pass the bundle explicitly so trust does not depend on inherited
+        # SSL_CERT_FILE state in embedded or service launches.
+        opts["cafile"] = ca_bundle
 
     remote_components = normalize_remote_components(yt_dlp_settings.remote_components)
     if remote_components:
