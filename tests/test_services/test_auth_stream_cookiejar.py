@@ -19,6 +19,7 @@ write to the developer's/CI's actual ~/.config/muse-backend/.
 from __future__ import annotations
 
 import json
+import os
 import time
 from http.cookiejar import Cookie, MozillaCookieJar
 from pathlib import Path
@@ -266,6 +267,7 @@ def test_extract_and_save_from_cookies_file_threads_wide_jar_to_stream_cookiejar
 # ── Step 3: file mode ────────────────────────────────────────────────────────
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode assertion")
 def test_file_mode_is_secure(tmp_path):
     auth = AuthManager(
         config_dir=tmp_path,
