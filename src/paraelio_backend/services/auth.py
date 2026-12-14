@@ -344,48 +344,30 @@ def _path_lock(lock_path: Path) -> _PathLock:
 
 
 def _open_lock_file(lock_path: Path) -> int:
-    """Open the owner-only lock file without following symlinks."""
-    if _is_symlink(lock_path):
-        raise OSError(errno.ELOOP, "refusing to lock through a symlink", str(lock_path))
-    fd = os.open(
-        str(lock_path),
-        os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
-        SECURE_FILE_MODE,
-    )
-    try:
-        os.fchmod(fd, SECURE_FILE_MODE)
-    except OSError:
-        os.close(fd)
-        raise
-    return fd
+    """Open the owner-only lock file without following symlinks or reparse points."""
+    from paraelio_backend import file_lock
+
+    return file_lock.open_lock_file(lock_path)
 
 
 def _try_os_lock(fd: int) -> bool:
     """One non-blocking attempt at the OS-level exclusive lock on *fd*."""
-    import fcntl
+    from paraelio_backend import file_lock
 
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except OSError:
-        return False
+    return file_lock.try_lock(fd)
 
 
 def _release_os_lock(fd: int) -> None:
-    import fcntl
+    from paraelio_backend import file_lock
 
-    try:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-    except OSError:
-        logger.debug("Could not release the sign-in lock cleanly", exc_info=True)
-    finally:
-        os.close(fd)
+    file_lock.release_lock(fd)
 
 
 class _SessionLock:
     """Exclusive lock on the sign-in files: across threads (one _PathLock per
     lock path, shared by every AuthManager in the process) and across
-    processes (flock on ``<auth_file>.lock``).
+    processes (a native byte-range lock on ``<auth_file>.lock``:
+    ``flock`` on POSIX, ``msvcrt.locking`` on Windows).
 
     Not re-entrant: acquiring it again from the holding thread is a
     programming error and raises RuntimeError at once. The lock file is
