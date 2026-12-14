@@ -177,3 +177,37 @@ def test_cli_setup_passes_the_configured_browser(monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert seen["cookie_browser"] == "brave"
+
+
+def test_windows_advertises_only_upstream_browser_sources(monkeypatch):
+    from paraelio_backend.services import auth
+
+    monkeypatch.setattr(auth.sys, "platform", "win32")
+    supported = auth._supported_browsers()
+
+    assert "edge" in supported
+    assert "firefox" in supported
+    assert "chrome" in supported
+    assert not {"helium", "librewolf", "zen"} & set(supported)
+    assert auth.AuthManager.supports_browser("edge") is True
+    assert auth.AuthManager.supports_browser("zen") is False
+
+
+def test_windows_rejects_linux_only_cookie_extraction(monkeypatch):
+    from paraelio_backend.services import auth
+
+    monkeypatch.setattr(auth.sys, "platform", "win32")
+
+    with pytest.raises(ValueError, match="only supported on Linux"):
+        auth._extract_browser_jar("librewolf")
+
+
+def test_windows_does_not_patch_yt_dlp_browser_discovery(monkeypatch):
+    from paraelio_backend.services import auth
+
+    monkeypatch.setattr(auth.sys, "platform", "win32")
+    monkeypatch.setattr(auth, "_yt_dlp_patched", False)
+
+    auth._patch_yt_dlp_browsers()
+
+    assert auth._yt_dlp_patched is False
