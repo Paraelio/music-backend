@@ -413,11 +413,12 @@ class TestInitCleanup:
         capture = _CapturingConnect(on_connect=block_schema)
         monkeypatch.setattr("paraelio_backend.services.history.aiosqlite.connect", capture)
         task = asyncio.create_task(history_manager.init())
-        await reached_schema.wait()
-
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
+        try:
+            await asyncio.wait_for(reached_schema.wait(), timeout=5)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
         assert history_manager._db is None
         capture.assert_released()
