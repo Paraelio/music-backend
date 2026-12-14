@@ -404,3 +404,49 @@ class TestArgvIsYtm:
         from paraelio_backend.utils.doctor import _argv_is_backend
 
         assert not _argv_is_backend(["/usr/bin/firefox", "--new-window"])
+
+
+def test_non_linux_mpris_is_reported_unavailable(monkeypatch):
+    from paraelio_backend.utils import doctor
+
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    status = doctor._mpris_status()
+    assert "not available on this platform" in status
+    assert "broken/partial" not in status
+
+
+def test_windows_running_status_uses_lifetime_lock(monkeypatch):
+    from paraelio_backend import instance
+    from paraelio_backend.utils import doctor
+
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(instance, "running_pid", lambda: 321)
+    assert doctor._running_status() == "paraelio-backend running: PID 321"
+
+    monkeypatch.setattr(instance, "running_pid", lambda: 0)
+    assert doctor._running_status() == "paraelio-backend running (PID unavailable)"
+
+    monkeypatch.setattr(instance, "running_pid", lambda: None)
+    assert doctor._running_status() == "paraelio-backend not running"
+
+
+def test_windows_libmpv_reports_selected_dll(monkeypatch):
+    from paraelio_backend.services import player
+    from paraelio_backend.utils import doctor
+
+    monkeypatch.delattr(player, "_IMPORT_ERROR_MSG", raising=False)
+    monkeypatch.setattr(
+        player, "_MPV_LIBRARY_PATH", r"C:\app\libmpv-2.dll", raising=False
+    )
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+
+    assert doctor._libmpv_status() == "libmpv: OK (libmpv-2.dll)"
+
+
+def test_windows_mpv_cli_absence_is_not_an_error(monkeypatch):
+    from paraelio_backend.utils import doctor
+
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+
+    assert "not required" in doctor._mpv_version()
