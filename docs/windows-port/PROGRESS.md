@@ -1,7 +1,7 @@
 # Implementation ledger
 
-**1/22 fully evidenced (WIN-019); 20 implemented or prepared with native
-Windows gates open; 1 open (WIN-007 native NTFS verification).** Planning
+**1/22 fully evidenced (WIN-019); 21 implemented or partially verified with
+native Windows gates open.** Planning
 reference: `main` at `b087c7c873d812720615f0a37ff12bd0f6dde52c`. This ledger
 records work on branch `feature-native-windows-port`, created from `dev` at
 `d9515c14805654d2fd9fe36a7c93ebf93770164e`. The source/CI HEAD before this
@@ -25,8 +25,8 @@ claim.
   Evidence logs are local and untracked under `/tmp/opencode/`; results and
   artifact hashes are recorded here so the ledger does not depend on those
   files remaining.
-- Linux validation at `d23647d`: `agt test run --adapter pytest --timeout 3m
-  --json` → `1542 passed, 7 skipped` (1549 collected);
+- Linux validation after the Windows cache error fix: `agt test run --adapter
+  pytest --timeout 3m --json` → `1546 passed, 7 skipped` (1553 collected);
   `ruff check src tests scripts` and `git diff --check` passed.
   Skips: four native Windows checks, the built executable check, the opt-in
   live account check and the optional `rich` cell-width check.
@@ -84,7 +84,7 @@ claim.
 
 - [~] **WIN-005 — Protect Windows files and directories**
   - Commits: `5ea3764`, `238ab66`, `51f1471`, `164d1bb`, `1f93e68`, `7fa5863`.
-    Follow-ups: `bb2b08c`, `8a5683e`, `f7a6270`.
+    Follow-ups: `bb2b08c`, `8a5683e`, `f7a6270`, `6578557`.
   - Validation: `pytest -q tests/test_file_security.py
     tests/test_config_paths.py tests/test_utils/test_logging.py` → `50 passed`.
   - Evidence: `file_security.py` applies/validates protected owner-only DACLs,
@@ -92,6 +92,8 @@ claim.
     Windows files created through `secure_open` receive a protected DACL in
     `CreateFileW`. Existing files are checked on the opened handle before
     truncation. Sign-in temporaries use that open path before storing data.
+    Windows Server tests passed creation and validation of private files,
+    including hardening files created under the elevated token's default owner.
   - Skips/open: effective denial for a real second standard user, inherited
     broad ACLs, junctions and native concurrent creation are open.
 
@@ -102,16 +104,18 @@ claim.
   - Skips/open: native `msvcrt`/NTFS access-denied classification, crash
     recovery and immediate retry on Windows are open.
 
-- [ ] **WIN-007 — Verify NTFS account rollback**
+- [~] **WIN-007 — Verify NTFS account rollback**
   - Commits: `f7a6270`, `886e7b8`. The Windows regression keeps `account.json`
     open across an explicit account change and checks rollback and retry.
   - Validation: `pytest -q tests/test_services/test_auth_transactions.py
     tests/test_services/test_auth_identity.py
     tests/test_services/test_auth_stream_cookiejar.py` → `141 passed` on Linux.
-  - Skips/open: no NTFS sharing violation, hard-link/replace rollback, stale
-    generation or concurrent replacement evidence. This task remains blocked
-    on a native Windows NTFS host and must not be marked complete from Linux
-    tests.
+  - Windows Server 2022 at `ad0658e` passed the account sharing-violation
+    regression: the previous account/headers/cookie files survived, and retry
+    succeeded after the open handle was closed. The mocked failure-injection
+    and cross-process auth lock tests also ran on the hosted matrix.
+  - Skips/open: qualification on supported Windows 10/11 desktops, including
+    failure during restoration and replacement races with external readers.
 
 ## Phase 2
 
@@ -316,6 +320,12 @@ claim.
     failed on the history initialization test timeout. The Python 3.11 job
     passed the native private-file, named-pipe and account rollback tests
     before reaching that timeout; the rest of the suite was not exercised.
+  - [Third hosted run](https://github.com/Paraelio/music-backend/actions/runs/49380911628)
+    at `ad0658e`: all Linux jobs and Windows packaging passed. All four
+    Windows source jobs completed (`1474 passed, 71 skipped, 2 failed` per
+    version). Both failures leaked a raw SQLite error from the Windows cache
+    case-collision check. `put` and `put_file` now handle that failure within
+    their cache error boundary; the regression runs locally in both modes.
   - Skips/open: hosted Windows source and package success for the candidate.
     Pyright is omitted because the baseline is not type-clean. Hosted Windows
     Server results do not certify clean Windows 10/11 desktops.
