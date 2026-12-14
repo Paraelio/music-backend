@@ -7,8 +7,9 @@ one bounded newline-delimited request, and dispatch runs on the service loop
 through the shared :func:`paraelio_backend.ipc.dispatch_request` handler. Replies
 are the exact NDJSON frames used on Linux.
 
-Endpoint names are derived from the current user SID and session ID, so two
-sessions or accounts never share a pipe. The first instance is created
+Endpoint names are derived from the current user SID, session ID and canonical
+profile directory, so two sessions, accounts or concurrent profiles never share
+a pipe. The first instance is created
 exclusively, remote clients are rejected, and the pipe gets a protected DACL
 granting the current user only. The server rejects clients from another account
 or session, and the client verifies the server process identity before sending
