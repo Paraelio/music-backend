@@ -4,13 +4,14 @@
 
 ### Added
 
-- Native x86_64 Windows 10/11 support alongside Linux. Windows uses a
+- Native x86_64 Windows port targeting Windows 10/11 alongside Linux. Windows uses a
   `%LOCALAPPDATA%\muse-backend` profile with private DACLs, a per-profile
   lifetime lock instead of PID probing, authenticated named-pipe IPC, trusted
   x64 libmpv discovery, and clean shutdown from console control events or the
-  new authenticated `shutdown` command. Native Windows execution has not yet
-  been verified on a Windows host; the remaining gates are recorded in
-  [docs/windows-port/PROGRESS.md](docs/windows-port/PROGRESS.md).
+  new authenticated `shutdown` command. Windows Server CI has exercised
+  packaging, private-file handling, named-pipe IPC and sign-in rollback.
+  Windows 10/11 desktop qualification remains open; see
+  [the validation ledger](docs/windows-port/PROGRESS.md).
 - Build an inspectable Windows `onedir` bundle at
   `dist\paraelio-backend\paraelio-backend.exe`, in addition to the existing
   Linux `onefile` executable. Both builds write a SHA-256 file manifest and do
@@ -76,9 +77,9 @@
 - Keep Spotify matching usable without the optional `rich` progress package,
   and fail optional Discord, Last.fm and Spotify integrations cleanly when
   their packages are absent instead of breaking core imports.
-- Tolerate transient Windows sharing violations during session, settings,
-  shuffle, offline, cache and log replacement with bounded retries, and avoid
-  overwriting case-distinct cache entries.
+- Tolerate transient Windows sharing violations during sign-in, session,
+  settings, shuffle, offline, cache and log replacement with bounded retries.
+  Avoid overwriting case-distinct cache entries.
 - Preserve JavaScript runtime paths containing spaces, require an absolute
   trusted FFmpeg before conversion, and reject relative CA bundle paths.
 - Use the album cover for album tracks whose own `thumbnails` field is
