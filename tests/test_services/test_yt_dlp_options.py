@@ -105,10 +105,24 @@ def test_normalize_cafile_empty_and_none():
 def test_apply_configured_options_sets_cafile():
     settings = YtDlpSettings(ca_bundle="~/certs/corporate.pem")
     opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
-    # ca_bundle triggers no-certifi so yt-dlp uses system/SSL_CERT_FILE certs.
-    assert "cafile" not in opts
+    # ca_bundle disables certifi and explicitly configures the trusted bundle.
+    assert Path(opts["cafile"]).name == "corporate.pem"
+    assert Path(opts["cafile"]).is_absolute()
     assert opts["compat_opts"] == {"no-certifi"}
     assert opts["quiet"] is True
+
+
+def test_normalize_cafile_rejects_relative_paths(caplog):
+    with caplog.at_level(logging.WARNING):
+        assert normalize_cafile("certs/corporate.pem") is None
+    assert "relative" in caplog.text
+
+
+def test_apply_configured_options_skips_relative_cafile():
+    settings = YtDlpSettings(ca_bundle="certs/corporate.pem")
+    opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
+    assert "cafile" not in opts
+    assert "compat_opts" not in opts
 
 
 def test_apply_configured_options_omits_cafile_when_unset():
