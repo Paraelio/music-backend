@@ -522,3 +522,56 @@ class TestListActiveHooks:
 
         out = list_active_hooks()
         assert "default" in out.lower()
+
+
+def test_windows_rollover_uses_retrying_replacement(tmp_path, monkeypatch):
+    from paraelio_backend.utils import logging as app_logging
+
+    log_file = tmp_path / "muse-backend.log"
+    handler = app_logging._PortableRotatingFileHandler(
+        log_file, maxBytes=10, backupCount=1, encoding="utf-8"
+    )
+    handler.stream.write("x" * 20)
+    handler.stream.flush()
+    real_replace = app_logging.replace_file
+    calls: list[tuple[str, str]] = []
+
+    def record(source, destination, **kwargs):
+        calls.append((Path(source).name, Path(destination).name))
+        real_replace(source, destination, **kwargs)
+
+    monkeypatch.setattr(app_logging, "_WINDOWS", True)
+    monkeypatch.setattr(app_logging, "replace_file", record)
+    try:
+        handler.doRollover()
+    finally:
+        handler.close()
+
+    assert (tmp_path / "muse-backend.log.1").exists()
+    assert calls[-1] == ("muse-backend.log", "muse-backend.log.1")
+
+
+def test_windows_rollover_failure_keeps_the_handler_writable(tmp_path, monkeypatch):
+    from paraelio_backend.utils import logging as app_logging
+
+    log_file = tmp_path / "muse-backend.log"
+    handler = app_logging._PortableRotatingFileHandler(
+        log_file, maxBytes=10, backupCount=1, encoding="utf-8"
+    )
+    handler.stream.write("first")
+    handler.stream.flush()
+
+    def fail(_source, _destination, **_kwargs):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr(app_logging, "_WINDOWS", True)
+    monkeypatch.setattr(app_logging, "replace_file", fail)
+    try:
+        with pytest.raises(PermissionError):
+            handler.doRollover()
+        assert handler.stream is not None
+        handler.stream.write("after")
+        handler.stream.flush()
+        assert "after" in log_file.read_text(encoding="utf-8")
+    finally:
+        handler.close()
