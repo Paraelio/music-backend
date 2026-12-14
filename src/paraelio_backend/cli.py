@@ -637,11 +637,43 @@ def import_playlist(spotify_url: str) -> None:
     run_import(spotify_url, auth_path)
 
 
+def _split_editor_command(editor: str) -> list[str]:
+    """Split an EDITOR value into executable and arguments for this OS.
+
+    POSIX uses shell-like shlex rules. Windows uses the native
+    ``CommandLineToArgvW`` parser so quoted absolute paths survive; if the API
+    is unavailable, a non-POSIX shlex fallback strips surrounding quotes.
+    """
+    if sys.platform != "win32":
+        return shlex.split(editor)
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        command_line_to_argv = ctypes.windll.shell32.CommandLineToArgvW  # type: ignore[attr-defined]
+        command_line_to_argv.argtypes = [
+            wintypes.LPCWSTR,
+            ctypes.POINTER(ctypes.c_int),
+        ]
+        command_line_to_argv.restype = ctypes.POINTER(wintypes.LPWSTR)
+        argc = ctypes.c_int()
+        argv = command_line_to_argv(editor, ctypes.byref(argc))
+        if not argv:
+            raise OSError("CommandLineToArgvW failed")
+        try:
+            return [argv[index] for index in range(argc.value)]
+        finally:
+            ctypes.windll.kernel32.LocalFree(argv)  # type: ignore[attr-defined]
+    except (AttributeError, OSError, ValueError):
+        return [token.strip('"') for token in shlex.split(editor, posix=False)]
+
+
 @main.command()
 def config() -> None:
-    """Open the config directory in your editor.
+    """Open the config file in $EDITOR, or the config directory.
 
-    Uses $EDITOR if set, otherwise falls back to xdg-open.
+    Linux falls back to xdg-open; Windows uses the shell's default action
+    (Explorer) when no editor is configured.
     """
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -652,21 +684,24 @@ def config() -> None:
         Settings().save(CONFIG_FILE)
 
     editor = os.environ.get("EDITOR")
-    if editor:
-        target = str(CONFIG_FILE)
-    else:
-        editor = shutil.which("xdg-open")
-        target = str(CONFIG_DIR)
-        if editor is None:
-            _error(f"No $EDITOR set and xdg-open not found. Open manually: {CONFIG_DIR}")
-
     try:
-        # shlex.split so EDITOR values with args ("code -w", "emacs -nw")
-        # don't end up as a single bogus executable name. shlex.split
-        # raises ValueError on unbalanced quotes — route that through
-        # _error so a typo'd EDITOR doesn't crash the CLI.
-        subprocess.run([*shlex.split(editor), target], check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError, ValueError) as exc:
+        if editor:
+            command = [*_split_editor_command(editor), str(CONFIG_FILE)]
+        elif sys.platform == "win32":
+            startfile = getattr(os, "startfile", None)
+            if startfile is None:
+                _error(f"No $EDITOR set. Open manually: {CONFIG_DIR}")
+            startfile(str(CONFIG_DIR))
+            return
+        else:
+            opener = shutil.which("xdg-open")
+            if opener is None:
+                _error(
+                    f"No $EDITOR set and xdg-open not found. Open manually: {CONFIG_DIR}"
+                )
+            command = [opener, str(CONFIG_DIR)]
+        subprocess.run(command, check=True)
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError) as exc:
         _error(f"Failed to open editor: {exc}")
 
 
