@@ -163,3 +163,30 @@ def test_stream_rejects_audio_larger_than_verified_metadata(tmp_path):
     with pytest.raises(DownloadError, match="expected size"):
         commons_audio._write(response, record, tmp_path / "part", Event(),
                              lambda *_: None, float("inf"))
+
+
+async def test_remove_keeps_record_when_audio_is_still_in_use(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        commons_audio, "preview", lambda _: commons_audio._record(fixture_metadata())
+    )
+
+    def transfer(_record, temporary, _cancel, _progress):
+        temporary.write_bytes(b"abc")
+
+    monkeypatch.setattr(commons_audio, "transfer", transfer)
+    library = OfflineLibrary(tmp_path, lambda: None)
+    preview = await library.preview(PAGE)
+    item_id = preview["id"]
+    library.start(item_id)
+    await wait_for_state(library, "complete")
+
+    def busy(*_args, **_kwargs):
+        raise PermissionError(13, "file is in use")
+
+    monkeypatch.setattr(offline_library, "unlink_file", busy)
+    try:
+        with pytest.raises(DownloadError, match="in use"):
+            library.remove(item_id)
+        assert any(item["id"] == item_id for item in library.snapshot()["tracks"])
+    finally:
+        await library.close()
