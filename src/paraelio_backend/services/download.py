@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,27 @@ logger = logging.getLogger(__name__)
 
 # Quality presets for downloading (prefer opus for smaller size).
 _DOWNLOAD_FORMAT = "bestaudio[ext=webm]/bestaudio/best"
+
+
+def _trusted_ffmpeg() -> str | None:
+    """Return an absolute ffmpeg executable outside the working directory."""
+    found = shutil.which("ffmpeg")
+    if not found:
+        return None
+    try:
+        resolved = Path(found).resolve(strict=True)
+    except OSError:
+        return None
+    if not resolved.is_absolute():
+        return None
+    try:
+        cwd = Path.cwd().resolve()
+    except OSError:
+        return None
+    if resolved == cwd or resolved.parent == cwd:
+        logger.warning("Ignoring ffmpeg found in the current working directory")
+        return None
+    return str(resolved)
 
 
 @dataclass
@@ -56,14 +78,21 @@ class DownloadService:
             "extract_flat": False,
             "writethumbnail": False,
             "writeinfojson": False,
-            "postprocessors": [
+        }
+        ffmpeg = _trusted_ffmpeg()
+        if ffmpeg is not None:
+            opts["ffmpeg_location"] = ffmpeg
+            opts["postprocessors"] = [
                 {
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "opus",
                     "preferredquality": "128",
                 }
-            ],
-        }
+            ]
+        else:
+            logger.warning(
+                "ffmpeg is unavailable; downloads keep their original audio format"
+            )
         return apply_configured_yt_dlp_options(opts, yt_dlp_settings)
 
     def _download_sync(self, video_id: str) -> DownloadResult:
