@@ -64,6 +64,7 @@ def test_editor_with_quoted_path(isolated_config, monkeypatch):
     """shlex handles quoted segments — EDITOR='/path/with spaces/ed -x' is
     parsed as ["/path/with spaces/ed", "-x"], not split on the inner space."""
     _, config_file = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "linux")
     monkeypatch.setenv("EDITOR", "'/opt/My Editor/bin/ed' --no-fork")
     captured = _patch_subprocess(monkeypatch)
 
@@ -80,7 +81,7 @@ def test_editor_with_quoted_path(isolated_config, monkeypatch):
 def test_malformed_editor_quoting_does_not_crash(isolated_config, monkeypatch):
     """shlex.split raises ValueError on unbalanced quotes — must be caught
     and routed through _error so the CLI exits cleanly instead of crashing."""
-    _, _ = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "linux")
     # Unmatched single quote — shlex.split raises ValueError("No closing quotation").
     monkeypatch.setenv("EDITOR", "code 'unclosed")
 
