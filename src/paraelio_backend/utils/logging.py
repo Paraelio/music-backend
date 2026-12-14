@@ -128,9 +128,11 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
             return None
     ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     path = _crash_dir / f"muse-backend-crash-{ts}.log"
-    flags = os.O_CREAT | os.O_WRONLY | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_CREAT | os.O_WRONLY | os.O_EXCL
     try:
-        fd = os.open(str(path), flags, 0o600)
+        from paraelio_backend.file_security import secure_open
+
+        fd = secure_open(path, flags, 0o600)
         try:
             os.write(fd, (_crash_metadata_header(label) + traceback_text).encode("utf-8"))
         finally:
