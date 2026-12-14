@@ -119,8 +119,11 @@ python -m pytest -q -ra tests/test_integration/test_backend_process.py
 Get-FileHash $env:PARAELIO_TEST_BINARY -Algorithm SHA256
 ```
 
-The Windows path assumes the proposed `onedir` layout. The current test is
-Linux-specific; WIN-018/020 must make its Windows cases execute, not skip.
+The Windows path is the executable inside the `onedir` bundle. The common
+process tests use named pipes on Windows and Unix sockets on Linux. Install a
+trusted x64 libmpv on the build host so the common Windows tests execute;
+without it the job only qualifies the build, manifest and executable smoke
+checks. Linux-only MPRIS tests are separate.
 Inspect both PyInstaller contents and sidecars per [CI plan](CI_CD_PLAN.md).
 Repeat with the exact Windows bundle on clean desktop VMs without Python,
 developer tools, global mpv or JS/FFmpeg installations. Launch as a standard
@@ -146,10 +149,11 @@ test proves decoding/control only. Repeat network and helper cases in the bundle
 ## T6 — Controlled live qualification
 
 Follow [README live prerequisites](../../README.md) only with explicit opt-in
-and an authorized test account in an isolated profile. The existing
-`tests/test_integration/test_live_backend.py` uses Linux sockets, symlink
-and SIGTERM; WIN-018 must supply safe Windows equivalents before using
-`python -m pytest -q -ra tests/test_integration/test_live_backend.py` there.
+and an authorized test account in an isolated profile. The live test uses
+native IPC for requests and cooperative shutdown and links the auth file
+without copying its bytes. Run `python -m pytest -q -ra
+tests/test_integration/test_live_backend.py` once those prerequisites are in
+place and record the platform, auth method and outcome.
 Record only sanitized outcomes. Verify advertised sign-in methods, account
 status, search, stream resolution and real playback in the compiled client
 environment. No account mutations or credential copies into logs/artifacts.
