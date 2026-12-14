@@ -220,20 +220,41 @@ async def test_dispatch_request_returns_validation_errors_without_calling_handle
 # ---------------------------------------------------------------------------
 
 
-def test_pipe_name_is_bounded_and_hides_the_sid(monkeypatch):
+def test_pipe_name_is_bounded_and_hides_identity_material(monkeypatch, tmp_path):
+    import os
+
+    import paraelio_backend.config.paths as paths
+
     sid = "S-1-5-21-3623811015-3361044348-30300820-1013"
+    profile = tmp_path / "private-user-name" / "muse-backend"
     monkeypatch.setattr(file_security, "windows_current_user_sid", lambda: sid)
     monkeypatch.setattr(file_security, "windows_current_session_id", lambda: 1)
+    monkeypatch.setattr(paths, "CONFIG_DIR", profile)
 
     name = ipc_windows.pipe_name()
 
-    digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16]
-    assert name == rf"\\.\pipe\paraelio-backend-1-{digest}"
+    sid_digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16]
+    canonical = os.path.normcase(os.path.abspath(profile))
+    profile_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:8]
+    assert name == rf"\\.\pipe\paraelio-backend-1-{sid_digest}-{profile_digest}"
     assert sid not in name
+    assert "private-user-name" not in name
     assert len(name) < 100
 
     monkeypatch.setattr(file_security, "windows_current_session_id", lambda: 2)
     assert ipc_windows.pipe_name() != name
+
+
+def test_pipe_name_isolates_concurrent_profiles(monkeypatch, tmp_path):
+    import paraelio_backend.config.paths as paths
+
+    _same_identity(monkeypatch)
+    monkeypatch.setattr(paths, "CONFIG_DIR", tmp_path / "one" / "muse-backend")
+    first = ipc_windows.pipe_name()
+    monkeypatch.setattr(paths, "CONFIG_DIR", tmp_path / "two" / "muse-backend")
+    second = ipc_windows.pipe_name()
+
+    assert first != second
 
 
 def test_server_authorizes_only_same_user_and_session(fake_api, monkeypatch):
