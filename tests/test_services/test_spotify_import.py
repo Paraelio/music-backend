@@ -281,6 +281,8 @@ class TestSearchAndScore:
 
 
 def _quiet_console():
+    if not si._HAS_RICH:
+        return None
     from rich.console import Console
 
     return Console(file=io.StringIO(), force_terminal=False)
@@ -590,3 +592,13 @@ class TestExtractDispatcher:
         with caplog.at_level(logging.WARNING, logger=si.logger.name):
             si.extract_spotify_tracks("https://open.spotify.com/playlist/x")
         assert any("scraper returned" in rec.message.lower() for rec in caplog.records)
+
+    def test_matching_works_without_rich_progress(self, monkeypatch):
+        monkeypatch.setattr(si, "_HAS_SPOTIFY_DEPS", True)
+        monkeypatch.setattr(si, "_HAS_RICH", False)
+        music = MagicMock()
+        music.search.return_value = [_music_candidate("Song A", "Artist A")]
+
+        results = si.match_tracks(music, [_sp_track("Song A", "Artist A")], None)
+
+        assert [result.match_type for result in results] == [si.MatchType.EXACT]
