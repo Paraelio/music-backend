@@ -8,7 +8,7 @@ name = "paraelio-backend"
 dynamic = ["version"]
 description = "A local YouTube Music playback backend"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Peter", email = "peternaame@gmail.com" }]
 keywords = ["youtube-music", "music-player", "backend", "mpv"]
@@ -18,7 +18,6 @@ classifiers = [
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -45,9 +44,10 @@ dependencies = [
     "aiosqlite>=0.20.0",
     "click>=8.1.0",
     "packaging>=21.0",
-    "tomli>=2.0; python_version < '3.11'",
-    "typing_extensions>=4.4; python_version < '3.11'",
-    "dbus-fast>=5.0.0",
+    # MPRIS is a Linux desktop integration; Windows installs must not pull
+    # D-Bus or fail without it. The bridge itself degrades when the bus or
+    # the module is unavailable.
+    "dbus-fast>=5.0.0; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
@@ -109,7 +109,7 @@ packages = ["src/paraelio_backend"]
 path = "src/paraelio_backend/__init__.py"
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 100
 
 [tool.ruff.lint]
@@ -142,8 +142,8 @@ omit = [
 # Point Pyright at the project's venv so editor IDEs (VS Code / Pylance)
 # can resolve project dependencies without false-positive import errors.
 # pythonVersion pinned to the supported floor (matches requires-python)
-# so accidental 3.11+ syntax is flagged at type-check time.
+# so accidental 3.12+ syntax is flagged at type-check time.
 typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.10"
+pythonVersion = "3.11"
