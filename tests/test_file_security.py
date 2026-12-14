@@ -154,3 +154,87 @@ def test_windows_secure_open_refuses_missing_private_parent(tmp_path, monkeypatc
 
     with pytest.raises(file_security.InsecurePathError):
         file_security.secure_open(tmp_path / "missing" / "auth.json", os.O_WRONLY | os.O_CREAT)
+
+
+def test_replace_file_retries_transient_windows_sharing_error(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.write_text("new", encoding="utf-8")
+    destination = tmp_path / "destination"
+    destination.write_text("old", encoding="utf-8")
+    real_replace = os.replace
+    attempts: list[int] = []
+
+    def flaky_replace(current, target):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise PermissionError(13, "sharing violation")
+        real_replace(current, target)
+
+    monkeypatch.setattr(file_security, "_is_windows", lambda: True)
+    monkeypatch.setattr(file_security.os, "replace", flaky_replace)
+    monkeypatch.setattr(file_security.time, "sleep", lambda _seconds: None)
+
+    file_security.replace_file(source, destination)
+
+    assert len(attempts) == 3
+    assert destination.read_text(encoding="utf-8") == "new"
+
+
+def test_replace_file_gives_up_after_the_windows_retry_budget(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.write_text("new", encoding="utf-8")
+    destination = tmp_path / "destination"
+    destination.write_text("old", encoding="utf-8")
+
+    def always_busy(_current, _target):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr(file_security, "_is_windows", lambda: True)
+    monkeypatch.setattr(file_security.os, "replace", always_busy)
+
+    with pytest.raises(PermissionError):
+        file_security.replace_file(source, destination, timeout=0)
+
+    assert destination.read_text(encoding="utf-8") == "old"
+
+
+def test_replace_file_does_not_retry_other_errors(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.touch()
+    destination = tmp_path / "destination"
+    attempts: list[int] = []
+
+    def full_disk(_current, _target):
+        attempts.append(1)
+        raise OSError(28, "no space left")
+
+    monkeypatch.setattr(file_security, "_is_windows", lambda: True)
+    monkeypatch.setattr(file_security.os, "replace", full_disk)
+
+    with pytest.raises(OSError):
+        file_security.replace_file(source, destination)
+
+    assert len(attempts) == 1
+
+
+def test_replace_file_keeps_single_call_on_posix(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.write_text("new", encoding="utf-8")
+    destination = tmp_path / "destination"
+    destination.write_text("old", encoding="utf-8")
+    real_replace = os.replace
+    attempts: list[int] = []
+
+    def flaky_replace(current, target):
+        attempts.append(1)
+        if len(attempts) < 2:
+            raise PermissionError(13, "sharing violation")
+        real_replace(current, target)
+
+    monkeypatch.setattr(file_security, "_is_windows", lambda: False)
+    monkeypatch.setattr(file_security.os, "replace", flaky_replace)
+
+    with pytest.raises(PermissionError):
+        file_security.replace_file(source, destination)
+
+    assert len(attempts) == 1
