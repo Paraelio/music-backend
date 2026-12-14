@@ -158,6 +158,8 @@ def test_windows_secure_open_does_not_truncate_existing_file_with_unprotected_da
         file_security.secure_open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
 
     assert target.read_bytes() == b"preserve me"
+    file_security.apply_private_mode(target)
+    file_security.validate_private_path(target)
 
 
 def test_windows_secure_open_refuses_missing_private_parent(tmp_path, monkeypatch):
