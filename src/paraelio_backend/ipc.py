@@ -4,7 +4,8 @@ The CLI claims the PID file atomically via ``try_claim_pid()`` before
 starting the backend, removes it on shutdown, and exposes an ``IPCServer``
 for local clients.
 
-Uses a local Unix domain socket.
+Uses a local Unix domain socket on Linux and an authenticated named pipe on
+Windows. Framing, validation and dispatch are shared by both transports.
 """
 
 from __future__ import annotations
