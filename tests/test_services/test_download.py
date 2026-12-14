@@ -231,7 +231,7 @@ async def test_real_download_publishes_only_after_success_and_cleans_its_stage(
 
 
 @pytest.mark.skipif(
-    os.geteuid() == 0,
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
     reason="needs POSIX permission bits enforced for this user",
 )
 async def test_unwritable_parent_returns_a_failed_result(tmp_path):
@@ -265,3 +265,50 @@ def test_get_path_survives_an_unreadable_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "exists", Mock(side_effect=PermissionError(13, "Permission denied")))
     assert svc.get_path("abcdefghijk") is None
     assert svc.is_downloaded("abcdefghijk") is False
+
+
+def test_build_opts_uses_absolute_trusted_ffmpeg(tmp_path, monkeypatch):
+    from paraelio_backend.services import download as download_module
+
+    binary = tmp_path / "bin" / "ffmpeg"
+    binary.parent.mkdir()
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(download_module.shutil, "which", lambda name: str(binary))
+    svc = DownloadService(download_dir=tmp_path / "cache")
+
+    opts = svc._build_opts(str(tmp_path / "out.%(ext)s"))
+
+    assert opts["ffmpeg_location"] == str(binary.resolve())
+    assert opts["postprocessors"][0]["key"] == "FFmpegExtractAudio"
+
+
+def test_build_opts_skips_conversion_when_ffmpeg_is_absent(tmp_path, monkeypatch, caplog):
+    from paraelio_backend.services import download as download_module
+
+    monkeypatch.setattr(download_module.shutil, "which", lambda name: None)
+    svc = DownloadService(download_dir=tmp_path / "cache")
+
+    with caplog.at_level("WARNING"):
+        opts = svc._build_opts(str(tmp_path / "out.%(ext)s"))
+
+    assert "postprocessors" not in opts
+    assert "ffmpeg_location" not in opts
+    assert "ffmpeg is unavailable" in caplog.text
+
+
+def test_build_opts_ignores_ffmpeg_from_the_working_directory(
+    tmp_path, monkeypatch, caplog
+):
+    from paraelio_backend.services import download as download_module
+
+    binary = tmp_path / "ffmpeg"
+    binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(download_module.shutil, "which", lambda name: str(binary))
+    svc = DownloadService(download_dir=tmp_path / "cache")
+
+    with caplog.at_level("WARNING"):
+        opts = svc._build_opts(str(tmp_path / "out.%(ext)s"))
+
+    assert "postprocessors" not in opts
+    assert "working directory" in caplog.text

@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import sys
 from typing import Any
 
 from paraelio_backend.admin_ipc import AdminCommands
 from paraelio_backend.backend import Backend
 from paraelio_backend.backend_ipc import BackendCommands
-from paraelio_backend.backend_mpris import BackendMPRIS
 from paraelio_backend.config.paths import OFFLINE_DIR
 from paraelio_backend.ipc import IPCServer
 from paraelio_backend.playback_history import PlaybackHistory
@@ -20,7 +20,6 @@ from paraelio_backend.services.cache import CacheManager
 from paraelio_backend.services.discord_rpc import DiscordRPC
 from paraelio_backend.services.history import HistoryManager
 from paraelio_backend.services.lastfm import LastFMService
-from paraelio_backend.services.mpris import MPRISService
 from paraelio_backend.services.offline_library import OfflineLibrary
 from paraelio_backend.services.player import Player
 from paraelio_backend.services.stream import StreamResolver
@@ -28,7 +27,61 @@ from paraelio_backend.services.youtube_music import YouTubeMusicService
 from paraelio_backend.session import Session
 from paraelio_backend.state_changes import StateChanges
 
+if sys.platform == "linux":
+    from paraelio_backend.backend_mpris import BackendMPRIS
+    from paraelio_backend.services.mpris import MPRISService
+else:  # MPRIS is a Linux D-Bus integration and is not constructed elsewhere.
+    BackendMPRIS = None  # type: ignore[assignment,misc]
+    MPRISService = None  # type: ignore[assignment,misc]
+
 logger = logging.getLogger(__name__)
+
+
+def _install_windows_console_handler(loop: asyncio.AbstractEventLoop, stop: asyncio.Event) -> Any:
+    """Stop the service from supported Windows console control events.
+
+    The callback runs on a system thread, so the stop event is signalled on the
+    owning loop. Returns the callback that must stay alive until removal.
+    """
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        handler_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+
+        def handle(_control: int) -> bool:
+            loop.call_soon_threadsafe(stop.set)
+            return True
+
+        callback = handler_type(handle)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.SetConsoleCtrlHandler.argtypes = [handler_type, wintypes.BOOL]
+        kernel32.SetConsoleCtrlHandler.restype = wintypes.BOOL
+        if not kernel32.SetConsoleCtrlHandler(callback, True):
+            logger.warning("Windows console shutdown handler could not be installed")
+            return None
+        return callback
+    except (AttributeError, OSError, ValueError):
+        logger.warning("Windows console shutdown handler is unavailable", exc_info=True)
+        return None
+
+
+def _remove_windows_console_handler(callback: Any) -> None:
+    if callback is None or sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        handler_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.SetConsoleCtrlHandler.argtypes = [handler_type, wintypes.BOOL]
+        kernel32.SetConsoleCtrlHandler.restype = wintypes.BOOL
+        kernel32.SetConsoleCtrlHandler(callback, False)
+    except (AttributeError, OSError, ValueError):
+        logger.debug("Windows console shutdown handler could not be removed", exc_info=True)
 
 
 async def run_server(settings: Any) -> None:
@@ -56,6 +109,7 @@ async def run_server(settings: Any) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals: list[signal.Signals] = []
+    console_handler = _install_windows_console_handler(loop, stop)
     try:
         player.set_event_loop(loop)
         if settings.cache.enabled:
@@ -103,7 +157,8 @@ async def run_server(settings: Any) -> None:
         if lastfm is not None or discord is not None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
         backend.on_change = changes.publish
-        if settings.mpris.enabled:
+        if settings.mpris.enabled and sys.platform == "linux":
+            assert MPRISService is not None and BackendMPRIS is not None
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
@@ -111,7 +166,7 @@ async def run_server(settings: Any) -> None:
         commands = BackendCommands(
             backend, music, changes, mpris_bridge, admin=admin, history=history
         )
-        server = IPCServer(commands.handle)
+        server = IPCServer(commands.handle, on_shutdown=stop.set)
         await server.start()
         server_started = True
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -122,6 +177,7 @@ async def run_server(settings: Any) -> None:
                 pass
         await stop.wait()
     finally:
+        _remove_windows_console_handler(console_handler)
         for sig in signals:
             loop.remove_signal_handler(sig)
         try:

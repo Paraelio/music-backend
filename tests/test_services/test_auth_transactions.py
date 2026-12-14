@@ -30,6 +30,7 @@ from ytmusicapi.exceptions import YTMusicServerError
 
 from paraelio_backend.admin_ipc import AdminCommands
 from paraelio_backend.config.settings import Settings
+from paraelio_backend.file_security import ensure_private_directory
 from paraelio_backend.services import auth as auth_module
 from paraelio_backend.services.auth import (
     AuthManager,
@@ -94,7 +95,7 @@ def _cookie(value: str = "a", name: str = "SAPISID") -> Cookie:
 
 def _mgr(tmp_path: Path) -> AuthManager:
     cfg = tmp_path / "config"
-    cfg.mkdir(exist_ok=True)
+    ensure_private_directory(cfg)
     return AuthManager(
         config_dir=cfg,
         auth_file=cfg / "auth.json",
@@ -414,7 +415,7 @@ class TestRenewalOwnership:
         """F02 (fallback): the owner snapshot is taken once per attempt and
         carried into the browser fallback, which therefore refuses too."""
         cfg = tmp_path / "config"
-        cfg.mkdir()
+        ensure_private_directory(cfg)
         mgr = AuthManager(
             config_dir=cfg,
             auth_file=cfg / "auth.json",
@@ -474,6 +475,25 @@ class TestRenewalOwnership:
 
 
 # ── Atomic writes and symlinks ──────────────────────────────────────────────
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows file sharing semantics")
+def test_explicit_sign_in_rolls_back_when_open_account_file_blocks_replacement(tmp_path, caplog):
+    mgr = _mgr(tmp_path)
+    assert _commit(mgr, HEADERS_A, A)
+    files = (mgr.auth_file, mgr._account_file, mgr._stream_cookies_file)
+    previous = [path.read_bytes() for path in files]
+
+    # The CRT opens this file without FILE_SHARE_DELETE, blocking replacement.
+    with mgr._account_file.open("rb"):
+        assert not _commit(mgr, HEADERS_B, B, explicit=True)
+
+    assert "Failed to save the sign-in while writing account.json" in caplog.text
+    assert [path.read_bytes() for path in files] == previous
+    assert _temps(mgr) == []
+    assert not list(mgr.auth_file.parent.glob(".session-*"))
+    assert _commit(mgr, HEADERS_B, B, explicit=True)
+    assert _record(mgr)["channel_id"] == B_ID
 
 
 class TestAtomicWrite:
@@ -1198,6 +1218,7 @@ class TestReadVouchedStreamJar:
         assert record_reads[0] == 6  # three attempts
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode assertion")
 def test_lock_file_and_written_files_are_private(tmp_path):
     mgr = _mgr(tmp_path)
     assert _commit(mgr, HEADERS_A, A)

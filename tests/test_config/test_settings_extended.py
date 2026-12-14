@@ -2,6 +2,10 @@
 
 
 
+import os
+
+import pytest
+
 from paraelio_backend.config.settings import (
     DEFAULT_HISTORY_MIN_LISTEN_SECONDS,
     DiscordSettings,
@@ -78,6 +82,7 @@ class TestPhase2Fields:
 
 
 class TestFilePermissions:
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX mode assertion")
     def test_saved_file_permissions(self, tmp_config_dir):
         import os
         import stat

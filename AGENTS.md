@@ -7,7 +7,10 @@
 - The public process and executable are named `paraelio-backend`; the Python package
   is `paraelio_backend`. Preserve existing configuration and cache data when changing
   their paths, and never overwrite user data.
-- Linux is the supported platform.
+- Native x86_64 Linux and Windows 10/11 are the supported targets. Linux-side
+  behavior is verified here; native Windows execution and clean-desktop gates
+  remain open until recorded in `docs/windows-port/PROGRESS.md`. Do not claim
+  Windows support on mock-only evidence.
 - Keep the original license. Do not restore the removed TUI, its dependencies,
   public distribution infrastructure, or obsolete documentation by default.
 
@@ -31,12 +34,15 @@
 ## Architecture
 
 - `src/paraelio_backend/cli.py`: CLI and process entry points; `server.py`: service
-  lifecycle and cleanup.
+  lifecycle, platform-specific shutdown, and cleanup.
 - `backend.py`, `session.py`, and `services/queue.py`: playback coordination,
   persisted state, and queue behavior. `services/player.py` owns libmpv.
-- `ipc.py`, `backend_ipc.py`, `library_ipc.py`, and `state_changes.py`: transport,
-  command dispatch, library operations, and frontend change notifications.
-- `backend_mpris.py` and `services/mpris.py`: Linux MPRIS integration.
+- `ipc.py`, `ipc_windows.py`, `backend_ipc.py`, `library_ipc.py`, and
+  `state_changes.py`: shared NDJSON framing, Linux Unix socket and Windows named
+  pipes, command dispatch, library operations, and change notifications.
+- `instance.py`, `file_lock.py`, and `file_security.py`: per-profile ownership,
+  cross-platform locks, private storage and atomic file helpers.
+- `backend_mpris.py` and `services/mpris.py`: Linux-only MPRIS integration.
 - `playback_history.py`, `playback_integrations.py`, and `services/`: account,
   cache, history, stream resolution, and optional integrations.
 - `scripts/build_binary.py`: PyInstaller executable build. `API.md` describes
@@ -47,6 +53,11 @@
 
 - Preserve the newline-delimited JSON protocol, existing command names and
   response shapes unless a compatibility change is explicitly approved.
+- Preserve both native transports: Linux Unix sockets and authenticated Windows
+  named pipes. Never add a TCP fallback or expose the derived pipe name's SID or
+  profile material. Windows ownership is a held lifetime lock; never probe a
+  Windows PID with `os.kill`. `shutdown` is an authenticated lifecycle command
+  whose acknowledgement is flushed before teardown, not playback `stop`.
 - Validate untrusted IPC input, return explicit errors, and never expose
   credentials. Keep network work and long polls off the frontend UI thread.
 - Queue indices refer to the current visible playback order. Entry IDs identify
@@ -70,12 +81,17 @@ python -m pytest -q
 ruff check src tests scripts
 ```
 
-Linux integration tests exercise the real process, local IPC, libmpv, and D-Bus
-when their dependencies are available. The live test is opt-in and requires an
-existing auth file; consult `README.md` before running it. Never overwrite or
-print real credentials. To build the executable, install `.[binary]` and run
-`python scripts/build_binary.py`; validate the resulting executable as well as
-the Python source when changing packaging or runtime behavior.
+Linux integration tests exercise the real process, Unix IPC, libmpv, and D-Bus
+when their dependencies are available. On Windows, run the shared process,
+named-pipe, locking, private-storage and player tests on a native x64 host;
+hosted CI and mocks are not a substitute for the clean-desktop and real-device
+gates. The live test is opt-in and requires an existing auth file; consult
+`README.md` before running it. Never overwrite or print real credentials. To
+build the executable, install `.[binary]` and run `python
+scripts/build_binary.py`: Linux produces `onefile`, Windows produces `onedir`
+plus a SHA-256 manifest. Validate the resulting executable as well as the
+Python source when changing packaging or runtime behavior.
 
 Report checks actually run, skipped tests, and unresolved limitations. Do not
-claim platform or live-service coverage that was not exercised.
+claim platform, native-credential, device or live-service coverage that was not
+exercised.

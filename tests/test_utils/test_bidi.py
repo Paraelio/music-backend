@@ -186,6 +186,7 @@ class TestIsolateBidi:
 
     def test_zero_cell_width_via_rich(self):
         """The contract: isolation marks must not consume display columns."""
+        pytest.importorskip("rich.cells", reason="rich is an optional [spotify] extra")
         from rich.cells import cell_len
 
         plain = "مرحبا"

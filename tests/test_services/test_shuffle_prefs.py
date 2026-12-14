@@ -143,3 +143,22 @@ class TestConcurrency:
         for t in range(8):
             for i in range(50):
                 assert prefs.get(f"thread-{t}-key-{i}") == (i % 2 == 0)
+
+
+def test_failed_replacement_keeps_previous_preferences(tmp_path, monkeypatch):
+    from paraelio_backend.services import shuffle_prefs
+
+    path = tmp_path / "prefs.json"
+    prefs = ShufflePreferences(path)
+    prefs.set("original", True)
+
+    def fail(_source, _destination):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr(shuffle_prefs, "replace_file", fail)
+
+    prefs.set("new", True)
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved == {"original": True}
+    assert not list(tmp_path.glob(".prefs.json.*"))

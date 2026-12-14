@@ -105,13 +105,52 @@ def test_normalize_cafile_empty_and_none():
 def test_apply_configured_options_sets_cafile():
     settings = YtDlpSettings(ca_bundle="~/certs/corporate.pem")
     opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
-    # ca_bundle triggers no-certifi so yt-dlp uses system/SSL_CERT_FILE certs.
-    assert "cafile" not in opts
+    # ca_bundle disables certifi and explicitly configures the trusted bundle.
+    assert Path(opts["cafile"]).name == "corporate.pem"
+    assert Path(opts["cafile"]).is_absolute()
     assert opts["compat_opts"] == {"no-certifi"}
     assert opts["quiet"] is True
+
+
+def test_normalize_cafile_rejects_relative_paths(caplog):
+    with caplog.at_level(logging.WARNING):
+        assert normalize_cafile("certs/corporate.pem") is None
+    assert "relative" in caplog.text
+
+
+def test_apply_configured_options_skips_relative_cafile():
+    settings = YtDlpSettings(ca_bundle="certs/corporate.pem")
+    opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
+    assert "cafile" not in opts
+    assert "compat_opts" not in opts
 
 
 def test_apply_configured_options_omits_cafile_when_unset():
     settings = YtDlpSettings()
     opts = apply_configured_yt_dlp_options({"quiet": True}, settings)
     assert "cafile" not in opts
+
+
+def test_normalize_js_runtimes_preserves_spaces_in_scalar_path():
+    assert normalize_js_runtimes(r"bun:C:\Program Files\bun\bun.exe") == {
+        "bun": {"path": r"C:\Program Files\bun\bun.exe"}
+    }
+
+
+def test_normalize_js_runtimes_splits_multiple_scalar_entries():
+    assert normalize_js_runtimes(
+        r"bun:C:\Program Files\bun.exe node:/usr/bin/node"
+    ) == {
+        "bun": {"path": r"C:\Program Files\bun.exe"},
+        "node": {"path": "/usr/bin/node"},
+    }
+    assert normalize_js_runtimes("bun, node:/opt/node") == {
+        "bun": {},
+        "node": {"path": "/opt/node"},
+    }
+
+
+def test_normalize_js_runtimes_preserves_list_entries_with_spaces():
+    assert normalize_js_runtimes([r"node:C:\Program Files\nodejs\node.exe"]) == {
+        "node": {"path": r"C:\Program Files\nodejs\node.exe"}
+    }

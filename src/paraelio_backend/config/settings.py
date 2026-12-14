@@ -23,6 +23,7 @@ else:
     from typing_extensions import Self  # pyright: ignore[reportMissingImports]
 
 from paraelio_backend.config.paths import CACHE_DIR, CONFIG_FILE
+from paraelio_backend.file_security import replace_file, unlink_file
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +218,6 @@ class Settings:
         return settings
 
     def save(self, path: Path = CONFIG_FILE) -> None:
-        import os
         import tempfile
 
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -239,9 +239,9 @@ class Settings:
             try:
                 temporary.write(content)
                 temporary.close()
-                os.replace(tmp_path, path)
+                replace_file(tmp_path, path)
             finally:
-                tmp_path.unlink(missing_ok=True)
+                unlink_file(tmp_path, missing_ok=True)
 
     def _create_default(self, path: Path) -> None:
         self.save(path)

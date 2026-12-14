@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import stat
+import sys
 import tempfile
 import threading
 import time
@@ -43,6 +44,7 @@ from paraelio_backend.config.paths import (
     STREAM_COOKIES_FILE,
     secure_chmod,
 )
+from paraelio_backend.file_security import ensure_private_directory, replace_file, secure_open
 from paraelio_backend.services.yt_dlp_options import normalize_cookiefile
 
 logger = logging.getLogger(__name__)
@@ -63,8 +65,21 @@ _BROWSERS = (
     "opera",
 )
 
+# Browsers whose profiles need Linux-specific discovery or patches. Windows
+# uses yt-dlp's supported upstream discovery for every advertised browser.
+_LINUX_ONLY_BROWSERS = frozenset({"helium", "librewolf", "zen"})
+_WINDOWS_BROWSERS = tuple(browser for browser in _BROWSERS if browser not in _LINUX_ONLY_BROWSERS)
+
+
+def _supported_browsers() -> tuple[str, ...]:
+    """Return the browser choices advertised on the running platform."""
+    if sys.platform == "win32":
+        return _WINDOWS_BROWSERS
+    return _BROWSERS
+
+
 # Public capability list for frontends that need to align their browser menu.
-SUPPORTED_BROWSERS = _BROWSERS
+SUPPORTED_BROWSERS = _supported_browsers()
 
 # Custom Chromium-based browsers not in yt-dlp's built-in list.
 # Maps browser name → (config_dir_name, keyring_name).
@@ -85,6 +100,8 @@ def _zen_profile_roots() -> list[Path]:
     home = Path.home()
     xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
     xdg_root = Path(xdg_config_home) if xdg_config_home else home / ".config"
+    if sys.platform != "linux":
+        return []
     candidates = [home / ".zen", xdg_root / "zen"]
     flatpak_base = home / ".var" / "app" / "app.zen_browser.zen"
     candidates.extend(
@@ -112,6 +129,8 @@ def _librewolf_profile_roots() -> list[Path]:
     (``librewolf/librewolf``). Older installations use the single-level
     directories, so both layouts are listed; the nested ones come first.
     """
+    if sys.platform != "linux":
+        return []
     home = Path.home()
     xdg_root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     flatpak_base = home / ".var" / "app" / "io.gitlab.librewolf-community"
@@ -147,6 +166,9 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
     to ``~/.config/zen``) must not shadow the real profile. Jars are never
     merged, so one profile's cookies don't mix with another's.
     """
+    if browser in _LINUX_ONLY_BROWSERS and sys.platform != "linux":
+        raise ValueError(f"{browser} cookie discovery is only supported on Linux")
+
     from yt_dlp.cookies import CHROMIUM_BASED_BROWSERS, extract_cookies_from_browser
 
     if browser in ("zen", "librewolf"):
@@ -210,9 +232,11 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
 
 
 def _patch_yt_dlp_browsers() -> None:
-    """Register custom Chromium browsers with yt-dlp (idempotent)."""
+    """Register Linux custom Chromium browsers with yt-dlp (idempotent)."""
     global _yt_dlp_patched
     if _yt_dlp_patched:
+        return
+    if sys.platform != "linux":
         return
     try:
         # Patching yt-dlp's private cookies API to add support for more
@@ -253,11 +277,10 @@ def _atomic_write(
 ) -> None:
     """Replace *path* atomically through a temp file this call created.
 
-    The temp file is opened O_CREAT | O_EXCL (plus O_NOFOLLOW where the
-    platform has it) under a random name, so it is a file of our own: never an existing entry, never a
-    planted symlink written through. *write* fills it via the fd opened in
-    *mode* (and *encoding*, for text mode); it is chmod'ed to
-    SECURE_FILE_MODE and then os.replace()d into place.
+    The temp file is created exclusively with private access under a random
+    name, so it is a file of our own: never an existing entry or a planted
+    symlink. *write* fills it via the fd opened in *mode* (and *encoding*,
+    for text mode). The file is then checked and replaced into place.
 
     Symlink at the destination: one that is already there is refused
     (OSError ELOOP) and left alone. os.replace() never writes through a
@@ -272,9 +295,9 @@ def _atomic_write(
     tmp_path = path.with_name(f"{path.name}.tmp-{os.getpid()}-{os.urandom(4).hex()}")
     created = False
     try:
-        fd = os.open(
-            str(tmp_path),
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+        fd = secure_open(
+            tmp_path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
             SECURE_FILE_MODE,
         )
         created = True
@@ -283,7 +306,7 @@ def _atomic_write(
         secure_chmod(tmp_path, SECURE_FILE_MODE)
         if _is_symlink(path):
             raise OSError(errno.ELOOP, "refusing to replace a symlink", str(path))
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except Exception:
         if created:
             tmp_path.unlink(missing_ok=True)
@@ -344,48 +367,30 @@ def _path_lock(lock_path: Path) -> _PathLock:
 
 
 def _open_lock_file(lock_path: Path) -> int:
-    """Open the owner-only lock file without following symlinks."""
-    if _is_symlink(lock_path):
-        raise OSError(errno.ELOOP, "refusing to lock through a symlink", str(lock_path))
-    fd = os.open(
-        str(lock_path),
-        os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
-        SECURE_FILE_MODE,
-    )
-    try:
-        os.fchmod(fd, SECURE_FILE_MODE)
-    except OSError:
-        os.close(fd)
-        raise
-    return fd
+    """Open the owner-only lock file without following symlinks or reparse points."""
+    from paraelio_backend import file_lock
+
+    return file_lock.open_lock_file(lock_path)
 
 
 def _try_os_lock(fd: int) -> bool:
     """One non-blocking attempt at the OS-level exclusive lock on *fd*."""
-    import fcntl
+    from paraelio_backend import file_lock
 
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except OSError:
-        return False
+    return file_lock.try_lock(fd)
 
 
 def _release_os_lock(fd: int) -> None:
-    import fcntl
+    from paraelio_backend import file_lock
 
-    try:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-    except OSError:
-        logger.debug("Could not release the sign-in lock cleanly", exc_info=True)
-    finally:
-        os.close(fd)
+    file_lock.release_lock(fd)
 
 
 class _SessionLock:
     """Exclusive lock on the sign-in files: across threads (one _PathLock per
     lock path, shared by every AuthManager in the process) and across
-    processes (flock on ``<auth_file>.lock``).
+    processes (a native byte-range lock on ``<auth_file>.lock``:
+    ``flock`` on POSIX, ``msvcrt.locking`` on Windows).
 
     Not re-entrant: acquiring it again from the holding thread is a
     programming error and raises RuntimeError at once. The lock file is
@@ -922,11 +927,12 @@ class AuthManager:
         # [yt_dlp] cookie_browser: the only browser setup and renewal read
         # when set; empty or unknown means auto-detect.
         browser = cookie_browser.strip().lower() if isinstance(cookie_browser, str) else ""
-        if browser and browser not in _BROWSERS:
+        supported_browsers = _supported_browsers()
+        if browser and browser not in supported_browsers:
             logger.warning(
                 "Unknown cookie_browser %r; valid browsers: %s. Falling back to auto-detection.",
                 cookie_browser,
-                ", ".join(_BROWSERS),
+                ", ".join(supported_browsers),
             )
             browser = ""
         self._cookie_browser = browser or None
@@ -1027,7 +1033,7 @@ class AuthManager:
 
     def logout(self) -> None:
         """Remove only the files managed by Paraelio Backend under the writer lock."""
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         paths = (self._stream_cookies_file, self._account_file, self._auth_file)
         with _SessionLock(self._lock_path), self._preserve_session(paths):
             for path in paths:
@@ -1168,7 +1174,9 @@ class AuthManager:
         """
         _patch_yt_dlp_browsers()
 
-        candidates = (self._cookie_browser,) if self._cookie_browser else _BROWSERS
+        candidates = (
+            (self._cookie_browser,) if self._cookie_browser else _supported_browsers()
+        )
         for browser in candidates:
             try:
                 jar = _extract_browser_jar(browser)
@@ -1262,7 +1270,7 @@ class AuthManager:
 
     @staticmethod
     def supports_browser(browser: str) -> bool:
-        return browser in _BROWSERS
+        return browser in _supported_browsers()
 
     def _get_setup_source(self, source: str, browser: str) -> tuple[list[Cookie], Iterable[Cookie]]:
         _patch_yt_dlp_browsers()
@@ -1297,7 +1305,7 @@ class AuthManager:
         headers = self._cookie_headers(cookies)
         if headers is None:
             return {"accounts": [], "outcome": "no_session"} if diagnostics else []
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         accounts = [
             {
                 "slot": account.slot,
@@ -1423,7 +1431,7 @@ class AuthManager:
         base_headers = self._cookie_headers(cookies)
         if base_headers is None:
             return False, "no_session"
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
 
         if slot is not None:
             chosen = self._probe_payload(_candidate_payload(base_headers, slot), slot)
@@ -1754,7 +1762,7 @@ class AuthManager:
                     if backup is None:
                         path.unlink(missing_ok=True)
                     elif not path.exists() or not path.samefile(backup):
-                        os.replace(backup, path)
+                        replace_file(backup, path)
                 raise
 
     def _commit_session(
@@ -1791,7 +1799,7 @@ class AuthManager:
         """
         lock = _SessionLock(self._lock_path)
         try:
-            self._config_dir.mkdir(parents=True, exist_ok=True)
+            ensure_private_directory(self._config_dir)
             lock.acquire(timeout=_LOCK_TIMEOUT_SECONDS)
         except SessionLockTimeoutError as exc:
             logger.warning("Another backend process is updating the sign-in; not saving (%s)", exc)
@@ -1956,7 +1964,7 @@ class AuthManager:
         if authorization is None:
             raise ValueError("Browser request headers are missing the __Secure-3PAPISID cookie")
 
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         if "SAPISIDHASH" not in headers.get("authorization", ""):
             headers["authorization"] = authorization
         headers["x-goog-authuser"] = str(slot)

@@ -22,6 +22,7 @@ from paraelio_backend.ipc import (
 )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestGetRunningPid:
     """PID-file liveness resolution behind the single-instance guard."""
 
@@ -61,6 +62,7 @@ class TestGetRunningPid:
         assert is_backend_running() is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestTryClaimPid:
     """Atomic PID-file claim for the single-instance launch guard."""
 
@@ -139,6 +141,7 @@ class TestTryClaimPid:
         assert not pid_file.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestPidIdentityCheck:
     """Recycled-PID handling: a live PID that is not a music process is stale.
 
@@ -196,6 +199,7 @@ class TestPidIdentityCheck:
         assert pid_file.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestStaleEvictionSafety:
     """Stale cleanup must never delete a claim it did not judge stale.
 
@@ -383,6 +387,10 @@ class TestIPCPayloadValidation:
         assert len(payload.encode()) > 65536
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCServerHandler:
     """Exercise the real IPCServer._client_connected handler via a Unix socket."""
 
@@ -472,6 +480,10 @@ class TestIPCServerHandler:
         assert "unknown command" in resp["error"]
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCUnixFraming:
     """Newline framing over the Unix-socket transport (fragmentation, oversize)."""
 
@@ -578,6 +590,10 @@ class TestIPCUnixFraming:
                 pass
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe coverage is in tests/test_ipc_windows.py",
+)
 class TestIPCEarlyReply:
     """A handler can reply before its work finishes (#201); over a Unix socket."""
 
@@ -629,3 +645,40 @@ class TestIPCEarlyReply:
 
     def test_reply_now_outside_a_request_does_nothing(self):
         reply_now({"ok": True})
+
+
+class TestWindowsOwnershipDelegation:
+    """Windows never probes PIDs; ownership is delegated to instance.py."""
+
+    def test_pid_liveness_probe_never_calls_kill_on_windows(self, monkeypatch):
+        import paraelio_backend.ipc as ipc_mod
+
+        calls: list[tuple] = []
+        monkeypatch.setattr(ipc_mod, "_is_windows", lambda: True)
+        monkeypatch.setattr(ipc_mod.os, "kill", lambda *args: calls.append(args))
+
+        with pytest.raises(RuntimeError):
+            ipc_mod._is_pid_alive(12345)
+
+        assert calls == []
+
+    def test_ownership_functions_delegate_without_kill(self, monkeypatch):
+        import paraelio_backend.ipc as ipc_mod
+
+        calls: list[tuple] = []
+        released: list[bool] = []
+        monkeypatch.setattr(ipc_mod, "_is_windows", lambda: True)
+        monkeypatch.setattr(ipc_mod.os, "kill", lambda *args: calls.append(args))
+        monkeypatch.setattr("paraelio_backend.instance.running_pid", lambda: 4242)
+        monkeypatch.setattr("paraelio_backend.instance.acquire", lambda: 4242)
+        monkeypatch.setattr(
+            "paraelio_backend.instance.release", lambda: released.append(True), raising=False
+        )
+
+        assert ipc_mod.get_running_pid() == 4242
+        assert ipc_mod.is_backend_running() is True
+        assert ipc_mod.try_claim_pid() == 4242
+        ipc_mod.remove_pid()
+
+        assert calls == []
+        assert released == [True]

@@ -98,3 +98,13 @@ class TestDiscordRPCReconnect:
         assert len(fake_presence.instances) == 2
         assert fake_presence.instances[0].closed is True
         assert fake_presence.instances[1].clears == 1
+
+
+class TestDiscordRPCMissingExtra:
+    async def test_connect_without_pypresence_returns_false(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "pypresence", None)
+        rpc = DiscordRPC(client_id="123")
+
+        assert await rpc.connect() is False
+        assert rpc.is_connected is False
+        assert rpc._rpc is None

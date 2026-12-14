@@ -9,11 +9,17 @@ import pytest
 from paraelio_backend.services.auth import _BROWSERS, _extract_browser_jar, _zen_profile_roots
 
 
+@pytest.fixture
+def linux_zen(monkeypatch):
+    """Exercise Linux Zen profile selection even on a non-Linux host."""
+    monkeypatch.setattr(sys, "platform", "linux")
+
+
 def test_zen_is_supported_browser():
     assert "zen" in _BROWSERS
 
 
-def test_extract_zen_uses_first_existing_profile_root(tmp_path, monkeypatch):
+def test_extract_zen_uses_first_existing_profile_root(tmp_path, monkeypatch, linux_zen):
     missing_root = tmp_path / "missing"
     zen_root = tmp_path / "zen"
     zen_root.mkdir()
@@ -29,7 +35,7 @@ def test_extract_zen_uses_first_existing_profile_root(tmp_path, monkeypatch):
     extractor.assert_called_once_with("firefox", profile=str(zen_root))
 
 
-def test_extract_zen_raises_when_no_profile_root_exists(tmp_path, monkeypatch):
+def test_extract_zen_raises_when_no_profile_root_exists(tmp_path, monkeypatch, linux_zen):
     monkeypatch.setattr(
         "paraelio_backend.services.auth._zen_profile_roots",
         lambda: [tmp_path / "missing"],
@@ -43,7 +49,7 @@ def test_extract_zen_raises_when_no_profile_root_exists(tmp_path, monkeypatch):
     extractor.assert_not_called()
 
 
-def test_extract_zen_skips_unusable_root_and_uses_next(tmp_path, monkeypatch):
+def test_extract_zen_skips_unusable_root_and_uses_next(tmp_path, monkeypatch, linux_zen):
     """A stale/empty dir (e.g. leftover ~/.zen) must not shadow the real profile."""
     empty_root = tmp_path / "empty"
     empty_root.mkdir()
@@ -67,7 +73,7 @@ def test_extract_zen_skips_unusable_root_and_uses_next(tmp_path, monkeypatch):
     _extract_browser_jar("zen")  # must not raise
 
 
-def test_extract_zen_prefers_signed_in_root_and_never_merges(tmp_path, monkeypatch):
+def test_extract_zen_prefers_signed_in_root_and_never_merges(tmp_path, monkeypatch, linux_zen):
     """A readable but signed-out root (e.g. leftover ~/.zen) must not win."""
 
     from http.cookiejar import Cookie
@@ -119,7 +125,7 @@ def test_extract_zen_prefers_signed_in_root_and_never_merges(tmp_path, monkeypat
     assert [c.name for c in _extract_browser_jar("zen")] == ["PREF", "__Secure-3PAPISID"]
 
 
-def test_extract_zen_reraises_when_all_roots_unusable(tmp_path, monkeypatch):
+def test_extract_zen_reraises_when_all_roots_unusable(tmp_path, monkeypatch, linux_zen):
     bad_root = tmp_path / "bad"
     bad_root.mkdir()
     monkeypatch.setattr(
@@ -158,3 +164,12 @@ def test_zen_profile_roots_linux_order(tmp_path, monkeypatch):
 
     assert roots[0] == Path.home() / ".zen"
     assert roots[1] == tmp_path / "zen"
+
+
+def test_profile_roots_are_linux_only(monkeypatch):
+    from paraelio_backend.services import auth
+
+    monkeypatch.setattr(auth.sys, "platform", "win32")
+
+    assert auth._zen_profile_roots() == []
+    assert auth._librewolf_profile_roots() == []

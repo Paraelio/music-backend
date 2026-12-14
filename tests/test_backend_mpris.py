@@ -5,7 +5,17 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 from paraelio_backend.backend_mpris import BackendMPRIS
+from paraelio_backend.services import mpris as mpris_module
 from paraelio_backend.services.player import PlayerEvent
+
+
+async def test_mpris_start_is_noop_outside_linux(monkeypatch):
+    """Windows installs must not require or construct a D-Bus session."""
+    monkeypatch.setattr(mpris_module.sys, "platform", "win32")
+    service = mpris_module.MPRISService()
+    await service.start({})
+    assert service._running is False
+    assert service._bus is None
 
 
 async def test_mpris_forwards_controls_and_player_events():

@@ -14,6 +14,7 @@ from threading import Event
 from time import monotonic
 from typing import Callable
 
+from paraelio_backend.file_security import replace_file, unlink_file
 from paraelio_backend.services import commons_audio
 from paraelio_backend.services.commons_audio import DownloadError
 
@@ -80,12 +81,17 @@ class OfflineLibrary:
             ) as output:
                 temp = Path(output.name)
                 json.dump(record, output, ensure_ascii=False)
-            temp.replace(directory / "record.json")
+            # Close the handle before replacement: Windows cannot replace an
+            # open file.
+            replace_file(temp, directory / "record.json")
         except OSError as error:
             raise DownloadError("Could not save the offline library record") from error
         finally:
             if temp is not None:
-                temp.unlink(missing_ok=True)
+                try:
+                    unlink_file(temp, missing_ok=True)
+                except OSError:
+                    pass
         self._jobs[item_id] = record
 
     def _update(self, item_id: str, **fields: object) -> None:
@@ -169,8 +175,15 @@ class OfflineLibrary:
         if key in self._tasks:
             raise DownloadError("Cancel the transfer before removing it")
         audio = self._audio(key)
-        audio.unlink(missing_ok=True)
-        (audio.parent / "record.json").unlink(missing_ok=True)
+        try:
+            unlink_file(audio, missing_ok=True)
+            unlink_file(audio.parent / "record.json", missing_ok=True)
+        except OSError as error:
+            raise DownloadError("Saved audio is currently in use") from error
+        try:
+            audio.parent.rmdir()
+        except OSError:
+            pass
         del self._jobs[key]
         self._changed()
 
@@ -213,7 +226,7 @@ class OfflineLibrary:
                 if cancelled.is_set():
                     self._update(item_id, state="cancelled")
                 else:
-                    temp.replace(audio)
+                    await asyncio.to_thread(replace_file, temp, audio)
                     self._update(item_id, state="complete", received=record["size"], total=record["size"])
         except (DownloadError, OSError) as error:
             if self._jobs[item_id]["state"] != "complete":
@@ -227,7 +240,10 @@ class OfflineLibrary:
                 logger.warning("Could not save the failed download state")
         finally:
             self._tasks.pop(item_id, None)
-            temp.unlink(missing_ok=True)
+            try:
+                unlink_file(temp, missing_ok=True)
+            except OSError:
+                pass
 
     async def close(self) -> None:
         self._closed = True

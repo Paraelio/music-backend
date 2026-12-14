@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -48,6 +49,32 @@ def normalize_remote_components(value: str | list[str] | None) -> list[str] | No
     return parts or None
 
 
+_RUNTIME_SEPARATOR = re.compile(r"\s+(?=[A-Za-z][A-Za-z0-9_-]*:)")
+
+
+def _split_js_runtime_specs(value: str) -> list[str]:
+    """Split a scalar runtime list without breaking paths containing spaces.
+
+    Commas always separate entries. Whitespace only separates entries before a
+    ``runtime:`` token, or between bare runtime names; quoted/list form remains
+    the unambiguous way to pass paths containing spaces.
+    """
+    specs: list[str] = []
+    for part in value.split(","):
+        stripped = part.strip()
+        if not stripped:
+            continue
+        if ":" not in stripped:
+            specs.extend(stripped.split())
+            continue
+        specs.extend(
+            piece.strip()
+            for piece in _RUNTIME_SEPARATOR.split(stripped)
+            if piece.strip()
+        )
+    return specs
+
+
 def _parse_runtime_token(runtime_spec: str) -> tuple[str, dict] | None:
     """Parse a runtime token in ``runtime[:path]`` form."""
     token = runtime_spec.strip()
@@ -81,7 +108,7 @@ def normalize_js_runtimes(
             result[name] = config if isinstance(config, dict) else {}
         return result or None
 
-    runtime_specs = _split_csv_or_space(value) if isinstance(value, str) else value
+    runtime_specs = _split_js_runtime_specs(value) if isinstance(value, str) else value
     result: dict[str, dict] = {}
     for spec in runtime_specs:
         parsed = _parse_runtime_token(str(spec))
@@ -93,8 +120,18 @@ def normalize_js_runtimes(
 
 
 def normalize_cafile(value: str | os.PathLike[str] | None) -> str | None:
-    """Return expanded CA bundle path, or None when unset."""
-    return _normalize_path(value)
+    """Return an absolute CA bundle path, or None when unset/relative.
+
+    Relative paths would resolve against the current working directory, which
+    is not a trusted CA source on any supported platform.
+    """
+    normalized = _normalize_path(value)
+    if normalized is None:
+        return None
+    if not Path(normalized).is_absolute():
+        logger.warning("Ignoring relative [yt_dlp] ca_bundle path: %s", normalized)
+        return None
+    return normalized
 
 
 def apply_configured_yt_dlp_options(opts: dict, yt_dlp_settings: YtDlpSettings) -> dict:
@@ -114,6 +151,9 @@ def apply_configured_yt_dlp_options(opts: dict, yt_dlp_settings: YtDlpSettings) 
         if "no-certifi" not in compat:
             compat.append("no-certifi")
         opts["compat_opts"] = set(compat)
+        # Pass the bundle explicitly so trust does not depend on inherited
+        # SSL_CERT_FILE state in embedded or service launches.
+        opts["cafile"] = ca_bundle
 
     remote_components = normalize_remote_components(yt_dlp_settings.remote_components)
     if remote_components:

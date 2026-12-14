@@ -16,7 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from packaging.version import InvalidVersion, Version
 
@@ -45,6 +45,8 @@ def _mpv_version() -> str:
     """Return mpv version string, or a clear missing marker."""
     mpv_bin = shutil.which("mpv")
     if not mpv_bin:
+        if sys.platform == "win32":
+            return "mpv: not found in PATH (not required; bundled libmpv is used)"
         return "mpv: NOT FOUND in PATH"
     try:
         out = subprocess.run(
@@ -67,15 +69,21 @@ def _libmpv_status() -> str:
     Linuxbrew installs put the library where
     ctypes.util.find_library can't see it from a non-brew Python
     (#90, #101, #104). Importing our player module exercises the full
-    discovery chain including the brew-prefix fallback.
+    discovery chain including the brew-prefix and Windows DLL fallbacks.
     """
     try:
-        from paraelio_backend.services.player import _IMPORT_ERROR_MSG  # type: ignore[attr-defined]
-
-        first = str(_IMPORT_ERROR_MSG).splitlines()[-1]
-        return f"libmpv: NOT LOADABLE ({first.strip()})"
+        from paraelio_backend.services import player
     except ImportError:
-        return "libmpv: OK"
+        return "libmpv: UNKNOWN (player module unavailable)"
+    message = getattr(player, "_IMPORT_ERROR_MSG", None)
+    if message is not None:
+        first = str(message).splitlines()[-1]
+        return f"libmpv: NOT LOADABLE ({first.strip()})"
+    if sys.platform == "win32":
+        library = getattr(player, "_MPV_LIBRARY_PATH", None)
+        if library:
+            return f"libmpv: OK ({PureWindowsPath(library).name})"
+    return "libmpv: OK"
 
 
 def _mpris_status() -> str:
@@ -86,6 +94,8 @@ def _mpris_status() -> str:
     Doctor runs in its own process, so this reflects dependency availability,
     not whether the running backend currently holds the bus name.
     """
+    if sys.platform != "linux":
+        return "MPRIS: not available on this platform (Linux-only integration)"
     from paraelio_backend.services.mpris import BUS_NAME, DBUS_AVAILABLE
 
     if DBUS_AVAILABLE:
@@ -119,9 +129,21 @@ def _argv_is_backend(argv: list[str]) -> bool:
 def _running_status() -> str:
     """Best-effort check whether a backend process is currently running.
 
-    Uses /proc on Linux (no psutil dependency); on other platforms or if
-    /proc is unavailable, returns a 'cannot determine' marker.
+    Uses /proc on Linux (no psutil dependency). Windows consults the profile
+    lifetime lock, so no PID probe or process termination is involved. Other
+    platforms without /proc return a 'cannot determine' marker.
     """
+    if sys.platform == "win32":
+        try:
+            from paraelio_backend import instance
+        except ImportError:
+            return "(cannot determine — ownership module unavailable)"
+        pid = instance.running_pid()
+        if pid is None:
+            return "paraelio-backend not running"
+        if pid:
+            return f"paraelio-backend running: PID {pid}"
+        return "paraelio-backend running (PID unavailable)"
     proc_root = Path("/proc")
     if not proc_root.exists():
         return "(cannot determine — /proc not available on this OS)"

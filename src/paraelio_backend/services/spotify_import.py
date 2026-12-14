@@ -9,20 +9,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 
 import click
 from ytmusicapi import YTMusic
-
-try:
-    from rich.console import Console
-    from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
-    from thefuzz import fuzz  # type: ignore[reportMissingImports]
-
-    _HAS_SPOTIFY_DEPS = True
-except ImportError:
-    _HAS_SPOTIFY_DEPS = False
-
-from pathlib import Path
 
 from paraelio_backend.config.paths import CONFIG_DIR, SECURE_FILE_MODE, SPOTIFY_CREDS_FILE
 from paraelio_backend.services.auth import AuthManager
@@ -33,6 +23,30 @@ from paraelio_backend.utils.formatting import (
     format_duration,
     get_video_id,
 )
+
+try:
+    from rich.console import Console  # type: ignore[reportMissingImports]
+    from rich.progress import (  # type: ignore[reportMissingImports]
+        BarColumn,
+        Progress,
+        SpinnerColumn,
+        TextColumn,
+    )
+
+    _HAS_RICH = True
+except ImportError:
+    _HAS_RICH = False
+
+try:
+    from thefuzz import fuzz  # type: ignore[reportMissingImports]
+
+    _HAS_FUZZ = True
+except ImportError:
+    _HAS_FUZZ = False
+
+# Both packages belong to the [spotify] extra. Matching itself only needs
+# thefuzz; rich is presentational and must not break non-interactive use.
+_HAS_SPOTIFY_DEPS = _HAS_RICH and _HAS_FUZZ
 
 logger = logging.getLogger(__name__)
 
@@ -74,17 +88,21 @@ def load_spotify_creds() -> dict[str, str] | None:
 
 
 def save_spotify_creds(client_id: str, client_secret: str) -> None:
-    """Persist Spotify API credentials."""
+    """Persist Spotify API credentials in private storage."""
     import os
 
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    fd = os.open(
-        str(SPOTIFY_CREDS_FILE),
-        os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+    from paraelio_backend.config.paths import secure_chmod
+    from paraelio_backend.file_security import ensure_private_directory, secure_open
+
+    ensure_private_directory(CONFIG_DIR)
+    fd = secure_open(
+        SPOTIFY_CREDS_FILE,
+        os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
         SECURE_FILE_MODE,
     )
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"client_id": client_id, "client_secret": client_secret}, f, indent=2)
+    secure_chmod(SPOTIFY_CREDS_FILE, SECURE_FILE_MODE)
 
 
 def has_spotify_creds() -> bool:
@@ -303,11 +321,11 @@ def match_tracks(
     # Pre-allocate results list so we can slot them back in order.
     results: list[MatchResult | None] = [None] * len(spotify_tracks)
 
-    display = nullcontext() if console is None else Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        BarColumn(),
-        TextColumn("{task.completed}/{task.total}"),
+    display = nullcontext() if console is None or not _HAS_RICH else Progress(  # type: ignore[possibly-unbound]
+        SpinnerColumn(),  # type: ignore[possibly-unbound]
+        TextColumn("[progress.description]{task.description}"),  # type: ignore[possibly-unbound]
+        BarColumn(),  # type: ignore[possibly-unbound]
+        TextColumn("{task.completed}/{task.total}"),  # type: ignore[possibly-unbound]
         console=console,
     )
     with display as progress:

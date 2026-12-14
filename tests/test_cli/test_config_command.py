@@ -64,6 +64,7 @@ def test_editor_with_quoted_path(isolated_config, monkeypatch):
     """shlex handles quoted segments — EDITOR='/path/with spaces/ed -x' is
     parsed as ["/path/with spaces/ed", "-x"], not split on the inner space."""
     _, config_file = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "linux")
     monkeypatch.setenv("EDITOR", "'/opt/My Editor/bin/ed' --no-fork")
     captured = _patch_subprocess(monkeypatch)
 
@@ -80,7 +81,7 @@ def test_editor_with_quoted_path(isolated_config, monkeypatch):
 def test_malformed_editor_quoting_does_not_crash(isolated_config, monkeypatch):
     """shlex.split raises ValueError on unbalanced quotes — must be caught
     and routed through _error so the CLI exits cleanly instead of crashing."""
-    _, _ = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "linux")
     # Unmatched single quote — shlex.split raises ValueError("No closing quotation").
     monkeypatch.setenv("EDITOR", "code 'unclosed")
 
@@ -93,4 +94,35 @@ def test_malformed_editor_quoting_does_not_crash(isolated_config, monkeypatch):
     # _error calls sys.exit(1).
     assert result.exit_code != 0
     assert "Failed to open editor" in result.output
+    assert "args" not in captured
+
+
+def test_windows_editor_with_quoted_path(isolated_config, monkeypatch):
+    _, config_file = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "win32")
+    monkeypatch.setenv("EDITOR", r'"C:\Program Files\Editor\editor.exe" -w')
+    captured = _patch_subprocess(monkeypatch)
+
+    result = CliRunner().invoke(main, ["config"])
+
+    assert result.exit_code == 0, result.output
+    assert captured["args"] == [
+        r"C:\Program Files\Editor\editor.exe",
+        "-w",
+        str(config_file),
+    ]
+
+
+def test_windows_config_opens_directory_without_xdg_open(isolated_config, monkeypatch):
+    config_dir, _ = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "win32")
+    monkeypatch.delenv("EDITOR", raising=False)
+    opened: list[str] = []
+    monkeypatch.setattr("paraelio_backend.cli.os.startfile", opened.append, raising=False)
+    captured = _patch_subprocess(monkeypatch)
+
+    result = CliRunner().invoke(main, ["config"])
+
+    assert result.exit_code == 0, result.output
+    assert opened == [str(config_dir)]
     assert "args" not in captured

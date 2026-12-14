@@ -223,6 +223,11 @@ class TestSqliteErrorsWrapped:
     """A locked/corrupt DB raises ``sqlite3.Error``, not ``OSError`` -- confirm
     the write paths still wrap it into CacheError instead of leaking raw."""
 
+    @pytest.fixture(params=[False, True], ids=["regular", "windows-case-check"])
+    def cache_write_platform(self, request, monkeypatch):
+        monkeypatch.setattr("paraelio_backend.services.cache._WINDOWS", request.param)
+
+    @pytest.mark.usefixtures("cache_write_platform")
     @pytest.mark.parametrize(
         "operation",
         [
@@ -243,6 +248,7 @@ class TestSqliteErrorsWrapped:
             await operation(cache_manager)
         await cache_manager.close()
 
+    @pytest.mark.usefixtures("cache_write_platform")
     async def test_put_file_wraps_sqlite_error(self, cache_manager, monkeypatch, tmp_path):
         await cache_manager.init()
         source = tmp_path / "source.opus"
@@ -254,4 +260,48 @@ class TestSqliteErrorsWrapped:
         )
         with pytest.raises(CacheError):
             await cache_manager.put_file(VID_A, source, "opus")
+        await cache_manager.close()
+
+
+async def test_windows_case_distinct_ids_preserve_existing_cache(
+    cache_manager, monkeypatch
+):
+    from paraelio_backend.services import cache as cache_module
+
+    await cache_manager.init()
+    original = await cache_manager.put(VID_A, b"first", "opus")
+    monkeypatch.setattr(cache_module, "_WINDOWS", True)
+    alias = VID_A.swapcase()
+
+    try:
+        with pytest.raises(CacheError, match="collides"):
+            await cache_manager.put(alias, b"second", "opus")
+
+        assert original.read_bytes() == b"first"
+        assert await cache_manager.get(VID_A) == original
+        assert await cache_manager.get(alias) is None
+    finally:
+        await cache_manager.close()
+
+
+async def test_failed_atomic_replacement_keeps_previous_cache_file(
+    cache_manager, monkeypatch
+):
+    from paraelio_backend.services import cache as cache_module
+
+    await cache_manager.init()
+    original = await cache_manager.put(VID_A, b"first", "opus")
+
+    def fail(_source, _destination):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr(cache_module, "replace_file", fail)
+
+    try:
+        with pytest.raises(CacheError):
+            await cache_manager.put(VID_A, b"second", "opus")
+
+        assert original.read_bytes() == b"first"
+        assert not list(cache_manager._cache_dir.glob(".*tmp-*"))
+    finally:
         await cache_manager.close()

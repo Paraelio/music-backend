@@ -109,10 +109,11 @@ class TestInstallExcepthooks:
         assert "thread boom" in files[0].read_text()
 
     def test_keep_caps_old_crash_files(self, tmp_path: Path):
+        from paraelio_backend.file_security import ensure_private_directory
         from paraelio_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
-        crash_dir.mkdir()
+        ensure_private_directory(crash_dir)
         # Pre-populate with 5 fake old crash files.
         for i in range(5):
             f = crash_dir / f"muse-backend-crash-2025010{i}-000000.log"
@@ -240,22 +241,23 @@ class TestWriteCrashFileFallback:
         """When the write fails, we must log the reason — silent failure
         is what hid the original ``crashes dir empty`` symptom for hours.
         """
+        from paraelio_backend.file_security import ensure_private_directory
         from paraelio_backend.utils import logging as logmod
 
-        # Point at a non-writable path so os.open raises OSError.
         crash_dir = tmp_path / "ro-crashes"
-        crash_dir.mkdir()
-        crash_dir.chmod(0o500)
+        ensure_private_directory(crash_dir)
         monkeypatch.setattr(logmod, "_crash_dir", crash_dir)
 
-        try:
-            with caplog.at_level("ERROR", logger="paraelio_backend.utils.logging"):
-                result = logmod.write_crash_file("body", label="ReadOnly")
+        def deny_open(*_args, **_kwargs):
+            raise PermissionError(13, "access denied")
 
-            assert result is None
-            assert any("failed to write" in rec.getMessage().lower() for rec in caplog.records)
-        finally:
-            crash_dir.chmod(0o700)
+        monkeypatch.setattr("paraelio_backend.file_security.secure_open", deny_open)
+
+        with caplog.at_level("ERROR", logger="paraelio_backend.utils.logging"):
+            result = logmod.write_crash_file("body", label="ReadOnly")
+
+        assert result is None
+        assert any("failed to write" in rec.getMessage().lower() for rec in caplog.records)
 
 
 class TestFaulthandlerEnable:
@@ -522,3 +524,56 @@ class TestListActiveHooks:
 
         out = list_active_hooks()
         assert "default" in out.lower()
+
+
+def test_windows_rollover_uses_retrying_replacement(tmp_path, monkeypatch):
+    from paraelio_backend.utils import logging as app_logging
+
+    log_file = tmp_path / "muse-backend.log"
+    handler = app_logging._PortableRotatingFileHandler(
+        log_file, maxBytes=10, backupCount=1, encoding="utf-8"
+    )
+    handler.stream.write("x" * 20)
+    handler.stream.flush()
+    real_replace = app_logging.replace_file
+    calls: list[tuple[str, str]] = []
+
+    def record(source, destination, **kwargs):
+        calls.append((Path(source).name, Path(destination).name))
+        real_replace(source, destination, **kwargs)
+
+    monkeypatch.setattr(app_logging, "_WINDOWS", True)
+    monkeypatch.setattr(app_logging, "replace_file", record)
+    try:
+        handler.doRollover()
+    finally:
+        handler.close()
+
+    assert (tmp_path / "muse-backend.log.1").exists()
+    assert calls[-1] == ("muse-backend.log", "muse-backend.log.1")
+
+
+def test_windows_rollover_failure_keeps_the_handler_writable(tmp_path, monkeypatch):
+    from paraelio_backend.utils import logging as app_logging
+
+    log_file = tmp_path / "muse-backend.log"
+    handler = app_logging._PortableRotatingFileHandler(
+        log_file, maxBytes=10, backupCount=1, encoding="utf-8"
+    )
+    handler.stream.write("first")
+    handler.stream.flush()
+
+    def fail(_source, _destination, **_kwargs):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr(app_logging, "_WINDOWS", True)
+    monkeypatch.setattr(app_logging, "replace_file", fail)
+    try:
+        with pytest.raises(PermissionError):
+            handler.doRollover()
+        assert handler.stream is not None
+        handler.stream.write("after")
+        handler.stream.flush()
+        assert "after" in log_file.read_text(encoding="utf-8")
+    finally:
+        handler.close()

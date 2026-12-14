@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from paraelio_backend.config.paths import SECURE_FILE_MODE, SESSION_STATE_FILE, secure_chmod
+from paraelio_backend.file_security import replace_file, unlink_file
 from paraelio_backend.services.queue import QueueManager, RepeatMode
 from paraelio_backend.utils.formatting import normalize_tracks
 
@@ -112,10 +113,12 @@ class Session:
             "resume": resume,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary = self.path.with_name(
+            f".{self.path.name}.tmp-{os.getpid()}-{os.urandom(4).hex()}"
+        )
         try:
             temporary.write_text(json.dumps(state), encoding="utf-8")
             secure_chmod(temporary, SECURE_FILE_MODE)
-            os.replace(temporary, self.path)
+            replace_file(temporary, self.path)
         finally:
-            temporary.unlink(missing_ok=True)
+            unlink_file(temporary, missing_ok=True)

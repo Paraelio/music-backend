@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 
 import aiosqlite
 
 from paraelio_backend.config.paths import CACHE_DB, SECURE_FILE_MODE, secure_chmod
 from paraelio_backend.config.settings import get_settings
+from paraelio_backend.file_security import replace_file, unlink_file
 from paraelio_backend.utils.formatting import VALID_VIDEO_ID
 
 logger = logging.getLogger(__name__)
@@ -33,6 +36,7 @@ class CacheError(OSError):
 
 
 _COMMIT_EVERY = 10  # Commit after this many cache hits instead of every one.
+_WINDOWS = sys.platform == "win32"
 
 
 class CacheManager:
@@ -122,7 +126,8 @@ class CacheManager:
             raise ValueError(f"Invalid video_id: {video_id!r}")
         dest = self._cache_dir / f"{video_id}.{format}"
         try:
-            await asyncio.to_thread(dest.write_bytes, data)
+            await self._assert_no_case_alias(video_id, dest)
+            await self._write_atomic(dest, lambda path: path.write_bytes(data))
             await self._index(video_id, dest, len(data), format)
             await self.evict()
         except (OSError, sqlite3.Error) as exc:
@@ -136,8 +141,11 @@ class CacheManager:
             raise ValueError(f"Invalid video_id: {video_id!r}")
         dest = self._cache_dir / f"{video_id}.{format}"
         try:
+            await self._assert_no_case_alias(video_id, dest)
             if not dest.exists() or not source_path.samefile(dest):
-                await asyncio.to_thread(shutil.copy2, source_path, dest)
+                await self._write_atomic(
+                    dest, lambda path: shutil.copy2(source_path, path)
+                )
             file_size = dest.stat().st_size
             await self._index(video_id, dest, file_size, format)
             await self.evict()
@@ -169,7 +177,7 @@ class CacheManager:
 
             if row is not None:
                 path = Path(row["file_path"])
-                path.unlink(missing_ok=True)
+                await asyncio.to_thread(unlink_file, path, missing_ok=True)
                 await self._db.execute(
                     "DELETE FROM cache_index WHERE video_id = ?",
                     (video_id,),
@@ -193,7 +201,7 @@ class CacheManager:
                 if path.parent.resolve() != root:
                     continue
                 try:
-                    path.unlink()
+                    await asyncio.to_thread(unlink_file, path, missing_ok=False)
                 except FileNotFoundError:
                     continue
                 removed += 1
@@ -253,7 +261,9 @@ class CacheManager:
             for row in rows:
                 if total <= max_bytes:
                     break
-                Path(row["file_path"]).unlink(missing_ok=True)
+                await asyncio.to_thread(
+                    unlink_file, Path(row["file_path"]), missing_ok=True
+                )
                 evict_ids.append(row["video_id"])
                 total -= row["file_size"]
                 logger.debug("Evicted %s (%d bytes)", row["video_id"], row["file_size"])
@@ -272,6 +282,50 @@ class CacheManager:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    async def _write_atomic(self, destination: Path, writer) -> None:
+        """Write through a same-directory temporary file, then replace."""
+        temporary = destination.with_name(
+            f".{destination.name}.tmp-{os.getpid()}-{os.urandom(4).hex()}"
+        )
+        try:
+            await asyncio.to_thread(writer, temporary)
+            secure_chmod(temporary, SECURE_FILE_MODE)
+            await asyncio.to_thread(replace_file, temporary, destination)
+        finally:
+            try:
+                await asyncio.to_thread(unlink_file, temporary, missing_ok=True)
+            except OSError:
+                logger.debug("Could not remove cache temporary file %s", temporary)
+
+    async def _assert_no_case_alias(self, video_id: str, destination: Path) -> None:
+        """Refuse to overwrite a case-distinct ID on a case-insensitive FS."""
+        if not _WINDOWS or self._db is None:
+            return
+        key = os.path.abspath(destination).casefold()
+        async with self._db.execute(
+            "SELECT video_id, file_path FROM cache_index"
+        ) as cursor:
+            rows = await cursor.fetchall()
+        for row in rows:
+            if row["video_id"] == video_id:
+                continue
+            if os.path.abspath(Path(row["file_path"])).casefold() == key:
+                raise CacheError(
+                    f"Cache path for {video_id} collides with {row['video_id']} "
+                    "on this filesystem"
+                )
+        try:
+            entries = await asyncio.to_thread(lambda: list(destination.parent.iterdir()))
+        except FileNotFoundError:
+            return
+        target_name = destination.name.casefold()
+        for entry in entries:
+            if entry.name.casefold() == target_name and entry.name != destination.name:
+                raise CacheError(
+                    f"Cache path for {video_id} collides with {entry.name} "
+                    "on this filesystem"
+                )
 
     async def _index(
         self,

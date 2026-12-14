@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 import logging
+import tempfile
 import threading
 from collections import OrderedDict
 from pathlib import Path
+
+from paraelio_backend.file_security import replace_file, unlink_file
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +73,24 @@ class ShufflePreferences:
         # _prefs mid-serialisation; the file I/O stays outside the lock.
         with self._lock:
             data = dict(self._prefs)
+        tmp = None
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(self._path.suffix + ".tmp")
-            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            tmp.replace(self._path)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self._path.parent,
+                prefix=f".{self._path.name}.",
+                delete=False,
+            ) as output:
+                tmp = Path(output.name)
+                output.write(json.dumps(data, indent=2))
+            replace_file(tmp, self._path)
         except Exception:
             logger.exception("Failed to save shuffle prefs to %s", self._path)
+        finally:
+            if tmp is not None:
+                try:
+                    unlink_file(tmp, missing_ok=True)
+                except OSError:
+                    pass
