@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import socket
+import sys
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -106,7 +107,15 @@ _VALID_COMMANDS = (
 # ---------------------------------------------------------------------------
 
 
+def _is_windows() -> bool:
+    return sys.platform == "win32" or os.name == "nt"
+
+
 def _is_pid_alive(pid: int) -> bool:
+    if _is_windows():
+        # os.kill(pid, 0) can terminate a process on Windows. Ownership is
+        # decided by the lifetime lock in instance.py instead.
+        raise RuntimeError("PID liveness probing is unavailable on Windows")
     if pid <= 0:
         return False
     try:
@@ -177,8 +186,13 @@ def get_running_pid() -> int | None:
 
     Cleans up the stale PID file when the
     recorded process is dead — or when its PID was recycled by an unrelated
-    process after a crash — so a fresh launch can proceed.
+    process after a crash — so a fresh launch can proceed. Windows never
+    probes PIDs: it delegates to the profile lifetime lock in instance.py.
     """
+    if _is_windows():
+        from paraelio_backend import instance
+
+        return instance.running_pid()
     if not PID_FILE.exists():
         return None
     try:
@@ -218,6 +232,10 @@ def try_claim_pid() -> int | None:
     simultaneously cannot both succeed — the loser sees the winner's PID —
     and no reader can ever observe a claimed-but-empty file.
     """
+    if _is_windows():
+        from paraelio_backend import instance
+
+        return instance.acquire()
     while True:
         existing = get_running_pid()
         if existing is not None:
@@ -278,6 +296,11 @@ def remove_pid() -> None:
     user manually removed the file while this instance was running and
     another instance claimed it since).
     """
+    if _is_windows():
+        from paraelio_backend import instance
+
+        instance.release()
+        return
     try:
         if int(PID_FILE.read_text(encoding="utf-8").strip()) != os.getpid():
             return
