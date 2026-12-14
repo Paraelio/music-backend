@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import sys
 from typing import Any
 
 from paraelio_backend.admin_ipc import AdminCommands
 from paraelio_backend.backend import Backend
 from paraelio_backend.backend_ipc import BackendCommands
-from paraelio_backend.backend_mpris import BackendMPRIS
 from paraelio_backend.config.paths import OFFLINE_DIR
 from paraelio_backend.ipc import IPCServer
 from paraelio_backend.playback_history import PlaybackHistory
@@ -20,13 +20,19 @@ from paraelio_backend.services.cache import CacheManager
 from paraelio_backend.services.discord_rpc import DiscordRPC
 from paraelio_backend.services.history import HistoryManager
 from paraelio_backend.services.lastfm import LastFMService
-from paraelio_backend.services.mpris import MPRISService
 from paraelio_backend.services.offline_library import OfflineLibrary
 from paraelio_backend.services.player import Player
 from paraelio_backend.services.stream import StreamResolver
 from paraelio_backend.services.youtube_music import YouTubeMusicService
 from paraelio_backend.session import Session
 from paraelio_backend.state_changes import StateChanges
+
+if sys.platform == "linux":
+    from paraelio_backend.backend_mpris import BackendMPRIS
+    from paraelio_backend.services.mpris import MPRISService
+else:  # MPRIS is a Linux D-Bus integration and is not constructed elsewhere.
+    BackendMPRIS = None  # type: ignore[assignment,misc]
+    MPRISService = None  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +109,8 @@ async def run_server(settings: Any) -> None:
         if lastfm is not None or discord is not None:
             integrations = PlaybackIntegrations(player, playback_history, lastfm, discord)
         backend.on_change = changes.publish
-        if settings.mpris.enabled:
+        if settings.mpris.enabled and sys.platform == "linux":
+            assert MPRISService is not None and BackendMPRIS is not None
             mpris = MPRISService()
             mpris_bridge = BackendMPRIS(backend, mpris, stop, changes)
             await mpris_bridge.start()
