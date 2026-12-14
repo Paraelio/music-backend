@@ -44,6 +44,7 @@ from paraelio_backend.config.paths import (
     STREAM_COOKIES_FILE,
     secure_chmod,
 )
+from paraelio_backend.file_security import ensure_private_directory, replace_file, secure_open
 from paraelio_backend.services.yt_dlp_options import normalize_cookiefile
 
 logger = logging.getLogger(__name__)
@@ -276,11 +277,10 @@ def _atomic_write(
 ) -> None:
     """Replace *path* atomically through a temp file this call created.
 
-    The temp file is opened O_CREAT | O_EXCL (plus O_NOFOLLOW where the
-    platform has it) under a random name, so it is a file of our own: never an existing entry, never a
-    planted symlink written through. *write* fills it via the fd opened in
-    *mode* (and *encoding*, for text mode); it is chmod'ed to
-    SECURE_FILE_MODE and then os.replace()d into place.
+    The temp file is created exclusively with private access under a random
+    name, so it is a file of our own: never an existing entry or a planted
+    symlink. *write* fills it via the fd opened in *mode* (and *encoding*,
+    for text mode). The file is then checked and replaced into place.
 
     Symlink at the destination: one that is already there is refused
     (OSError ELOOP) and left alone. os.replace() never writes through a
@@ -295,9 +295,9 @@ def _atomic_write(
     tmp_path = path.with_name(f"{path.name}.tmp-{os.getpid()}-{os.urandom(4).hex()}")
     created = False
     try:
-        fd = os.open(
-            str(tmp_path),
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+        fd = secure_open(
+            tmp_path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
             SECURE_FILE_MODE,
         )
         created = True
@@ -306,7 +306,7 @@ def _atomic_write(
         secure_chmod(tmp_path, SECURE_FILE_MODE)
         if _is_symlink(path):
             raise OSError(errno.ELOOP, "refusing to replace a symlink", str(path))
-        os.replace(tmp_path, path)
+        replace_file(tmp_path, path)
     except Exception:
         if created:
             tmp_path.unlink(missing_ok=True)
@@ -1033,7 +1033,7 @@ class AuthManager:
 
     def logout(self) -> None:
         """Remove only the files managed by Paraelio Backend under the writer lock."""
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         paths = (self._stream_cookies_file, self._account_file, self._auth_file)
         with _SessionLock(self._lock_path), self._preserve_session(paths):
             for path in paths:
@@ -1305,7 +1305,7 @@ class AuthManager:
         headers = self._cookie_headers(cookies)
         if headers is None:
             return {"accounts": [], "outcome": "no_session"} if diagnostics else []
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         accounts = [
             {
                 "slot": account.slot,
@@ -1431,7 +1431,7 @@ class AuthManager:
         base_headers = self._cookie_headers(cookies)
         if base_headers is None:
             return False, "no_session"
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
 
         if slot is not None:
             chosen = self._probe_payload(_candidate_payload(base_headers, slot), slot)
@@ -1762,7 +1762,7 @@ class AuthManager:
                     if backup is None:
                         path.unlink(missing_ok=True)
                     elif not path.exists() or not path.samefile(backup):
-                        os.replace(backup, path)
+                        replace_file(backup, path)
                 raise
 
     def _commit_session(
@@ -1799,7 +1799,7 @@ class AuthManager:
         """
         lock = _SessionLock(self._lock_path)
         try:
-            self._config_dir.mkdir(parents=True, exist_ok=True)
+            ensure_private_directory(self._config_dir)
             lock.acquire(timeout=_LOCK_TIMEOUT_SECONDS)
         except SessionLockTimeoutError as exc:
             logger.warning("Another backend process is updating the sign-in; not saving (%s)", exc)
@@ -1964,7 +1964,7 @@ class AuthManager:
         if authorization is None:
             raise ValueError("Browser request headers are missing the __Secure-3PAPISID cookie")
 
-        self._config_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_directory(self._config_dir)
         if "SAPISIDHASH" not in headers.get("authorization", ""):
             headers["authorization"] = authorization
         headers["x-goog-authuser"] = str(slot)
