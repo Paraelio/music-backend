@@ -24,6 +24,7 @@ import errno
 import hashlib
 import json
 import logging
+import os
 import threading
 import time
 from typing import Any, Callable
@@ -174,17 +175,29 @@ def _valid_handle(handle: Any) -> bool:
     return bool(handle) and int(handle) != _INVALID_HANDLE
 
 
+def _profile_digest() -> str:
+    """Return a short hash of the canonical profile directory.
+
+    Hashing keeps personal paths out of the pipe namespace while isolating
+    concurrent profiles for the same user and session.
+    """
+    from paraelio_backend.config.paths import CONFIG_DIR
+
+    canonical = os.path.normcase(os.path.abspath(CONFIG_DIR))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:8]
+
+
 def pipe_name() -> str:
-    r"""Return the bounded, per-user, per-session pipe endpoint name.
+    r"""Return the bounded, per-user, per-session, per-profile pipe name.
 
     Encoding: ``\\.\pipe\paraelio-backend-<session>-<first 16 hex chars of
-    sha256(user SID)>``. The SID is hashed so no account identifier is exposed
-    in the namespace.
+    sha256(user SID)>-<first 8 hex chars of sha256(canonical profile path)>``.
+    Account identifiers and personal paths are hashed, not exposed.
     """
     sid = file_security.windows_current_user_sid()
     session = file_security.windows_current_session_id()
     digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16]
-    return f"{_PIPE_PREFIX}-{session}-{digest}"
+    return f"{_PIPE_PREFIX}-{session}-{digest}-{_profile_digest()}"
 
 
 # ---------------------------------------------------------------------------
