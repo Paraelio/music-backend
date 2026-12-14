@@ -314,6 +314,12 @@ def copy_to_clipboard(text: str) -> bool:
     """Copy text to system clipboard. Returns True on success."""
     import shutil
     import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        # Clipboard integration is not part of the Windows support surface;
+        # never probe Linux X11/Wayland tools there.
+        return False
     # Linux: try X11/Wayland clipboard tools.
     for cmd in ("xclip", "xsel", "wl-copy"):
         if shutil.which(cmd):
