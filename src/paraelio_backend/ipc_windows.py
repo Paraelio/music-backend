@@ -176,19 +176,23 @@ def _valid_handle(handle: Any) -> bool:
     return bool(handle) and int(handle) != _INVALID_HANDLE
 
 
-def _profile_digest() -> str:
+def _profile_digest(profile_dir: str | os.PathLike[str] | None = None) -> str:
     """Return a short hash of the canonical profile directory.
 
     Hashing keeps personal paths out of the pipe namespace while isolating
-    concurrent profiles for the same user and session.
+    concurrent profiles for the same user and session. *profile_dir* is for
+    clients that must address another isolated profile explicitly.
     """
-    from paraelio_backend.config.paths import CONFIG_DIR
+    if profile_dir is None:
+        from paraelio_backend.config.paths import CONFIG_DIR
 
-    canonical = os.path.normcase(os.path.abspath(CONFIG_DIR))
+        profile_dir = CONFIG_DIR
+
+    canonical = os.path.normcase(os.path.abspath(profile_dir))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:8]
 
 
-def pipe_name() -> str:
+def pipe_name(profile_dir: str | os.PathLike[str] | None = None) -> str:
     r"""Return the bounded, per-user, per-session, per-profile pipe name.
 
     Encoding: ``\\.\pipe\paraelio-backend-<session>-<first 16 hex chars of
@@ -198,7 +202,7 @@ def pipe_name() -> str:
     sid = file_security.windows_current_user_sid()
     session = file_security.windows_current_session_id()
     digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:16]
-    return f"{_PIPE_PREFIX}-{session}-{digest}-{_profile_digest()}"
+    return f"{_PIPE_PREFIX}-{session}-{digest}-{_profile_digest(profile_dir)}"
 
 
 # ---------------------------------------------------------------------------
@@ -669,10 +673,12 @@ def request(
     command: str,
     args: dict[str, Any] | None = None,
     timeout: float = _CLIENT_TIMEOUT,
+    *,
+    profile_dir: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any]:
     """Send one command over the named pipe and return the parsed reply."""
     deadline = time.monotonic() + max(0.0, timeout)
-    name = pipe_name()
+    name = pipe_name() if profile_dir is None else pipe_name(profile_dir)
     handle = _open_client(name, deadline)
     try:
         if not _verified_server(handle):
