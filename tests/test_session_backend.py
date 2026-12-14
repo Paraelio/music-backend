@@ -87,3 +87,23 @@ async def test_shuffle_restores_visible_order_and_current_occurrence(tmp_path):
     assert queue.next_track()["video_id"] == "c"
     queue.toggle_shuffle()
     assert queue.current_index == 3
+
+
+def test_failed_replacement_keeps_previous_session_file(tmp_path, monkeypatch):
+    path = tmp_path / "session.json"
+    original = json.dumps({"schema_version": 1, "volume": 10})
+    path.write_text(original, encoding="utf-8")
+    session = Session(path)
+    session.restored = True
+    player = MagicMock(volume=80, current_track=None)
+
+    def fail(_source, _destination):
+        raise PermissionError(13, "sharing violation")
+
+    monkeypatch.setattr("paraelio_backend.session.replace_file", fail)
+
+    with pytest.raises(PermissionError):
+        session.save(QueueManager(), player)
+
+    assert path.read_text(encoding="utf-8") == original
+    assert not list(tmp_path.glob(".*tmp-*"))
