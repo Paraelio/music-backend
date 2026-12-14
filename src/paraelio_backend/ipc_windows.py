@@ -529,6 +529,7 @@ class WindowsIPCServer:
     def _serve_client(self, handle: int) -> None:
         replied = [False]
         reply_lock = threading.Lock()
+        shutdown = None
 
         def reply(payload: dict[str, Any]) -> None:
             with reply_lock:
@@ -564,11 +565,8 @@ class WindowsIPCServer:
                 if self._on_shutdown is None:
                     reply({"ok": False, "error": "shutdown unavailable"})
                 else:
-                    # WriteFile has queued the acknowledgement to the pipe
-                    # before the loop is asked to stop the service.
                     reply({"ok": True})
-                    if self._loop is not None:
-                        self._loop.call_soon_threadsafe(self._on_shutdown)
+                    shutdown = self._on_shutdown
                 return
             if self._loop is None:
                 return
@@ -612,6 +610,9 @@ class WindowsIPCServer:
                 self._client_threads.discard(threading.current_thread())
             _close(handle)
             self._slots.release()
+            # Teardown disconnects clients, which would discard an unread reply.
+            if shutdown is not None and self._loop is not None:
+                self._loop.call_soon_threadsafe(shutdown)
 
 
 def _cancel_synchronous_io(thread: threading.Thread) -> None:
