@@ -7,6 +7,8 @@ import contextvars
 import ctypes.util as _ctypes_util
 import locale
 import logging
+import os
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -15,16 +17,27 @@ from typing import Any
 
 from paraelio_backend.utils.compat import StrEnum, auto
 
+logger = logging.getLogger(__name__)
+
 # Linuxbrew can install libmpv outside the system linker search path.
 _BREW_LIB_DIRS = (
     Path("/home/linuxbrew/.linuxbrew/lib"),  # Linuxbrew (Bazzite etc.)
     Path.home() / ".linuxbrew" / "lib",
 )
 
+# The pinned Windows distribution ships an x64 libmpv next to the executable.
+_WINDOWS_LIBMPV_NAMES = ("libmpv-2.dll", "mpv-2.dll")
+_PE_MACHINE_AMD64 = 0x8664
+_WINDOWS_LIB_DIRS: tuple[Path, ...] | None = None
+_dll_directory_handles: list[Any] = []
+_MPV_LIBRARY_PATH: str | None = None
+
 
 def _find_brew_libmpv() -> str | None:
     """Return a libmpv path from a known Homebrew prefix, or None."""
     patterns = ("libmpv.so", "libmpv.so.*")
+    if sys.platform == "win32":
+        patterns = ("libmpv-2.dll", "libmpv.dll")
     for lib_dir in _BREW_LIB_DIRS:
         try:
             if not lib_dir.is_dir():
@@ -35,6 +48,69 @@ def _find_brew_libmpv() -> str | None:
                     return str(hits[0])
         except OSError:
             continue
+    return None
+
+
+def _pe_machine(path: Path) -> int | None:
+    """Read the COFF machine type from a Windows PE file, or None if invalid."""
+    try:
+        with path.open("rb") as handle:
+            dos_header = handle.read(64)
+            if len(dos_header) < 64 or dos_header[:2] != b"MZ":
+                return None
+            pe_offset = int.from_bytes(dos_header[60:64], "little")
+            if pe_offset < 64 or pe_offset > 1024 * 1024:
+                return None
+            handle.seek(pe_offset)
+            header = handle.read(6)
+            if len(header) < 6 or header[:4] != b"PE\0\0":
+                return None
+            return int.from_bytes(header[4:6], "little")
+    except OSError:
+        return None
+
+
+def _windows_libmpv_dirs() -> tuple[Path, ...]:
+    """Trusted absolute directories searched for the Windows libmpv DLL.
+
+    The current working directory and relative/empty entries are never
+    considered. Source checkouts may place the DLL in ``libmpv/``; frozen
+    builds load it from the executable's own directory.
+    """
+    if _WINDOWS_LIB_DIRS is not None:
+        return _WINDOWS_LIB_DIRS
+    if getattr(sys, "frozen", False):
+        candidates = [Path(sys.executable).resolve().parent]
+    else:
+        repository = Path(__file__).resolve().parents[3]
+        candidates = [
+            repository / "libmpv",
+            Path(sys.prefix) / "Library" / "bin",
+        ]
+    return tuple(directory for directory in candidates if directory.is_absolute())
+
+
+def _find_windows_libmpv(dirs: tuple[Path, ...] | None = None) -> str | None:
+    """Return an x64 libmpv DLL from trusted directories, or None."""
+    search = _windows_libmpv_dirs() if dirs is None else dirs
+    for lib_dir in search:
+        try:
+            if not lib_dir.is_absolute():
+                continue
+        except (OSError, TypeError):
+            continue
+        for name in _WINDOWS_LIBMPV_NAMES:
+            candidate = lib_dir / name
+            try:
+                if candidate.is_symlink() or not candidate.is_file():
+                    continue
+                machine = _pe_machine(candidate)
+                if machine != _PE_MACHINE_AMD64:
+                    logger.warning("Ignoring non-x64 libmpv library: %s", candidate)
+                    continue
+                return str(candidate.resolve())
+            except OSError:
+                continue
     return None
 
 
@@ -49,31 +125,63 @@ class _MpvUnavailableError(RuntimeError):
     """Raised when python-mpv tried to load libmpv at module import and failed."""
 
 
-_brew_libmpv = _find_brew_libmpv() if _ctypes_util.find_library("mpv") is None else None
+def _import_mpv() -> Any:
+    global _MPV_LIBRARY_PATH
+    if sys.platform == "win32":
+        selected = _find_windows_libmpv()
+        if selected is not None:
+            add_dll_directory = getattr(os, "add_dll_directory", None)
+            if add_dll_directory is not None:
+                try:
+                    _dll_directory_handles.append(
+                        add_dll_directory(str(Path(selected).parent))
+                    )
+                except OSError:
+                    logger.warning(
+                        "Could not add the libmpv DLL directory", exc_info=True
+                    )
+    else:
+        selected = (
+            _find_brew_libmpv() if _ctypes_util.find_library("mpv") is None else None
+        )
+    if selected is None:
+        import mpv  # type: ignore[import-not-found]
+
+        return mpv
+    _MPV_LIBRARY_PATH = selected
+    # Patch find_library only for the duration of the mpv import.
+    original = _ctypes_util.find_library
+
+    def _find_library_with_mpv(name: str) -> str | None:
+        if name == "mpv":
+            return selected
+        return original(name)
+
+    _ctypes_util.find_library = _find_library_with_mpv
+    try:
+        import mpv  # type: ignore[import-not-found]
+
+        return mpv
+    finally:
+        _ctypes_util.find_library = original
+
 
 try:
-    if _brew_libmpv is not None:
-        # Patch find_library only for the duration of the mpv import.
-        _orig_find_library = _ctypes_util.find_library
-
-        def _find_library_with_brew_mpv(name: str) -> str | None:
-            if name == "mpv":
-                return _brew_libmpv
-            return _orig_find_library(name)
-
-        _ctypes_util.find_library = _find_library_with_brew_mpv
-        try:
-            import mpv  # type: ignore[import-not-found]
-        finally:
-            _ctypes_util.find_library = _orig_find_library
-    else:
-        import mpv  # type: ignore[import-not-found]
+    mpv = _import_mpv()
 except OSError as _exc:
-    _IMPORT_ERROR_MSG = (
-        "Cannot load libmpv. Install mpv:\n"
-        "  Linux:   sudo apt install mpv libmpv-dev   (or your distro equivalent)\n"
-        f"Original ctypes error: {_exc}"
-    )
+    if sys.platform == "win32":
+        _IMPORT_ERROR_MSG = (
+            "Cannot load libmpv. Place the pinned x64 libmpv-2.dll next to "
+            "paraelio-backend.exe (or in the project libmpv/ directory for "
+            "source checkouts).\n"
+            f"Original ctypes error: {_exc}"
+        )
+    else:
+        _IMPORT_ERROR_MSG = (
+            "Cannot load libmpv. Install mpv:\n"
+            "  Linux:   sudo apt install mpv libmpv-dev   (or your distro equivalent)\n"
+            f"Original ctypes error: {_exc}"
+        )
 
     def _stub_mpv(*_args: Any, **_kwargs: Any) -> Any:
         raise _MpvUnavailableError(_IMPORT_ERROR_MSG)
@@ -82,7 +190,26 @@ except OSError as _exc:
 
     mpv = _SimpleNamespace(MPV=_stub_mpv, ShutdownError=_MpvUnavailableError)  # type: ignore[assignment]
 
-logger = logging.getLogger(__name__)
+
+def _set_numeric_locale() -> None:
+    """Force the C numeric locale required by libmpv.
+
+    Windows uses the Python C-runtime call; POSIX also sets the locale in libc
+    because libmpv may be linked against a different C runtime.
+    """
+    try:
+        locale.setlocale(locale.LC_NUMERIC, "C")
+    except locale.Error:
+        logger.warning("Could not set the C numeric locale", exc_info=True)
+    if sys.platform == "win32":
+        return
+    import ctypes
+    import ctypes.util
+
+    libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
+    libc.setlocale.restype = ctypes.c_char_p
+    libc.setlocale.argtypes = [ctypes.c_int, ctypes.c_char_p]
+    libc.setlocale(locale.LC_NUMERIC, b"C")
 
 
 class PlayerEvent(StrEnum):
@@ -153,14 +280,7 @@ class Player:
         Prerequisites: ``_end_file_skip``, ``_skip_lock``, and ``_callbacks``
         must already be initialised on *self* before calling this method.
         """
-        # libmpv requires the C numeric locale.
-        import ctypes
-        import ctypes.util
-
-        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6")
-        libc.setlocale.restype = ctypes.c_char_p
-        libc.setlocale.argtypes = [ctypes.c_int, ctypes.c_char_p]
-        libc.setlocale(locale.LC_NUMERIC, b"C")
+        _set_numeric_locale()
 
         from paraelio_backend.config.settings import get_settings
 
