@@ -553,8 +553,9 @@ async def test_ipc_server_delegates_to_windows_transport(monkeypatch):
     events: list[str] = []
 
     class FakeWindowsServer:
-        def __init__(self, handler):
+        def __init__(self, handler, *, on_shutdown=None):
             self.handler = handler
+            self.on_shutdown = on_shutdown
 
         async def start(self):
             events.append("start")
@@ -565,12 +566,60 @@ async def test_ipc_server_delegates_to_windows_transport(monkeypatch):
     async def handler(command, args):
         return {"ok": True}
 
+    shutdown = lambda: None  # noqa: E731
     monkeypatch.setattr(ipc, "_is_windows", lambda: True)
     monkeypatch.setattr(ipc_windows, "WindowsIPCServer", FakeWindowsServer)
 
-    server = IPCServer(handler)
+    server = IPCServer(handler, on_shutdown=shutdown)
     await server.start()
     await server.stop()
 
     assert events == ["start", "stop"]
     assert server._server is None
+
+
+async def test_windows_shutdown_is_acknowledged_without_dispatch(fake_api, monkeypatch):
+    _same_identity(monkeypatch)
+    handle = 9
+    fake_api.kernel32.pending[handle] = bytearray(b'{"command":"shutdown"}\n')
+    handled: list[str] = []
+    requested: list[bool] = []
+
+    async def handler(command, args):
+        handled.append(command)
+        return {"ok": True}
+
+    server = ipc_windows.WindowsIPCServer(
+        handler, on_shutdown=lambda: requested.append(True)
+    )
+    server._loop = asyncio.get_running_loop()
+    server._slots.acquire()
+    server._client_handles.add(handle)
+
+    await asyncio.to_thread(_run_worker, server, handle)
+    await asyncio.sleep(0)
+
+    assert json.loads(fake_api.kernel32.written[handle].decode("utf-8")) == {"ok": True}
+    assert requested == [True]
+    assert handled == []
+
+
+async def test_windows_shutdown_without_owner_is_rejected(fake_api, monkeypatch):
+    _same_identity(monkeypatch)
+    handle = 9
+    fake_api.kernel32.pending[handle] = bytearray(b'{"command":"shutdown"}\n')
+
+    async def handler(command, args):
+        return {"ok": True}
+
+    server = ipc_windows.WindowsIPCServer(handler)
+    server._loop = asyncio.get_running_loop()
+    server._slots.acquire()
+    server._client_handles.add(handle)
+
+    await asyncio.to_thread(_run_worker, server, handle)
+
+    assert json.loads(fake_api.kernel32.written[handle].decode("utf-8")) == {
+        "ok": False,
+        "error": "shutdown unavailable",
+    }
