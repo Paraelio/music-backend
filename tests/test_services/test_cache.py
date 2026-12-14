@@ -223,6 +223,11 @@ class TestSqliteErrorsWrapped:
     """A locked/corrupt DB raises ``sqlite3.Error``, not ``OSError`` -- confirm
     the write paths still wrap it into CacheError instead of leaking raw."""
 
+    @pytest.fixture(params=[False, True], ids=["regular", "windows-case-check"])
+    def cache_write_platform(self, request, monkeypatch):
+        monkeypatch.setattr("paraelio_backend.services.cache._WINDOWS", request.param)
+
+    @pytest.mark.usefixtures("cache_write_platform")
     @pytest.mark.parametrize(
         "operation",
         [
@@ -243,6 +248,7 @@ class TestSqliteErrorsWrapped:
             await operation(cache_manager)
         await cache_manager.close()
 
+    @pytest.mark.usefixtures("cache_write_platform")
     async def test_put_file_wraps_sqlite_error(self, cache_manager, monkeypatch, tmp_path):
         await cache_manager.init()
         source = tmp_path / "source.opus"
