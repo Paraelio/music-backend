@@ -819,3 +819,19 @@ class TestCleanShelfTitle:
 
     def test_whitespace_handling(self):
         assert clean_shelf_title("  Daily Top 100 Songs  ") == "Daily Top 100"
+
+
+
+def test_clipboard_is_disabled_on_windows(monkeypatch):
+    import shutil
+    import sys
+
+    from paraelio_backend.utils import formatting
+
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("clipboard tools must not be probed on Windows")
+
+    monkeypatch.setattr(shutil, "which", forbidden)
+    assert formatting.copy_to_clipboard("text") is False
