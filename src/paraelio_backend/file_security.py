@@ -21,7 +21,7 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 SECURE_FILE_MODE = 0o600
 SECURE_DIR_MODE = 0o700
@@ -97,7 +97,7 @@ def _validate_posix(path: Path, *, directory: bool) -> None:
 
 
 @contextmanager
-def _windows_api() -> Iterator[object]:
+def _windows_api() -> Iterator[Any]:
     """Load and configure the Win32 entry points used by this module."""
     if not _is_windows():
         raise _WindowsUnavailableError("Win32 security helpers require Windows")
@@ -107,11 +107,11 @@ def _windows_api() -> Iterator[object]:
     class _Api:
         pass
 
-    api = _Api()
+    api: Any = _Api()
     api.ctypes = ctypes
     api.wintypes = wintypes
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
 
     class SecurityAttributes(ctypes.Structure):
         _fields_ = [
@@ -259,7 +259,7 @@ def _windows_api() -> Iterator[object]:
 
 def _win_error(api: object, message: str) -> OSError:
     ctypes = api.ctypes  # type: ignore[attr-defined]
-    return OSError(ctypes.get_last_error(), message)
+    return OSError(ctypes.get_last_error(), message)  # type: ignore[attr-defined]
 
 
 def _win_current_sid_string(api: object) -> str:
@@ -354,7 +354,7 @@ def _win_open_handle(api: object, path: Path, access: int) -> int:
     return int(handle)
 
 
-def _win_validate_handle(api: object, handle: int, path: Path) -> None:
+def _win_validate_handle(api: Any, handle: int, path: Path) -> None:
     ctypes = api.ctypes  # type: ignore[attr-defined]
     wintypes = api.wintypes  # type: ignore[attr-defined]
     advapi32 = api.advapi32  # type: ignore[attr-defined]
@@ -552,7 +552,7 @@ def secure_open(path: Path | str, flags: int, mode: int = SECURE_FILE_MODE) -> i
         try:
             import msvcrt
 
-            handle = msvcrt.get_osfhandle(fd)
+            handle = msvcrt.get_osfhandle(fd)  # type: ignore[attr-defined]
             with _windows_api() as api:
                 _win_apply_private_dacl(api, handle, target)
                 _win_validate_handle(api, handle, target)
@@ -725,7 +725,7 @@ def windows_process_session_id(pid: int) -> int | None:
 
 
 @contextmanager
-def windows_private_security_attributes() -> Iterator[object]:
+def windows_private_security_attributes() -> Iterator[Any]:
     """Yield SECURITY_ATTRIBUTES backed by a protected owner-only DACL."""
     with _windows_api() as api:
         sid_string = _win_current_sid_string(api)
