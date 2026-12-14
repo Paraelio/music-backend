@@ -94,3 +94,34 @@ def test_malformed_editor_quoting_does_not_crash(isolated_config, monkeypatch):
     assert result.exit_code != 0
     assert "Failed to open editor" in result.output
     assert "args" not in captured
+
+
+def test_windows_editor_with_quoted_path(isolated_config, monkeypatch):
+    _, config_file = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "win32")
+    monkeypatch.setenv("EDITOR", r'"C:\Program Files\Editor\editor.exe" -w')
+    captured = _patch_subprocess(monkeypatch)
+
+    result = CliRunner().invoke(main, ["config"])
+
+    assert result.exit_code == 0, result.output
+    assert captured["args"] == [
+        r"C:\Program Files\Editor\editor.exe",
+        "-w",
+        str(config_file),
+    ]
+
+
+def test_windows_config_opens_directory_without_xdg_open(isolated_config, monkeypatch):
+    config_dir, _ = isolated_config
+    monkeypatch.setattr("paraelio_backend.cli.sys.platform", "win32")
+    monkeypatch.delenv("EDITOR", raising=False)
+    opened: list[str] = []
+    monkeypatch.setattr("paraelio_backend.cli.os.startfile", opened.append, raising=False)
+    captured = _patch_subprocess(monkeypatch)
+
+    result = CliRunner().invoke(main, ["config"])
+
+    assert result.exit_code == 0, result.output
+    assert opened == [str(config_dir)]
+    assert "args" not in captured
