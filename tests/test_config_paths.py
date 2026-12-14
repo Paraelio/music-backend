@@ -78,8 +78,9 @@ def test_windows_layout_uses_local_profile_and_detects_legacy(tmp_path):
     assert layout.legacy_config_dir == roaming / "muse-backend"
 
 
-def test_windows_layout_ignores_relative_environment_root(tmp_path):
+def test_windows_layout_ignores_relative_environment_root(tmp_path, monkeypatch):
     home = tmp_path / "profile"
+    monkeypatch.setattr(paths, "_windows_known_folder", lambda: None)
 
     layout = paths.resolve_profile_layout(
         platform="win32",
