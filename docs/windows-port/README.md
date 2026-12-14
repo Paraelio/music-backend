@@ -1,10 +1,13 @@
 # Native Windows port: engineering handoff
 
-**Status: proposed, not implemented.** Reference: `main` at
+**Status: implemented for the Linux-verifiable scope; native Windows
+verification open.** Reference: `main` at
 `b087c7c873d812720615f0a37ff12bd0f6dde52c` (backend 1.4.3).
 Target native x86_64 Windows 10 and 11 alongside x86_64 Linux. No WSL,
 Cygwin, frontend changes, public releases or additional desktop features.
-The shared backend appears reusable. Windows execution remains unverified.
+The shared backend was reused with narrow platform adapters. No Windows host
+was available, so native execution, device, second-user, artifact and CI gates
+remain open as recorded in [progress](PROGRESS.md).
 
 ## Reading order
 
@@ -17,7 +20,8 @@ The shared backend appears reusable. Windows execution remains unverified.
    4 P2), ordering, stop conditions and rollback.
 5. [Test plan](TEST_PLAN.md), [CI and artifacts](CI_CD_PLAN.md) and
    [acceptance criteria](ACCEPTANCE_CRITERIA.md) — evidence required for support.
-6. [Progress](PROGRESS.md) — execution ledger, initially empty.
+6. [Progress](PROGRESS.md) — execution ledger with commits, commands, results,
+   skips and open native gates.
 
 ## Start here
 
@@ -31,5 +35,6 @@ git diff --stat b087c7c873d812720615f0a37ff12bd0f6dde52c HEAD
 
 Expect these planning files after the reference. Review other changes against
 the affected rows before **WIN-001**. Keep the reference immutable; record the
-actual tested revision separately. This plan does not amend the existing
-[roadmap](../../ROADMAP.md) or authorize implementation or publication.
+actual tested revision separately in [progress](PROGRESS.md). Implementation
+was authorized on the isolated feature branch. This plan does not amend the
+existing [roadmap](../../ROADMAP.md) or authorize publication or releases.
