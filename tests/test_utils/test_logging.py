@@ -109,10 +109,11 @@ class TestInstallExcepthooks:
         assert "thread boom" in files[0].read_text()
 
     def test_keep_caps_old_crash_files(self, tmp_path: Path):
+        from paraelio_backend.file_security import ensure_private_directory
         from paraelio_backend.utils.logging import install_excepthooks
 
         crash_dir = tmp_path / "crashes"
-        crash_dir.mkdir()
+        ensure_private_directory(crash_dir)
         # Pre-populate with 5 fake old crash files.
         for i in range(5):
             f = crash_dir / f"muse-backend-crash-2025010{i}-000000.log"
@@ -240,22 +241,23 @@ class TestWriteCrashFileFallback:
         """When the write fails, we must log the reason — silent failure
         is what hid the original ``crashes dir empty`` symptom for hours.
         """
+        from paraelio_backend.file_security import ensure_private_directory
         from paraelio_backend.utils import logging as logmod
 
-        # Point at a non-writable path so os.open raises OSError.
         crash_dir = tmp_path / "ro-crashes"
-        crash_dir.mkdir()
-        crash_dir.chmod(0o500)
+        ensure_private_directory(crash_dir)
         monkeypatch.setattr(logmod, "_crash_dir", crash_dir)
 
-        try:
-            with caplog.at_level("ERROR", logger="paraelio_backend.utils.logging"):
-                result = logmod.write_crash_file("body", label="ReadOnly")
+        def deny_open(*_args, **_kwargs):
+            raise PermissionError(13, "access denied")
 
-            assert result is None
-            assert any("failed to write" in rec.getMessage().lower() for rec in caplog.records)
-        finally:
-            crash_dir.chmod(0o700)
+        monkeypatch.setattr("paraelio_backend.file_security.secure_open", deny_open)
+
+        with caplog.at_level("ERROR", logger="paraelio_backend.utils.logging"):
+            result = logmod.write_crash_file("body", label="ReadOnly")
+
+        assert result is None
+        assert any("failed to write" in rec.getMessage().lower() for rec in caplog.records)
 
 
 class TestFaulthandlerEnable:
