@@ -21,11 +21,49 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from paraelio_backend.file_security import replace_file, unlink_file
+
 _LOG_FORMAT = "%(asctime)s [%(levelname)s] [%(threadName)s] %(name)s: %(message)s"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 # Module-level handle so setup_logging can be safely called twice.
 _file_handler: RotatingFileHandler | None = None
+_WINDOWS = sys.platform == "win32"
+
+
+class _PortableRotatingFileHandler(RotatingFileHandler):
+    """Rotating handler with bounded retries for Windows sharing violations."""
+
+    def doRollover(self) -> None:  # noqa: N802 - stdlib method name
+        if not _WINDOWS:
+            super().doRollover()
+            return
+        if self.stream:
+            self.stream.close()
+            self.stream = None
+        try:
+            if self.backupCount > 0:
+                for index in range(self.backupCount - 1, 0, -1):
+                    source = self.rotation_filename(f"{self.baseFilename}.{index}")
+                    destination = self.rotation_filename(
+                        f"{self.baseFilename}.{index + 1}"
+                    )
+                    if os.path.exists(source):
+                        if os.path.exists(destination):
+                            unlink_file(destination, missing_ok=True)
+                        replace_file(source, destination)
+                destination = self.rotation_filename(self.baseFilename + ".1")
+                if os.path.exists(destination):
+                    unlink_file(destination, missing_ok=True)
+                replace_file(self.baseFilename, destination)
+        except OSError:
+            # Keep the handler usable when a reader holds the log longer than
+            # the retry budget; the next emit can try the rollover again.
+            if self.stream is None and not self.delay:
+                self.stream = self._open()
+            raise
+        if not self.delay:
+            self.stream = self._open()
 
 
 def setup_logging(
@@ -55,7 +93,7 @@ def setup_logging(
             logging.getLogger(__name__).debug("Failed to close prior file handler", exc_info=True)
         _file_handler = None
 
-    handler = RotatingFileHandler(
+    handler = _PortableRotatingFileHandler(
         log_file,
         maxBytes=max_bytes,
         backupCount=backup_count,
