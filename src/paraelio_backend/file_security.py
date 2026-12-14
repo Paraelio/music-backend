@@ -18,6 +18,7 @@ import errno
 import os
 import stat
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -49,6 +50,9 @@ _ACL_SIZE_INFORMATION_CLASS = 2
 _ACCESS_ALLOWED_ACE_TYPE = 0
 _ACCESS_DENIED_ACE_TYPE = 1
 _ERROR_ALREADY_EXISTS = 183
+_SHARING_VIOLATION_WINERRORS = frozenset({5, 32, 33})
+_REPLACE_RETRY_SECONDS = 2.0
+_REPLACE_RETRY_INTERVAL = 0.05
 
 
 class InsecurePathError(OSError):
@@ -579,6 +583,64 @@ def validate_private_path(path: Path | str, *, directory: bool = False) -> None:
 def secure_chmod(path: Path | str, mode: int) -> None:
     """Compatibility wrapper used by existing path and storage modules."""
     apply_private_mode(path, mode)
+
+
+def _is_transient_windows_error(error: OSError) -> bool:
+    winerror = getattr(error, "winerror", None)
+    if winerror is not None:
+        return winerror in _SHARING_VIOLATION_WINERRORS
+    return error.errno in {errno.EACCES, errno.EBUSY}
+
+
+def replace_file(
+    source: Path | str,
+    destination: Path | str,
+    *,
+    timeout: float = _REPLACE_RETRY_SECONDS,
+    interval: float = _REPLACE_RETRY_INTERVAL,
+) -> None:
+    """Atomically replace *destination* with *source*.
+
+    Windows refuses to replace a file another process still holds open. Retry
+    transient sharing/access errors for a bounded time so readers closing soon
+    after a save do not fail the write; other errors propagate immediately.
+    POSIX keeps the single ``os.replace`` call.
+    """
+    if not _is_windows():
+        os.replace(source, destination)
+        return
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            os.replace(source, destination)
+            return
+        except OSError as error:
+            if not _is_transient_windows_error(error) or time.monotonic() >= deadline:
+                raise
+            time.sleep(interval)
+
+
+def unlink_file(
+    path: Path | str,
+    *,
+    missing_ok: bool = True,
+    timeout: float = _REPLACE_RETRY_SECONDS,
+    interval: float = _REPLACE_RETRY_INTERVAL,
+) -> None:
+    """Remove *path*, retrying transient Windows sharing violations."""
+    target = Path(path)
+    if not _is_windows():
+        target.unlink(missing_ok=missing_ok)
+        return
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            target.unlink(missing_ok=missing_ok)
+            return
+        except OSError as error:
+            if not _is_transient_windows_error(error) or time.monotonic() >= deadline:
+                raise
+            time.sleep(interval)
 
 
 # ---------------------------------------------------------------------------
