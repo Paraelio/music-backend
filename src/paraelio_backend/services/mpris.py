@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from collections.abc import Callable
 from typing import Any
 
@@ -318,6 +319,9 @@ class MPRISService:
         exposes (play, pause, play_pause, next, previous, stop, seek,
         set_position, quit).
         """
+        if sys.platform != "linux":
+            logger.debug("MPRIS is Linux-only — disabled on %s", sys.platform)
+            return
         if not _DBUS_AVAILABLE:
             logger.debug("dbus-fast is not installed — MPRIS disabled")
             return
