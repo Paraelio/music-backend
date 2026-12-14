@@ -2,8 +2,16 @@
 
 import asyncio
 import json
+import sys
+
+import pytest
 
 from paraelio_backend.ipc import IPCServer
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="POSIX Unix-socket fixture; named-pipe shutdown is covered in tests/test_ipc_windows.py",
+)
 
 
 async def test_stop_cancels_inflight_request(tmp_path, monkeypatch):
