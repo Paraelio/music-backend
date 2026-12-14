@@ -87,7 +87,7 @@ class _WinAPI:
 
         self.ctypes = ctypes
         self.wintypes = wintypes
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
         self.kernel32 = kernel32
 
         kernel32.CreateNamedPipeW.argtypes = [
@@ -162,7 +162,7 @@ class _WinAPI:
         kernel32.CloseHandle.restype = wintypes.BOOL
 
     def get_last_error(self) -> int:
-        return int(self.ctypes.get_last_error())
+        return int(self.ctypes.get_last_error())  # type: ignore[attr-defined]
 
 
 def _api() -> Any:
