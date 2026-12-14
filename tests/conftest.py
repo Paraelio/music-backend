@@ -1,7 +1,9 @@
 """Shared test fixtures for paraelio-backend."""
 
 import asyncio
+import os
 import threading
+import uuid
 import weakref
 from unittest.mock import MagicMock
 
@@ -52,18 +54,39 @@ def youtube_music_service():
 
 
 @pytest.fixture
+def tmp_path(tmp_path_factory):
+    """Return a private temporary directory.
+
+    Windows storage validation rejects inherited or broad DACLs, so each test
+    root is created with the same private-storage helper the application uses.
+    POSIX keeps pytest's standard temporary directory factory.
+    """
+    if os.name != "nt":
+        return tmp_path_factory.mktemp("test")
+    from paraelio_backend.file_security import ensure_private_directory
+
+    path = tmp_path_factory.getbasetemp() / f"case-{uuid.uuid4().hex}"
+    ensure_private_directory(path)
+    return path
+
+
+@pytest.fixture
 def tmp_config_dir(tmp_path):
-    """Create a temporary config directory."""
+    """Create a temporary private config directory."""
+    from paraelio_backend.file_security import ensure_private_directory
+
     config_dir = tmp_path / "config"
-    config_dir.mkdir()
+    ensure_private_directory(config_dir)
     return config_dir
 
 
 @pytest.fixture
 def tmp_cache_dir(tmp_path):
-    """Create a temporary cache directory."""
+    """Create a temporary private cache directory."""
+    from paraelio_backend.file_security import ensure_private_directory
+
     cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
+    ensure_private_directory(cache_dir)
     return cache_dir
 
 
