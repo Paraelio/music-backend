@@ -1,11 +1,11 @@
 # Architecture and decisions
 
-The platform boundaries below are implemented for the Linux-verifiable scope.
-Status is recorded per ADR; acceptance of an ADR is not evidence that its
-native Windows regression, device or clean-desktop gate passed. Those gates
-remain in [implementation progress](PROGRESS.md). See [current behavior](AUDIT.md)
-and [execution gates](IMPLEMENTATION_PLAN.md). Prefer standard Python, existing
-project seams and existing dependencies before introducing native bindings.
+The platform boundaries below are implemented. ADR status describes the design
+decision; [implementation progress](PROGRESS.md) records Linux and Windows
+validation by revision, including open device and clean-desktop gates. See
+[current behavior](AUDIT.md) and [execution gates](IMPLEMENTATION_PLAN.md).
+Prefer standard Python, existing project seams and existing dependencies
+before introducing native bindings.
 
 ## ADR-01 — One backend, narrow platform boundaries
 
