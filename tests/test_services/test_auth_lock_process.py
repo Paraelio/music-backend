@@ -8,6 +8,7 @@ Synchronisation is by pipe ("locked" / "released" lines from the child,
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -21,7 +22,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from paraelio_backend.services import auth as auth_module
-from paraelio_backend.services.auth import AuthManager, SessionBusyError, _ProbedAccount
+from paraelio_backend.services.auth import (
+    AuthManager,
+    SessionBusyError,
+    _ProbedAccount,
+    _SessionLock,
+)
 from tests.conftest import make_youtube_music_service
 
 A_ID = "UC" + "a" * 22
@@ -85,8 +91,10 @@ def _cookie(value: str) -> Cookie:
 
 
 def _mgr(tmp_path: Path) -> AuthManager:
+    from paraelio_backend.file_security import ensure_private_directory
+
     cfg = tmp_path / "config"
-    cfg.mkdir(exist_ok=True)
+    ensure_private_directory(cfg)
     return AuthManager(
         config_dir=cfg,
         auth_file=cfg / "auth.json",
@@ -217,7 +225,7 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
         assert await service.get_home() is None
         refresh.assert_not_called()
 
-        if os.geteuid() != 0:
+        if hasattr(os, "geteuid") and os.geteuid() != 0:
             # An unopenable lock file proves nothing about other holders.
             os.chmod(mgr._lock_path, 0)
             try:
@@ -235,3 +243,19 @@ async def test_reads_never_wait_and_fail_closed_under_contention(tmp_path, monke
             client, identity = mgr.create_bound_client()
     assert (client, identity) == (HEADERS_B, None)
     assert "does not describe the current auth.json" in caplog.text
+
+
+def test_try_acquire_reports_unavailable_when_the_lock_cannot_be_opened(tmp_path, monkeypatch):
+    """Access denied is not a free lock, and the thread mutex is released."""
+    mgr = _mgr(tmp_path)
+    lock = _SessionLock(mgr._lock_path)
+
+    def deny(_path):
+        raise PermissionError(errno.EACCES, "denied")
+
+    monkeypatch.setattr(auth_module, "_open_lock_file", deny)
+
+    assert lock.try_acquire() == "unavailable"
+    assert isinstance(lock.last_error, PermissionError)
+    # A second call must not deadlock on the in-process mutex.
+    assert lock.try_acquire() == "unavailable"
