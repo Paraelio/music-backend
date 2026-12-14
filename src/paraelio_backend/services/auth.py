@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import stat
+import sys
 import tempfile
 import threading
 import time
@@ -63,8 +64,21 @@ _BROWSERS = (
     "opera",
 )
 
+# Browsers whose profiles need Linux-specific discovery or patches. Windows
+# uses yt-dlp's supported upstream discovery for every advertised browser.
+_LINUX_ONLY_BROWSERS = frozenset({"helium", "librewolf", "zen"})
+_WINDOWS_BROWSERS = tuple(browser for browser in _BROWSERS if browser not in _LINUX_ONLY_BROWSERS)
+
+
+def _supported_browsers() -> tuple[str, ...]:
+    """Return the browser choices advertised on the running platform."""
+    if sys.platform == "win32":
+        return _WINDOWS_BROWSERS
+    return _BROWSERS
+
+
 # Public capability list for frontends that need to align their browser menu.
-SUPPORTED_BROWSERS = _BROWSERS
+SUPPORTED_BROWSERS = _supported_browsers()
 
 # Custom Chromium-based browsers not in yt-dlp's built-in list.
 # Maps browser name → (config_dir_name, keyring_name).
@@ -85,6 +99,8 @@ def _zen_profile_roots() -> list[Path]:
     home = Path.home()
     xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
     xdg_root = Path(xdg_config_home) if xdg_config_home else home / ".config"
+    if sys.platform != "linux":
+        return []
     candidates = [home / ".zen", xdg_root / "zen"]
     flatpak_base = home / ".var" / "app" / "app.zen_browser.zen"
     candidates.extend(
@@ -112,6 +128,8 @@ def _librewolf_profile_roots() -> list[Path]:
     (``librewolf/librewolf``). Older installations use the single-level
     directories, so both layouts are listed; the nested ones come first.
     """
+    if sys.platform != "linux":
+        return []
     home = Path.home()
     xdg_root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     flatpak_base = home / ".var" / "app" / "io.gitlab.librewolf-community"
@@ -147,6 +165,9 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
     to ``~/.config/zen``) must not shadow the real profile. Jars are never
     merged, so one profile's cookies don't mix with another's.
     """
+    if browser in _LINUX_ONLY_BROWSERS and sys.platform != "linux":
+        raise ValueError(f"{browser} cookie discovery is only supported on Linux")
+
     from yt_dlp.cookies import CHROMIUM_BASED_BROWSERS, extract_cookies_from_browser
 
     if browser in ("zen", "librewolf"):
@@ -210,9 +231,11 @@ def _extract_browser_jar(browser: str):  # type: ignore[no-untyped-def]
 
 
 def _patch_yt_dlp_browsers() -> None:
-    """Register custom Chromium browsers with yt-dlp (idempotent)."""
+    """Register Linux custom Chromium browsers with yt-dlp (idempotent)."""
     global _yt_dlp_patched
     if _yt_dlp_patched:
+        return
+    if sys.platform != "linux":
         return
     try:
         # Patching yt-dlp's private cookies API to add support for more
@@ -904,11 +927,12 @@ class AuthManager:
         # [yt_dlp] cookie_browser: the only browser setup and renewal read
         # when set; empty or unknown means auto-detect.
         browser = cookie_browser.strip().lower() if isinstance(cookie_browser, str) else ""
-        if browser and browser not in _BROWSERS:
+        supported_browsers = _supported_browsers()
+        if browser and browser not in supported_browsers:
             logger.warning(
                 "Unknown cookie_browser %r; valid browsers: %s. Falling back to auto-detection.",
                 cookie_browser,
-                ", ".join(_BROWSERS),
+                ", ".join(supported_browsers),
             )
             browser = ""
         self._cookie_browser = browser or None
@@ -1150,7 +1174,9 @@ class AuthManager:
         """
         _patch_yt_dlp_browsers()
 
-        candidates = (self._cookie_browser,) if self._cookie_browser else _BROWSERS
+        candidates = (
+            (self._cookie_browser,) if self._cookie_browser else _supported_browsers()
+        )
         for browser in candidates:
             try:
                 jar = _extract_browser_jar(browser)
@@ -1244,7 +1270,7 @@ class AuthManager:
 
     @staticmethod
     def supports_browser(browser: str) -> bool:
-        return browser in _BROWSERS
+        return browser in _supported_browsers()
 
     def _get_setup_source(self, source: str, browser: str) -> tuple[list[Cookie], Iterable[Cookie]]:
         _patch_yt_dlp_browsers()
