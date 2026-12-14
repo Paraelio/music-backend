@@ -33,13 +33,18 @@ _DACL_SECURITY_INFORMATION = 0x00000004
 _PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
 _READ_CONTROL = 0x00020000
 _WRITE_DAC = 0x00040000
-_FILE_ALL_ACCESS = 0x001F01FF
+_FILE_READ_ATTRIBUTES = 0x00000080
+_GENERIC_READ = 0x80000000
+_GENERIC_WRITE = 0x40000000
+_FILE_SHARE_READ_WRITE = 0x00000003
 _FILE_SHARE_ALL = 0x00000007
+_CREATE_NEW = 1
 _OPEN_EXISTING = 3
+_OPEN_ALWAYS = 4
 _FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
-_INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
+_FILE_ATTRIBUTE_TAG_INFO = 9
 _INVALID_HANDLE_VALUE = -1
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
@@ -153,8 +158,10 @@ def _windows_api() -> Iterator[Any]:
     kernel32.CloseHandle.restype = wintypes.BOOL
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.LocalFree.restype = ctypes.c_void_p
-    kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
-    kernel32.GetFileAttributesW.restype = wintypes.DWORD
+    kernel32.GetFileInformationByHandleEx.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD
+    ]
+    kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
     kernel32.CreateDirectoryW.argtypes = [
         wintypes.LPCWSTR,
         ctypes.POINTER(SecurityAttributes),
@@ -315,7 +322,7 @@ def _win_private_descriptor(api: object, sid_string: str) -> Iterator[ctypes.c_v
     ctypes = api.ctypes  # type: ignore[attr-defined]
     advapi32 = api.advapi32  # type: ignore[attr-defined]
     kernel32 = api.kernel32  # type: ignore[attr-defined]
-    sddl = f"D:P(A;;FA;;;{sid_string})"
+    sddl = f"O:{sid_string}D:P(A;;FA;;;{sid_string})"
     descriptor = ctypes.c_void_p()
     if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
         sddl, _SDDL_REVISION_1, ctypes.byref(descriptor), None
@@ -327,30 +334,46 @@ def _win_private_descriptor(api: object, sid_string: str) -> Iterator[ctypes.c_v
         kernel32.LocalFree(descriptor)
 
 
-def _win_assert_not_reparse(api: object, path: Path) -> None:
-    kernel32 = api.kernel32  # type: ignore[attr-defined]
-    attributes = kernel32.GetFileAttributesW(str(path))
-    if attributes == _INVALID_FILE_ATTRIBUTES:
-        raise _win_error(api, f"cannot read attributes of {path}")
-    if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+def _win_assert_not_reparse(api: Any, handle: int, path: Path) -> None:
+    # FILE_ATTRIBUTE_TAG_INFO contains FileAttributes followed by ReparseTag.
+    info = (api.wintypes.DWORD * 2)()
+    if not api.kernel32.GetFileInformationByHandleEx(
+        handle, _FILE_ATTRIBUTE_TAG_INFO, api.ctypes.byref(info), api.ctypes.sizeof(info)
+    ):
+        raise _win_error(api, "cannot inspect private storage attributes")
+    if info[0] & _FILE_ATTRIBUTE_REPARSE_POINT:
         raise InsecurePathError(errno.ELOOP, "private storage is a reparse point", str(path))
 
 
-def _win_open_handle(api: object, path: Path, access: int) -> int:
-    wintypes = api.wintypes  # type: ignore[attr-defined]
-    kernel32 = api.kernel32  # type: ignore[attr-defined]
-    _win_assert_not_reparse(api, path)
-    handle = kernel32.CreateFileW(
+def _win_open_handle(
+    api: Any,
+    path: Path,
+    access: int,
+    *,
+    disposition: int = _OPEN_EXISTING,
+    attributes: Any = None,
+    directory: bool = False,
+    share_mode: int = _FILE_SHARE_ALL,
+) -> int:
+    flags = _FILE_FLAG_OPEN_REPARSE_POINT
+    if directory:
+        flags |= _FILE_FLAG_BACKUP_SEMANTICS
+    handle = api.kernel32.CreateFileW(
         str(path),
-        access,
-        _FILE_SHARE_ALL,
-        None,
-        _OPEN_EXISTING,
-        _FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+        access | _FILE_READ_ATTRIBUTES,
+        share_mode,
+        attributes,
+        disposition,
+        flags,
         None,
     )
-    if handle in (None, 0, _INVALID_HANDLE_VALUE, wintypes.HANDLE(-1).value):
-        raise _win_error(api, f"cannot open private storage {path}")
+    if handle in (None, 0, _INVALID_HANDLE_VALUE, api.wintypes.HANDLE(-1).value):
+        raise api.ctypes.WinError(api.ctypes.get_last_error())
+    try:
+        _win_assert_not_reparse(api, handle, path)
+    except BaseException:
+        api.kernel32.CloseHandle(handle)
+        raise
     return int(handle)
 
 
@@ -453,9 +476,9 @@ def _win_apply_private_dacl(api: object, handle: int, path: Path) -> None:
             raise InsecurePathError(error, "cannot apply private DACL", str(path))
 
 
-def _win_validate_path(path: Path) -> None:
+def _win_validate_path(path: Path, *, directory: bool = False) -> None:
     with _windows_api() as api:
-        handle = _win_open_handle(api, path, _READ_CONTROL)
+        handle = _win_open_handle(api, path, _READ_CONTROL, directory=directory)
         try:
             _win_validate_handle(api, handle, path)
         finally:
@@ -466,26 +489,55 @@ def _win_ensure_private_directory(path: Path) -> None:
     if path.exists():
         if not path.is_dir():
             raise InsecurePathError(errno.ENOTDIR, "private root is not a directory", str(path))
-        _win_validate_path(path)
+        _win_validate_path(path, directory=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _windows_api() as api:
-        sid_string = _win_current_sid_string(api)
-        with _win_private_descriptor(api, sid_string) as descriptor:
-            attributes = api.SECURITY_ATTRIBUTES()
-            attributes.nLength = api.ctypes.sizeof(attributes)
-            attributes.lpSecurityDescriptor = descriptor
-            attributes.bInheritHandle = False
-            created = api.kernel32.CreateDirectoryW(str(path), api.ctypes.byref(attributes))
-            if not created:
-                error = api.ctypes.get_last_error()
-                if error != _ERROR_ALREADY_EXISTS:
-                    raise InsecurePathError(error, "cannot create private directory", str(path))
-                if not path.is_dir():
-                    raise InsecurePathError(
-                        errno.ENOTDIR, "private root is not a directory", str(path)
-                    )
-    _win_validate_path(path)
+    with _windows_api() as api, _win_security_attributes(api) as attributes:
+        created = api.kernel32.CreateDirectoryW(str(path), api.ctypes.byref(attributes))
+        if not created:
+            error = api.ctypes.get_last_error()
+            if error != _ERROR_ALREADY_EXISTS:
+                raise InsecurePathError(error, "cannot create private directory", str(path))
+            if not path.is_dir():
+                raise InsecurePathError(
+                    errno.ENOTDIR, "private root is not a directory", str(path)
+                )
+    _win_validate_path(path, directory=True)
+
+
+def _win_secure_open(path: Path, flags: int) -> int:
+    import msvcrt
+
+    access = _GENERIC_WRITE if flags & os.O_WRONLY else _GENERIC_READ
+    if flags & os.O_RDWR:
+        access |= _GENERIC_WRITE
+    disposition = _OPEN_EXISTING
+    if flags & os.O_CREAT:
+        disposition = _CREATE_NEW if flags & os.O_EXCL else _OPEN_ALWAYS
+    with _windows_api() as api, _win_security_attributes(api) as attributes:
+        handle = _win_open_handle(
+            api,
+            path,
+            access | _READ_CONTROL,
+            disposition=disposition,
+            attributes=api.ctypes.byref(attributes),
+            share_mode=_FILE_SHARE_READ_WRITE,
+        )
+        try:
+            _win_validate_handle(api, handle, path)
+            fd_flags = flags & (os.O_RDONLY | os.O_WRONLY | os.O_RDWR | os.O_APPEND)
+            fd = msvcrt.open_osfhandle(handle, fd_flags | os.O_BINARY | os.O_NOINHERIT)
+        except BaseException:
+            api.kernel32.CloseHandle(handle)
+            raise
+    try:
+        # OPEN_ALWAYS leaves an existing file intact until its DACL is verified.
+        if flags & os.O_TRUNC:
+            os.ftruncate(fd, 0)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
 
 
 def _win_apply_mode(path: Path, mode: int) -> None:
@@ -537,36 +589,18 @@ def secure_open(path: Path | str, flags: int, mode: int = SECURE_FILE_MODE) -> i
     """Open *path* for the application, never through a symlink/reparse point.
 
     On POSIX ``O_NOFOLLOW`` is added when the platform provides it. On Windows
-    the parent directory must already be private; a newly created or existing
-    file is immediately given a protected owner-only DACL before the caller
-    writes to it.
+    the parent directory must already be private. New files are created with a
+    protected owner-only DACL; existing files must already have one.
     """
     target = Path(path)
     if _is_windows():
         parent = target.parent
         if not parent.exists():
             raise InsecurePathError(errno.ENOENT, "private parent is missing", str(parent))
-        _win_validate_path(parent)
-        _win_assert_not_reparse_via_api(target)
-        fd = os.open(str(target), flags, mode)
-        try:
-            import msvcrt
-
-            handle = msvcrt.get_osfhandle(fd)  # type: ignore[attr-defined]
-            with _windows_api() as api:
-                _win_apply_private_dacl(api, handle, target)
-                _win_validate_handle(api, handle, target)
-        except BaseException:
-            os.close(fd)
-            raise
-        return fd
+        _win_validate_path(parent, directory=True)
+        return _win_secure_open(target, flags)
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     return os.open(str(target), flags | nofollow, mode)
-
-
-def _win_assert_not_reparse_via_api(path: Path) -> None:
-    with _windows_api() as api:
-        _win_assert_not_reparse(api, path)
 
 
 def validate_private_path(path: Path | str, *, directory: bool = False) -> None:
@@ -575,7 +609,7 @@ def validate_private_path(path: Path | str, *, directory: bool = False) -> None:
     if _is_windows():
         if directory and not target.is_dir():
             raise InsecurePathError(errno.ENOTDIR, "private root is not a directory", str(target))
-        _win_validate_path(target)
+        _win_validate_path(target, directory=directory)
         return
     _validate_posix(target, directory=directory)
 
@@ -725,13 +759,17 @@ def windows_process_session_id(pid: int) -> int | None:
 
 
 @contextmanager
+def _win_security_attributes(api: Any) -> Iterator[Any]:
+    with _win_private_descriptor(api, _win_current_sid_string(api)) as descriptor:
+        attributes = api.SECURITY_ATTRIBUTES()
+        attributes.nLength = api.ctypes.sizeof(attributes)
+        attributes.lpSecurityDescriptor = descriptor
+        attributes.bInheritHandle = False
+        yield attributes
+
+
+@contextmanager
 def windows_private_security_attributes() -> Iterator[Any]:
     """Yield SECURITY_ATTRIBUTES backed by a protected owner-only DACL."""
-    with _windows_api() as api:
-        sid_string = _win_current_sid_string(api)
-        with _win_private_descriptor(api, sid_string) as descriptor:
-            attributes = api.SECURITY_ATTRIBUTES()  # type: ignore[attr-defined]
-            attributes.nLength = api.ctypes.sizeof(attributes)  # type: ignore[attr-defined]
-            attributes.lpSecurityDescriptor = descriptor
-            attributes.bInheritHandle = False
-            yield attributes
+    with _windows_api() as api, _win_security_attributes(api) as attributes:
+        yield attributes
