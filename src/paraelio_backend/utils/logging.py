@@ -82,7 +82,9 @@ def setup_logging(
     """
     global _file_handler
 
-    log_file.parent.mkdir(parents=True, exist_ok=True)
+    from paraelio_backend.file_security import ensure_private_directory
+
+    ensure_private_directory(log_file.parent)
 
     root = logging.getLogger()
     if _file_handler is not None and _file_handler in root.handlers:
@@ -156,8 +158,9 @@ def write_crash_file(traceback_text: str, *, label: str = "Crash") -> Path | Non
     if _crash_dir is None:
         try:
             from paraelio_backend.config.paths import CRASH_DIR
+            from paraelio_backend.file_security import ensure_private_directory
 
-            CRASH_DIR.mkdir(parents=True, exist_ok=True)
+            ensure_private_directory(CRASH_DIR)
             _crash_dir = CRASH_DIR
         except Exception:
             logging.getLogger(__name__).exception(
@@ -214,7 +217,9 @@ def install_excepthooks(*, crash_dir: Path, keep: int = 10) -> None:
     module-level writer used by the App's ``_handle_exception`` override.
     """
     global _crash_dir, _crash_keep
-    crash_dir.mkdir(parents=True, exist_ok=True)
+    from paraelio_backend.file_security import ensure_private_directory
+
+    ensure_private_directory(crash_dir)
     _crash_dir = crash_dir
     _crash_keep = keep
 
