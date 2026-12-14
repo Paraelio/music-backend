@@ -93,7 +93,12 @@ def request(
     if IS_WINDOWS:
         from paraelio_backend import ipc_windows
 
-        return ipc_windows.request(command, args or {}, timeout)
+        return ipc_windows.request(
+            command,
+            args or {},
+            timeout,
+            profile_dir=profile_directory(env),
+        )
     path = endpoint_path(env)
     assert path is not None
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
