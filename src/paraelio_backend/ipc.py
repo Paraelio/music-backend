@@ -48,6 +48,10 @@ ADMIN_COMMANDS = frozenset(
 
 DISCOVERY_COMMANDS = frozenset({"home", "radio"})
 
+# Lifecycle control is handled by the transport itself so the acknowledgement
+# is flushed before listener teardown. It is never forwarded to playback code.
+LIFECYCLE_COMMANDS = frozenset({"shutdown"})
+
 DOWNLOAD_COMMANDS = frozenset({
     "download_preview", "download_start", "download_list", "download_cancel",
     "download_retry", "download_remove", "download_play",
@@ -99,6 +103,7 @@ _VALID_COMMANDS = (
     | ADMIN_COMMANDS
     | DISCOVERY_COMMANDS
     | DOWNLOAD_COMMANDS
+    | LIFECYCLE_COMMANDS
 )
 
 
@@ -370,20 +375,16 @@ def decode_request(raw: bytes) -> tuple[IPCRequest | None, dict[str, Any] | None
     return IPCRequest(command, args), None
 
 
-async def dispatch_request(
+async def dispatch_decoded(
     handler: IPCHandler,
-    raw: bytes,
+    request: IPCRequest,
     reply: Callable[[dict[str, Any]], None],
 ) -> dict[str, Any] | None:
-    """Validate and dispatch one request through *handler*.
+    """Dispatch an already validated request through *handler*.
 
     The transport supplies *reply*; it must be idempotent and send immediately.
     Returns the handler response unless :func:`reply_now` already sent one.
     """
-    request, error = decode_request(raw)
-    if error is not None:
-        return error
-    assert request is not None
     hook = _reply_hook.set(reply)
     try:
         return await handler(request.command, request.args)
@@ -391,16 +392,36 @@ async def dispatch_request(
         _reply_hook.reset(hook)
 
 
+async def dispatch_request(
+    handler: IPCHandler,
+    raw: bytes,
+    reply: Callable[[dict[str, Any]], None],
+) -> dict[str, Any] | None:
+    """Validate and dispatch one request through *handler*."""
+    request, error = decode_request(raw)
+    if error is not None:
+        return error
+    assert request is not None
+    return await dispatch_decoded(handler, request, reply)
+
+
 class IPCServer:
     """Async IPC server for CLI commands.
 
     Uses a Unix domain socket on Linux and an authenticated named pipe on
     Windows. The *handler* receives ``(command, args)`` and must return a
-    JSON-serialisable dict.
+    JSON-serialisable dict. *on_shutdown*, when supplied, is invoked after the
+    lifecycle ``shutdown`` acknowledgement has been flushed to the client.
     """
 
-    def __init__(self, handler: IPCHandler) -> None:
+    def __init__(
+        self,
+        handler: IPCHandler,
+        *,
+        on_shutdown: Callable[[], None] | None = None,
+    ) -> None:
         self._handler = handler
+        self._on_shutdown = on_shutdown
         self._server: asyncio.AbstractServer | None = None
         self._windows_server: Any = None
         self._clients: set[asyncio.Task[Any]] = set()
@@ -409,7 +430,9 @@ class IPCServer:
         if _is_windows():
             from paraelio_backend import ipc_windows
 
-            self._windows_server = ipc_windows.WindowsIPCServer(self._handler)
+            self._windows_server = ipc_windows.WindowsIPCServer(
+                self._handler, on_shutdown=self._on_shutdown
+            )
             await self._windows_server.start()
             return
         from paraelio_backend.config.paths import SOCKET_PATH
@@ -483,7 +506,24 @@ class IPCServer:
             if not raw:
                 return
 
-            response = await dispatch_request(self._handler, raw, reply)
+            request, error = decode_request(raw)
+            if error is not None:
+                await self._respond(writer, error)
+                return
+            assert request is not None
+
+            if request.command in LIFECYCLE_COMMANDS:
+                if self._on_shutdown is None:
+                    await self._respond(
+                        writer, {"ok": False, "error": "shutdown unavailable"}
+                    )
+                    return
+                # Flush the acknowledgement before the listener is torn down.
+                await self._respond(writer, {"ok": True})
+                self._on_shutdown()
+                return
+
+            response = await dispatch_decoded(self._handler, request, reply)
             if response is not None and not replied:
                 await self._respond(writer, response)
         except asyncio.TimeoutError:
