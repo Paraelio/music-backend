@@ -8,7 +8,11 @@ from click.testing import CliRunner
 
 from paraelio_backend.cli import main
 from paraelio_backend.config.settings import Settings
-from paraelio_backend.services.auth import _BROWSERS, DEFAULT_ACCOUNT_PROBE_SLOTS, AuthManager
+from paraelio_backend.services.auth import (
+    DEFAULT_ACCOUNT_PROBE_SLOTS,
+    SUPPORTED_BROWSERS,
+    AuthManager,
+)
 
 
 def _auth_jar():
@@ -42,7 +46,7 @@ def test_unknown_cookie_browser_warns_and_auto_detects(caplog):
 
     assert auth._cookie_browser is None
     assert "'braev'" in caplog.text
-    for browser in _BROWSERS:
+    for browser in SUPPORTED_BROWSERS:
         assert browser in caplog.text
 
 
@@ -81,7 +85,7 @@ def test_unknown_cookie_browser_detects_across_all_browsers(monkeypatch):
     monkeypatch.setattr("paraelio_backend.services.auth._extract_browser_jar", extractor)
 
     assert AuthManager(cookie_browser="braev")._detect_browser() is None
-    assert [c.args[0] for c in extractor.call_args_list] == list(_BROWSERS)
+    assert [c.args[0] for c in extractor.call_args_list] == list(SUPPORTED_BROWSERS)
 
 
 def test_setup_interactive_uses_the_pinned_browser(monkeypatch):
