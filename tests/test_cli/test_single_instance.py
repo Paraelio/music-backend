@@ -8,6 +8,7 @@ from click.testing import CliRunner
 
 from paraelio_backend import file_lock, instance
 from paraelio_backend.cli import main
+from paraelio_backend.file_security import ensure_private_directory
 
 
 def test_second_instance_is_refused(monkeypatch):
@@ -98,7 +99,7 @@ def test_windows_profiles_own_independent_locks(simulated_windows, tmp_path):
     guard = simulated_windows
     assert guard.acquire() is None
     other_runtime = tmp_path / "other-profile"
-    other_runtime.mkdir()
+    ensure_private_directory(other_runtime)
 
     other_lock = other_runtime / "instance.lock"
     fd = file_lock.open_lock_file(other_lock)
