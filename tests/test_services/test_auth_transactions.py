@@ -30,6 +30,7 @@ from ytmusicapi.exceptions import YTMusicServerError
 
 from paraelio_backend.admin_ipc import AdminCommands
 from paraelio_backend.config.settings import Settings
+from paraelio_backend.file_security import ensure_private_directory
 from paraelio_backend.services import auth as auth_module
 from paraelio_backend.services.auth import (
     AuthManager,
@@ -94,7 +95,7 @@ def _cookie(value: str = "a", name: str = "SAPISID") -> Cookie:
 
 def _mgr(tmp_path: Path) -> AuthManager:
     cfg = tmp_path / "config"
-    cfg.mkdir(exist_ok=True)
+    ensure_private_directory(cfg)
     return AuthManager(
         config_dir=cfg,
         auth_file=cfg / "auth.json",
@@ -414,7 +415,7 @@ class TestRenewalOwnership:
         """F02 (fallback): the owner snapshot is taken once per attempt and
         carried into the browser fallback, which therefore refuses too."""
         cfg = tmp_path / "config"
-        cfg.mkdir()
+        ensure_private_directory(cfg)
         mgr = AuthManager(
             config_dir=cfg,
             auth_file=cfg / "auth.json",
@@ -1198,6 +1199,7 @@ class TestReadVouchedStreamJar:
         assert record_reads[0] == 6  # three attempts
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode assertion")
 def test_lock_file_and_written_files_are_private(tmp_path):
     mgr = _mgr(tmp_path)
     assert _commit(mgr, HEADERS_A, A)
