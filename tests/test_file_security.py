@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import stat
-from contextlib import contextmanager
 
 import pytest
 
@@ -124,37 +123,41 @@ def test_windows_helpers_refuse_to_run_off_windows():
             pass
 
 
-def test_windows_secure_open_validates_parent_and_applies_dacl(tmp_path, monkeypatch):
-    """The Windows branch delegates to the private-DACL helpers in order."""
-    import sys
-    from types import SimpleNamespace
+@pytest.mark.skipif(os.name != "nt", reason="requires native Windows DACLs")
+def test_windows_secure_open_creates_private_file_and_reopens_without_truncating(tmp_path):
+    target = tmp_path / "private"
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL
+    fd = file_security.secure_open(target, flags)
+    try:
+        assert not os.get_inheritable(fd)
+        os.write(fd, b"original")
+    finally:
+        os.close(fd)
 
-    calls: list[str] = []
-    target = tmp_path / "auth.json"
-    target.touch()
+    with pytest.raises(FileExistsError):
+        file_security.secure_open(target, flags)
+    file_security.validate_private_path(target)
 
-    @contextmanager
-    def fake_api():
-        yield object()
+    fd = file_security.secure_open(target, os.O_RDWR | os.O_CREAT)
+    try:
+        assert os.read(fd, 8) == b"original"
+    finally:
+        os.close(fd)
 
-    monkeypatch.setattr(file_security, "_is_windows", lambda: True)
-    monkeypatch.setattr(file_security, "_win_validate_path", lambda path: calls.append("parent"))
-    monkeypatch.setattr(
-        file_security, "_win_assert_not_reparse_via_api", lambda path: calls.append("reparse")
-    )
-    monkeypatch.setattr(
-        file_security, "_win_apply_private_dacl", lambda api, handle, path: calls.append("dacl")
-    )
-    monkeypatch.setattr(
-        file_security, "_win_validate_handle", lambda api, handle, path: calls.append("verify")
-    )
-    monkeypatch.setattr(file_security, "_windows_api", fake_api)
-    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(get_osfhandle=lambda fd: fd + 100))
-
-    fd = file_security.secure_open(target, os.O_WRONLY)
+    fd = file_security.secure_open(target, os.O_WRONLY | os.O_TRUNC)
     os.close(fd)
+    assert target.read_bytes() == b""
 
-    assert calls == ["parent", "reparse", "dacl", "verify"]
+
+@pytest.mark.skipif(os.name != "nt", reason="requires native Windows DACLs")
+def test_windows_secure_open_does_not_truncate_existing_file_with_unprotected_dacl(tmp_path):
+    target = tmp_path / "existing"
+    target.write_bytes(b"preserve me")
+
+    with pytest.raises(file_security.InsecurePathError):
+        file_security.secure_open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+
+    assert target.read_bytes() == b"preserve me"
 
 
 def test_windows_secure_open_refuses_missing_private_parent(tmp_path, monkeypatch):
