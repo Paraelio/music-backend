@@ -25,8 +25,13 @@ from paraelio_backend.utils.formatting import (
 )
 
 try:
-    from rich.console import Console
-    from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
+    from rich.console import Console  # type: ignore[reportMissingImports]
+    from rich.progress import (  # type: ignore[reportMissingImports]
+        BarColumn,
+        Progress,
+        SpinnerColumn,
+        TextColumn,
+    )
 
     _HAS_RICH = True
 except ImportError:
@@ -316,11 +321,11 @@ def match_tracks(
     # Pre-allocate results list so we can slot them back in order.
     results: list[MatchResult | None] = [None] * len(spotify_tracks)
 
-    display = nullcontext() if console is None or not _HAS_RICH else Progress(
-        SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
-        BarColumn(),
-        TextColumn("{task.completed}/{task.total}"),
+    display = nullcontext() if console is None or not _HAS_RICH else Progress(  # type: ignore[possibly-unbound]
+        SpinnerColumn(),  # type: ignore[possibly-unbound]
+        TextColumn("[progress.description]{task.description}"),  # type: ignore[possibly-unbound]
+        BarColumn(),  # type: ignore[possibly-unbound]
+        TextColumn("{task.completed}/{task.total}"),  # type: ignore[possibly-unbound]
         console=console,
     )
     with display as progress:
