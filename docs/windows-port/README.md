@@ -1,13 +1,14 @@
 # Native Windows port: engineering handoff
 
-**Status: implemented for the Linux-verifiable scope; native Windows
-verification open.** Reference: `main` at
+**Status: Linux regression checks passed; Windows desktop qualification
+remains open.** Planning reference: `main` at
 `b087c7c873d812720615f0a37ff12bd0f6dde52c` (backend 1.4.3).
 Target native x86_64 Windows 10 and 11 alongside x86_64 Linux. No WSL,
 Cygwin, frontend changes, public releases or additional desktop features.
-The shared backend was reused with narrow platform adapters. No Windows host
-was available, so native execution, device, second-user, artifact and CI gates
-remain open as recorded in [progress](PROGRESS.md).
+The shared backend was reused with narrow platform adapters. Windows Server
+CI has built the portable artifact and exercised private files, named pipes
+and sign-in rollback. See [progress](PROGRESS.md) for tested revisions,
+outstanding CI failures and the Windows 10/11 desktop gates.
 
 ## Reading order
 
