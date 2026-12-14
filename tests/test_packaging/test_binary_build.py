@@ -52,6 +52,37 @@ def test_windows_build_uses_native_onedir_layout(tmp_path):
     )
 
 
+def test_windows_manifest_hashes_the_whole_onedir_bundle(tmp_path):
+    dist = tmp_path / "dist"
+    bundle = build_binary.packaged_artifact(platform="win32", dist_dir=dist)
+
+    assert bundle == dist / "paraelio-backend"
+    assert bundle == build_binary.expected_artifact(
+        platform="win32", dist_dir=dist
+    ).parent
+    bundle.mkdir(parents=True)
+    (bundle / "paraelio-backend.exe").write_bytes(b"exe")
+    (bundle / "_internal").mkdir()
+    (bundle / "_internal" / "python313.dll").write_bytes(b"dll")
+
+    manifest = build_binary.write_manifest(bundle, platform="win32")
+
+    assert manifest == dist / "paraelio-backend-manifest.json"
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    assert {entry["path"] for entry in payload["files"]} == {
+        "paraelio-backend.exe",
+        "_internal/python313.dll",
+    }
+
+
+def test_linux_manifest_hashes_the_single_file_artifact(tmp_path):
+    dist = tmp_path / "dist"
+    artifact = build_binary.packaged_artifact(platform="linux", dist_dir=dist)
+
+    assert artifact == build_binary.expected_artifact(platform="linux", dist_dir=dist)
+    assert artifact == dist / "paraelio-backend"
+
+
 def test_manifest_hashes_every_external_bundle_file(tmp_path):
     bundle = tmp_path / "dist" / "paraelio-backend"
     internal = bundle / "_internal"
