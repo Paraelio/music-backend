@@ -125,8 +125,8 @@ class CacheManager:
         if not VALID_VIDEO_ID.match(video_id):
             raise ValueError(f"Invalid video_id: {video_id!r}")
         dest = self._cache_dir / f"{video_id}.{format}"
-        await self._assert_no_case_alias(video_id, dest)
         try:
+            await self._assert_no_case_alias(video_id, dest)
             await self._write_atomic(dest, lambda path: path.write_bytes(data))
             await self._index(video_id, dest, len(data), format)
             await self.evict()
@@ -140,8 +140,8 @@ class CacheManager:
         if not VALID_VIDEO_ID.match(video_id):
             raise ValueError(f"Invalid video_id: {video_id!r}")
         dest = self._cache_dir / f"{video_id}.{format}"
-        await self._assert_no_case_alias(video_id, dest)
         try:
+            await self._assert_no_case_alias(video_id, dest)
             if not dest.exists() or not source_path.samefile(dest):
                 await self._write_atomic(
                     dest, lambda path: shutil.copy2(source_path, path)
