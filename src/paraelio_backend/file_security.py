@@ -1,0 +1,571 @@
+"""Private storage primitives for Linux and Windows.
+
+POSIX modes are not an access-control mechanism on Windows: ``chmod`` there
+only toggles the read-only attribute. Windows storage is therefore created and
+verified with a protected DACL that grants the current user only, using the
+Win32 security APIs through :mod:`ctypes` (already part of the standard
+library). Importing this module never loads the Win32 API on other platforms.
+
+The module is deliberately small and fail-closed: when private storage cannot
+be established or verified, :class:`InsecurePathError` is raised before any
+secret is written.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import errno
+import os
+import stat
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+SECURE_FILE_MODE = 0o600
+SECURE_DIR_MODE = 0o700
+
+# Win32 constants used by the private-DACL helpers.
+_SE_FILE_OBJECT = 1
+_OWNER_SECURITY_INFORMATION = 0x00000001
+_DACL_SECURITY_INFORMATION = 0x00000004
+_PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+_READ_CONTROL = 0x00020000
+_WRITE_DAC = 0x00040000
+_FILE_ALL_ACCESS = 0x001F01FF
+_FILE_SHARE_ALL = 0x00000007
+_OPEN_EXISTING = 3
+_FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+_FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
+_INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
+_INVALID_HANDLE_VALUE = -1
+_TOKEN_QUERY = 0x0008
+_TOKEN_USER = 1
+_SDDL_REVISION_1 = 1
+_SE_DACL_PROTECTED = 0x1000
+_ACL_SIZE_INFORMATION_CLASS = 2
+_ACCESS_ALLOWED_ACE_TYPE = 0
+_ACCESS_DENIED_ACE_TYPE = 1
+_ERROR_ALREADY_EXISTS = 183
+
+
+class InsecurePathError(OSError):
+    """Private storage could not be established or verified."""
+
+
+class _WindowsUnavailableError(RuntimeError):
+    """Raised when a Windows-only helper runs on another platform."""
+
+
+def _is_windows() -> bool:
+    return sys.platform == "win32" or os.name == "nt"
+
+
+# ---------------------------------------------------------------------------
+# POSIX
+# ---------------------------------------------------------------------------
+
+
+def _validate_posix(path: Path, *, directory: bool) -> None:
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        raise
+    if stat.S_ISLNK(st.st_mode):
+        raise InsecurePathError(errno.ELOOP, "private storage is a symlink", str(path))
+    expected = stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode)
+    if not expected:
+        kind = "directory" if directory else "regular file"
+        raise InsecurePathError(errno.EINVAL, f"private storage is not a {kind}", str(path))
+    if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+        raise InsecurePathError(errno.EPERM, "private storage is owned by another user", str(path))
+    if stat.S_IMODE(st.st_mode) & 0o077:
+        raise InsecurePathError(
+            errno.EACCES, "private storage grants group or other access", str(path)
+        )
+
+
+# ---------------------------------------------------------------------------
+# Windows
+# ---------------------------------------------------------------------------
+
+
+@contextmanager
+def _windows_api() -> Iterator[object]:
+    """Load and configure the Win32 entry points used by this module."""
+    if not _is_windows():
+        raise _WindowsUnavailableError("Win32 security helpers require Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    class _Api:
+        pass
+
+    api = _Api()
+    api.ctypes = ctypes
+    api.wintypes = wintypes
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("nLength", wintypes.DWORD),
+            ("lpSecurityDescriptor", ctypes.c_void_p),
+            ("bInheritHandle", wintypes.BOOL),
+        ]
+
+    class AclSizeInformation(ctypes.Structure):
+        _fields_ = [
+            ("AceCount", wintypes.DWORD),
+            ("AclBytesInUse", wintypes.DWORD),
+            ("AclBytesFree", wintypes.DWORD),
+        ]
+
+    class AceHeader(ctypes.Structure):
+        _fields_ = [
+            ("AceType", ctypes.c_ubyte),
+            ("AceFlags", ctypes.c_ubyte),
+            ("AceSize", wintypes.WORD),
+        ]
+
+    api.SECURITY_ATTRIBUTES = SecurityAttributes
+    api.ACL_SIZE_INFORMATION = AclSizeInformation
+    api.ACE_HEADER = AceHeader
+
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.GetCurrentProcess.argtypes = []
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    kernel32.GetFileAttributesW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetFileAttributesW.restype = wintypes.DWORD
+    kernel32.CreateDirectoryW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.POINTER(SecurityAttributes),
+    ]
+    kernel32.CreateDirectoryW.restype = wintypes.BOOL
+    kernel32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(SecurityAttributes),
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.LPWSTR),
+    ]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.ConvertStringSidToSidW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.ConvertStringSidToSidW.restype = wintypes.BOOL
+    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+    advapi32.GetSecurityDescriptorDacl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.BOOL),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.BOOL),
+    ]
+    advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+    advapi32.GetSecurityDescriptorControl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.WORD),
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetSecurityDescriptorControl.restype = wintypes.BOOL
+    advapi32.GetSecurityInfo.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    advapi32.SetSecurityInfo.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    advapi32.SetSecurityInfo.restype = wintypes.DWORD
+    advapi32.GetAclInformation.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetAce.restype = wintypes.BOOL
+    advapi32.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    advapi32.EqualSid.restype = wintypes.BOOL
+
+    api.advapi32 = advapi32
+    api.kernel32 = kernel32
+    yield api
+
+
+def _win_error(api: object, message: str) -> OSError:
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    return OSError(ctypes.get_last_error(), message)
+
+
+def _win_current_sid_string(api: object) -> str:
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    wintypes = api.wintypes  # type: ignore[attr-defined]
+    advapi32 = api.advapi32  # type: ignore[attr-defined]
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(
+        kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)
+    ):
+        raise _win_error(api, "OpenProcessToken failed")
+    try:
+        size = wintypes.DWORD(0)
+        advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+        if size.value == 0:
+            raise _win_error(api, "GetTokenInformation failed")
+        buffer = ctypes.create_string_buffer(size.value)
+        if not advapi32.GetTokenInformation(
+            token, _TOKEN_USER, buffer, size.value, ctypes.byref(size)
+        ):
+            raise _win_error(api, "GetTokenInformation failed")
+        # TOKEN_USER starts with SID_AND_ATTRIBUTES, whose first field is the SID pointer.
+        sid_pointer = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents
+        sid_string = wintypes.LPWSTR()
+        if not advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_string)):
+            raise _win_error(api, "ConvertSidToStringSidW failed")
+        try:
+            return str(sid_string.value)
+        finally:
+            kernel32.LocalFree(sid_string)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+@contextmanager
+def _win_sid(api: object, sid_string: str) -> Iterator[ctypes.c_void_p]:  # type: ignore[name-defined]
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    advapi32 = api.advapi32  # type: ignore[attr-defined]
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+    sid = ctypes.c_void_p()
+    if not advapi32.ConvertStringSidToSidW(sid_string, ctypes.byref(sid)):
+        raise _win_error(api, "ConvertStringSidToSidW failed")
+    try:
+        yield sid
+    finally:
+        kernel32.LocalFree(sid)
+
+
+@contextmanager
+def _win_private_descriptor(api: object, sid_string: str) -> Iterator[ctypes.c_void_p]:  # type: ignore[name-defined]
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    advapi32 = api.advapi32  # type: ignore[attr-defined]
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+    sddl = f"D:P(A;;FA;;;{sid_string})"
+    descriptor = ctypes.c_void_p()
+    if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        sddl, _SDDL_REVISION_1, ctypes.byref(descriptor), None
+    ):
+        raise _win_error(api, "cannot build private security descriptor")
+    try:
+        yield descriptor
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _win_assert_not_reparse(api: object, path: Path) -> None:
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+    attributes = kernel32.GetFileAttributesW(str(path))
+    if attributes == _INVALID_FILE_ATTRIBUTES:
+        raise _win_error(api, f"cannot read attributes of {path}")
+    if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+        raise InsecurePathError(errno.ELOOP, "private storage is a reparse point", str(path))
+
+
+def _win_open_handle(api: object, path: Path, access: int) -> int:
+    wintypes = api.wintypes  # type: ignore[attr-defined]
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+    _win_assert_not_reparse(api, path)
+    handle = kernel32.CreateFileW(
+        str(path),
+        access,
+        _FILE_SHARE_ALL,
+        None,
+        _OPEN_EXISTING,
+        _FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+        None,
+    )
+    if handle in (None, 0, _INVALID_HANDLE_VALUE, wintypes.HANDLE(-1).value):
+        raise _win_error(api, f"cannot open private storage {path}")
+    return int(handle)
+
+
+def _win_validate_handle(api: object, handle: int, path: Path) -> None:
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    wintypes = api.wintypes  # type: ignore[attr-defined]
+    advapi32 = api.advapi32  # type: ignore[attr-defined]
+    kernel32 = api.kernel32  # type: ignore[attr-defined]
+
+    owner = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    descriptor = ctypes.c_void_p()
+    error = advapi32.GetSecurityInfo(
+        wintypes.HANDLE(handle),
+        _SE_FILE_OBJECT,
+        _OWNER_SECURITY_INFORMATION | _DACL_SECURITY_INFORMATION,
+        ctypes.byref(owner),
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descriptor),
+    )
+    if error:
+        raise InsecurePathError(error, "cannot read private storage security", str(path))
+    try:
+        if not owner.value or not dacl.value:
+            raise InsecurePathError(errno.EACCES, "private storage has no owner/DACL", str(path))
+        sid_string = _win_current_sid_string(api)
+        with _win_sid(api, sid_string) as current_sid:
+            if not advapi32.EqualSid(owner, current_sid):
+                raise InsecurePathError(
+                    errno.EPERM, "private storage is owned by another user", str(path)
+                )
+            control = wintypes.WORD()
+            revision = wintypes.DWORD()
+            if not advapi32.GetSecurityDescriptorControl(
+                descriptor, ctypes.byref(control), ctypes.byref(revision)
+            ):
+                raise _win_error(api, "cannot read security descriptor control")
+            if not control.value & _SE_DACL_PROTECTED:
+                raise InsecurePathError(
+                    errno.EACCES, "private storage inherits a broad DACL", str(path)
+                )
+            info = api.ACL_SIZE_INFORMATION()
+            if not advapi32.GetAclInformation(
+                dacl,
+                ctypes.byref(info),
+                ctypes.sizeof(info),
+                _ACL_SIZE_INFORMATION_CLASS,
+            ):
+                raise _win_error(api, "cannot inspect private DACL")
+            allowed = 0
+            for index in range(info.AceCount):
+                ace = ctypes.c_void_p()
+                if not advapi32.GetAce(dacl, index, ctypes.byref(ace)):
+                    raise _win_error(api, "cannot inspect private DACL entry")
+                header = ctypes.cast(ace, ctypes.POINTER(api.ACE_HEADER)).contents
+                if header.AceType != _ACCESS_ALLOWED_ACE_TYPE:
+                    raise InsecurePathError(
+                        errno.EACCES, "private storage has an unexpected DACL entry", str(path)
+                    )
+                # ACCESS_ALLOWED_ACE: 4-byte header then 4-byte access mask then the SID.
+                ace_sid = ctypes.c_void_p(ace.value + 8)
+                if not advapi32.EqualSid(ace_sid, current_sid):
+                    raise InsecurePathError(
+                        errno.EACCES, "private storage grants access to another user", str(path)
+                    )
+                allowed += 1
+            if allowed != 1:
+                raise InsecurePathError(
+                    errno.EACCES, "private storage does not grant exactly one owner", str(path)
+                )
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def _win_apply_private_dacl(api: object, handle: int, path: Path) -> None:
+    ctypes = api.ctypes  # type: ignore[attr-defined]
+    wintypes = api.wintypes  # type: ignore[attr-defined]
+    advapi32 = api.advapi32  # type: ignore[attr-defined]
+    sid_string = _win_current_sid_string(api)
+    with _win_private_descriptor(api, sid_string) as descriptor:
+        present = wintypes.BOOL()
+        dacl = ctypes.c_void_p()
+        defaulted = wintypes.BOOL()
+        if not advapi32.GetSecurityDescriptorDacl(
+            descriptor, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)
+        ):
+            raise _win_error(api, "cannot read private security descriptor")
+        error = advapi32.SetSecurityInfo(
+            wintypes.HANDLE(handle),
+            _SE_FILE_OBJECT,
+            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            dacl,
+            None,
+        )
+        if error:
+            raise InsecurePathError(error, "cannot apply private DACL", str(path))
+
+
+def _win_validate_path(path: Path) -> None:
+    with _windows_api() as api:
+        handle = _win_open_handle(api, path, _READ_CONTROL)
+        try:
+            _win_validate_handle(api, handle, path)
+        finally:
+            api.kernel32.CloseHandle(api.wintypes.HANDLE(handle))  # type: ignore[attr-defined]
+
+
+def _win_ensure_private_directory(path: Path) -> None:
+    if path.exists():
+        if not path.is_dir():
+            raise InsecurePathError(errno.ENOTDIR, "private root is not a directory", str(path))
+        _win_validate_path(path)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _windows_api() as api:
+        sid_string = _win_current_sid_string(api)
+        with _win_private_descriptor(api, sid_string) as descriptor:
+            attributes = api.SECURITY_ATTRIBUTES()
+            attributes.nLength = api.ctypes.sizeof(attributes)
+            attributes.lpSecurityDescriptor = descriptor
+            attributes.bInheritHandle = False
+            created = api.kernel32.CreateDirectoryW(str(path), api.ctypes.byref(attributes))
+            if not created:
+                error = api.ctypes.get_last_error()
+                if error != _ERROR_ALREADY_EXISTS:
+                    raise InsecurePathError(error, "cannot create private directory", str(path))
+                if not path.is_dir():
+                    raise InsecurePathError(
+                        errno.ENOTDIR, "private root is not a directory", str(path)
+                    )
+    _win_validate_path(path)
+
+
+def _win_apply_mode(path: Path, mode: int) -> None:
+    if path.is_dir():
+        _win_ensure_private_directory(path)
+        return
+    with _windows_api() as api:
+        handle = _win_open_handle(api, path, _READ_CONTROL | _WRITE_DAC)
+        try:
+            _win_apply_private_dacl(api, handle, path)
+            _win_validate_handle(api, handle, path)
+        finally:
+            api.kernel32.CloseHandle(api.wintypes.HANDLE(handle))  # type: ignore[attr-defined]
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+
+def ensure_private_directory(path: Path | str, mode: int = SECURE_DIR_MODE) -> None:
+    """Create *path* (and parents) and make it owner-only.
+
+    On POSIX this applies *mode* (default 0700). On Windows the directory is
+    created atomically with a protected DACL granting the current user only;
+    an existing directory is validated and rejected when it is a reparse
+    point, owned by someone else or inherits a broader DACL.
+    """
+    target = Path(path)
+    if _is_windows():
+        _win_ensure_private_directory(target)
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        raise InsecurePathError(errno.ELOOP, "private root is a symlink", str(target))
+    os.chmod(target, mode)
+
+
+def apply_private_mode(path: Path | str, mode: int = SECURE_FILE_MODE) -> None:
+    """Apply owner-only storage to an existing app-owned path."""
+    target = Path(path)
+    if _is_windows():
+        _win_apply_mode(target, mode)
+        return
+    os.chmod(target, mode)
+
+
+def secure_open(path: Path | str, flags: int, mode: int = SECURE_FILE_MODE) -> int:
+    """Open *path* for the application, never through a symlink/reparse point.
+
+    On POSIX ``O_NOFOLLOW`` is added when the platform provides it. On Windows
+    the parent directory must already be private; a newly created or existing
+    file is immediately given a protected owner-only DACL before the caller
+    writes to it.
+    """
+    target = Path(path)
+    if _is_windows():
+        parent = target.parent
+        if not parent.exists():
+            raise InsecurePathError(errno.ENOENT, "private parent is missing", str(parent))
+        _win_validate_path(parent)
+        _win_assert_not_reparse_via_api(target)
+        fd = os.open(str(target), flags, mode)
+        try:
+            import msvcrt
+
+            handle = msvcrt.get_osfhandle(fd)
+            with _windows_api() as api:
+                _win_apply_private_dacl(api, handle, target)
+                _win_validate_handle(api, handle, target)
+        except BaseException:
+            os.close(fd)
+            raise
+        return fd
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    return os.open(str(target), flags | nofollow, mode)
+
+
+def _win_assert_not_reparse_via_api(path: Path) -> None:
+    with _windows_api() as api:
+        _win_assert_not_reparse(api, path)
+
+
+def validate_private_path(path: Path | str, *, directory: bool = False) -> None:
+    """Verify that *path* is app-owned and grants no access to other users."""
+    target = Path(path)
+    if _is_windows():
+        if directory and not target.is_dir():
+            raise InsecurePathError(errno.ENOTDIR, "private root is not a directory", str(target))
+        _win_validate_path(target)
+        return
+    _validate_posix(target, directory=directory)
+
+
+def secure_chmod(path: Path | str, mode: int) -> None:
+    """Compatibility wrapper used by existing path and storage modules."""
+    apply_private_mode(path, mode)
