@@ -78,7 +78,7 @@ def _windows_pid_alive(pid: int) -> bool:
         import ctypes
         from ctypes import wintypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -90,7 +90,7 @@ def _windows_pid_alive(pid: int) -> bool:
             return True
         # Access denied still means the process exists; only "no such process" is dead.
         error_access_denied = 5
-        return int(ctypes.get_last_error()) == error_access_denied
+        return int(ctypes.get_last_error()) == error_access_denied  # type: ignore[attr-defined]
     except (AttributeError, OSError, ValueError):
         return False
 
