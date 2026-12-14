@@ -242,27 +242,29 @@ _dirs_ensured = False
 
 
 def secure_chmod(path: Path | str, mode: int) -> None:
-    """Set POSIX permissions.
+    """Apply private storage to an app-owned path.
 
-    This is not an access-control mechanism on Windows. Callers that create
-    private Windows storage must use :mod:`paraelio_backend.file_security`.
+    POSIX applies the mode bits; Windows applies and verifies a protected
+    owner-only DACL through :mod:`paraelio_backend.file_security`.
     """
-    if sys.platform == "win32" or os.name == "nt":
-        return
-    os.chmod(path, mode)
+    from paraelio_backend import file_security
+
+    file_security.secure_chmod(path, mode)
 
 
 def ensure_dirs() -> None:
-    """Create config and cache directories with secure permissions.
+    """Create config and cache directories with private storage.
 
     Called lazily on first invocation (not at import time) so that merely
     importing the module does not create directories on disk — important
-    for test isolation.
+    for test isolation. On Windows unsafe existing roots are rejected before
+    any credential or database is written.
     """
     global _dirs_ensured
     if _dirs_ensured:
         return
+    from paraelio_backend import file_security
+
     for _dir in (CONFIG_DIR, CACHE_DIR, LOG_DIR, CRASH_DIR):
-        _dir.mkdir(parents=True, exist_ok=True)
-        secure_chmod(_dir, SECURE_DIR_MODE)
+        file_security.ensure_private_directory(_dir, SECURE_DIR_MODE)
     _dirs_ensured = True
