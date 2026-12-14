@@ -22,6 +22,7 @@ from paraelio_backend.ipc import (
 )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestGetRunningPid:
     """PID-file liveness resolution behind the single-instance guard."""
 
@@ -61,6 +62,7 @@ class TestGetRunningPid:
         assert is_backend_running() is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestTryClaimPid:
     """Atomic PID-file claim for the single-instance launch guard."""
 
@@ -139,6 +141,7 @@ class TestTryClaimPid:
         assert not pid_file.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestPidIdentityCheck:
     """Recycled-PID handling: a live PID that is not a music process is stale.
 
@@ -196,6 +199,7 @@ class TestPidIdentityCheck:
         assert pid_file.exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a lifetime lock")
 class TestStaleEvictionSafety:
     """Stale cleanup must never delete a claim it did not judge stale.
 
