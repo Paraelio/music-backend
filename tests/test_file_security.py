@@ -103,6 +103,17 @@ def test_windows_helpers_refuse_to_run_off_windows():
     with pytest.raises(RuntimeError):
         with file_security._windows_api():
             pass
+    with pytest.raises(RuntimeError):
+        file_security.windows_current_user_sid()
+    with pytest.raises(RuntimeError):
+        file_security.windows_process_user_sid(1234)
+    with pytest.raises(RuntimeError):
+        file_security.windows_current_session_id()
+    with pytest.raises(RuntimeError):
+        file_security.windows_process_session_id(1234)
+    with pytest.raises(RuntimeError):
+        with file_security.windows_private_security_attributes():
+            pass
 
 
 def test_windows_secure_open_validates_parent_and_applies_dacl(tmp_path, monkeypatch):
