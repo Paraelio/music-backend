@@ -629,3 +629,40 @@ class TestIPCEarlyReply:
 
     def test_reply_now_outside_a_request_does_nothing(self):
         reply_now({"ok": True})
+
+
+class TestWindowsOwnershipDelegation:
+    """Windows never probes PIDs; ownership is delegated to instance.py."""
+
+    def test_pid_liveness_probe_never_calls_kill_on_windows(self, monkeypatch):
+        import paraelio_backend.ipc as ipc_mod
+
+        calls: list[tuple] = []
+        monkeypatch.setattr(ipc_mod, "_is_windows", lambda: True)
+        monkeypatch.setattr(ipc_mod.os, "kill", lambda *args: calls.append(args))
+
+        with pytest.raises(RuntimeError):
+            ipc_mod._is_pid_alive(12345)
+
+        assert calls == []
+
+    def test_ownership_functions_delegate_without_kill(self, monkeypatch):
+        import paraelio_backend.ipc as ipc_mod
+
+        calls: list[tuple] = []
+        released: list[bool] = []
+        monkeypatch.setattr(ipc_mod, "_is_windows", lambda: True)
+        monkeypatch.setattr(ipc_mod.os, "kill", lambda *args: calls.append(args))
+        monkeypatch.setattr("paraelio_backend.instance.running_pid", lambda: 4242)
+        monkeypatch.setattr("paraelio_backend.instance.acquire", lambda: 4242)
+        monkeypatch.setattr(
+            "paraelio_backend.instance.release", lambda: released.append(True), raising=False
+        )
+
+        assert ipc_mod.get_running_pid() == 4242
+        assert ipc_mod.is_backend_running() is True
+        assert ipc_mod.try_claim_pid() == 4242
+        ipc_mod.remove_pid()
+
+        assert calls == []
+        assert released == [True]
