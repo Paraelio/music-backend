@@ -1,7 +1,10 @@
 # Paraelio Backend
 
 Local YouTube Music playback service controlled through a command line or a
-newline-delimited JSON protocol. Linux is the supported platform.
+newline-delimited JSON protocol. Native x86_64 Linux and Windows 10/11 are the
+supported targets. Linux behavior is verified here; the Windows implementation
+has not yet been exercised on a Windows host, so the native gates documented in
+[docs/windows-port/PROGRESS.md](docs/windows-port/PROGRESS.md) remain open.
 See [API.md](API.md) for the complete frontend protocol reference and
 [DEVELOPMENT.md](DEVELOPMENT.md) for architecture and operations. User-visible
 changes are in [CHANGELOG.md](CHANGELOG.md) and agent instructions are in
@@ -9,13 +12,27 @@ changes are in [CHANGELOG.md](CHANGELOG.md) and agent instructions are in
 
 ## Install and run
 
-Install Python 3.10 or later and the system `libmpv` library. From a
+Install Python 3.11 or later. Linux also needs the system `libmpv` library.
+Windows needs a trusted x86_64 `libmpv-2.dll` (or `mpv-2.dll`): in a source
+checkout place it in `libmpv/`, and in a bundled build place it next to
+`paraelio-backend.exe`. The loader rejects non-x64 files, symlinks and relative
+search paths. From a
 [Paraelio/music-backend](https://github.com/Paraelio/music-backend) checkout,
 create a virtual environment and install the package.
+
+Linux:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install .
+```
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install .
 ```
 
@@ -28,9 +45,12 @@ paraelio-backend setup
 paraelio-backend serve
 ```
 
-The service runs in the foreground and exits on Ctrl+C or SIGTERM. It
-restores a saved playback position in the paused state. Restart a running
-service after using `setup` to change its sign-in.
+The service runs in the foreground. It exits cleanly on Ctrl+C, on SIGTERM on
+Linux, on supported Windows console control events, or when a client sends
+`paraelio-backend shutdown`. The shutdown command is an authenticated lifecycle
+request; it is distinct from playback `stop`. The service restores a saved
+playback position in the paused state. Restart a running service after using
+`setup` to change its sign-in.
 
 In another terminal, open the checkout and activate the virtual environment
 to control the running service. Replace `VIDEO_ID` with a YouTube video ID.
@@ -49,9 +69,12 @@ Run `paraelio-backend --help` for the complete CLI command list.
 
 Stop the old service and install from the new checkout. Update service
 launchers and scripts to use `paraelio-backend` (or `python -m paraelio_backend`).
-Your existing sign-in, preferences, playback session, history, and cached
-or downloaded audio are reused from the same XDG directories. Keep those
-directories in place. Existing IPC clients can keep using the same socket.
+On Linux, your existing sign-in, preferences, playback session, history, and
+cached or downloaded audio are reused from the same XDG directories. Keep those
+directories in place. Existing Linux IPC clients can keep using the same socket.
+Windows uses `%LOCALAPPDATA%\muse-backend`; a legacy roaming
+`%APPDATA%\muse-backend` directory is reported by `doctor` but never copied,
+merged or overwritten.
 
 ## Account session
 
@@ -75,9 +98,10 @@ paraelio-backend request auth_logout '{"confirm": true}'
 
 ## Configuration
 
-Edit `config.toml` under `$XDG_CONFIG_HOME/muse-backend/` (default
+On Linux, edit `config.toml` under `$XDG_CONFIG_HOME/muse-backend/` (default
 `~/.config/muse-backend/`). Cache files live under `$XDG_CACHE_HOME/muse-backend/`
-(default `~/.cache/muse-backend/`).
+(default `~/.cache/muse-backend/`). On Windows both live under
+`%LOCALAPPDATA%\muse-backend\`.
 
 Configuration changes take effect the next time the backend starts. While
 the service is running, inspect the saved settings with
@@ -92,17 +116,22 @@ the service is running, inspect the saved settings with
   preferred value. The loader disables synchronization when it sees only the
   old key.
 - Linux desktop media controls use MPRIS. Set `[mpris] enabled` to `false`
-  to disable the integration.
+  to disable the integration. MPRIS and its D-Bus dependency are not present on
+  Windows.
 
 ## Local IPC
 
-Clients connect to `$XDG_RUNTIME_DIR/muse-backend.sock`, or to
+On Linux, clients connect to `$XDG_RUNTIME_DIR/muse-backend.sock`, or to
 `muse-backend.sock` in the configuration directory when `XDG_RUNTIME_DIR` is
-unset.
+unset. The socket is restricted to the current user. On Windows, clients
+connect to the per-user, per-session, per-profile named pipe
+`\\.\pipe\paraelio-backend-<session>-<sid16>-<profile8>`; the exact encoding,
+test vector and identity checks are in [API.md](API.md). There is no TCP
+listener.
+
 Send one UTF-8 JSON object per connection followed by a newline, for example
 `{"command":"status","args":{}}`. The response is one JSON object with an
-`ok` boolean and either `data` or `error`, followed by a newline. The socket
-is restricted to the current user.
+`ok` boolean and either `data` or `error`, followed by a newline.
 
 Each connection carries one request and one response. Request lines are limited
 to 64 KiB; an omitted `args` defaults to an empty object. Successful commands
@@ -113,6 +142,7 @@ so clients should perform requests asynchronously and allow up to 120 seconds.
 | Command | Arguments | Result or effect |
 | --- | --- | --- |
 | `status`, `now`, `queue` | none | Playback state, current track, or queue |
+| `shutdown` | none | Cleanly stop the service after acknowledging the request; saves the current session |
 | `play` | optional `video_id` | Resume, or replace the queue with the requested track |
 | `pause`, `stop`, `next`, `prev` | none | Control playback; stop retains the queue |
 | `play_index` | integer `index` | Play a zero-based position in the order returned by `queue` |
@@ -176,15 +206,33 @@ python -m pip install '.[binary]'
 python scripts/build_binary.py
 ```
 
-The executable is written to `dist/paraelio-backend` and requires the system
-`libmpv` library. Check it with `./dist/paraelio-backend --version`.
+Linux produces the standalone `dist/paraelio-backend` file and requires the
+system `libmpv` library. Windows produces the inspectable `onedir` bundle
+`dist\paraelio-backend\paraelio-backend.exe`; place the trusted x64
+`libmpv-2.dll` in that directory. Both builds write a SHA-256 file manifest to
+`dist/paraelio-backend-manifest.json` and do not publish artifacts or bundle
+native dependencies automatically.
+
+```sh
+./dist/paraelio-backend --version
+```
+
+```powershell
+.\dist\paraelio-backend\paraelio-backend.exe --version
+```
+
+Binary builds are native to their build host; no cross-compilation is
+supported. Distribution still requires the dependency, license and clean-host
+review described in `docs/windows-port/CI_CD_PLAN.md`.
 
 ## Live integration test
 
 The live integration test is opt-in. It reads an existing auth file, uses an
 isolated configuration and null audio output, and disables account history
-sync. Use an authorized test account and adjust the auth file path if your
-configuration uses a custom XDG location.
+sync. Use an authorized test account and point the variable at your existing
+auth file (`$HOME/.config/muse-backend/auth.json` on Linux,
+`%LOCALAPPDATA%\muse-backend\auth.json` on Windows). The test uses the native
+IPC transport and does not copy real credentials into the repository.
 
 ```sh
 python -m pip install -e '.[dev]'
