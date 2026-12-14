@@ -217,6 +217,10 @@ class TestChromeDecodedBlock:
 
 
 class TestLibreWolf:
+    @pytest.fixture(autouse=True)
+    def linux_browser_discovery(self, monkeypatch):
+        monkeypatch.setattr(auth.sys, "platform", "linux")
+
     def test_supported_browser(self):
         assert AuthManager.supports_browser("librewolf")
 
