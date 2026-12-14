@@ -26,15 +26,17 @@ import json
 import logging
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 from paraelio_backend import file_security
 from paraelio_backend.ipc import (
     _CLIENT_TIMEOUT,
     _MAX_MSG,
     _REQUEST_READ_TIMEOUT,
+    LIFECYCLE_COMMANDS,
     IPCHandler,
-    dispatch_request,
+    decode_request,
+    dispatch_decoded,
     encode_frame,
 )
 
@@ -383,8 +385,14 @@ def _send_payload(handle: int, payload: dict[str, Any]) -> None:
 class WindowsIPCServer:
     """Thread-backed named-pipe listener around the shared IPC handler."""
 
-    def __init__(self, handler: IPCHandler) -> None:
+    def __init__(
+        self,
+        handler: IPCHandler,
+        *,
+        on_shutdown: Callable[[], None] | None = None,
+    ) -> None:
         self._handler = handler
+        self._on_shutdown = on_shutdown
         self._loop: asyncio.AbstractEventLoop | None = None
         self._pipe_name = ""
         self._listener_handle: int | None = None
@@ -529,10 +537,25 @@ class WindowsIPCServer:
             if len(raw) > _MAX_MSG:
                 reply({"ok": False, "error": "payload too large"})
                 return
+            request, error = decode_request(raw)
+            if error is not None:
+                reply(error)
+                return
+            assert request is not None
+            if request.command in LIFECYCLE_COMMANDS:
+                if self._on_shutdown is None:
+                    reply({"ok": False, "error": "shutdown unavailable"})
+                else:
+                    # WriteFile has queued the acknowledgement to the pipe
+                    # before the loop is asked to stop the service.
+                    reply({"ok": True})
+                    if self._loop is not None:
+                        self._loop.call_soon_threadsafe(self._on_shutdown)
+                return
             if self._loop is None:
                 return
             future = asyncio.run_coroutine_threadsafe(
-                dispatch_request(self._handler, raw, reply), self._loop
+                dispatch_decoded(self._handler, request, reply), self._loop
             )
             with self._lock:
                 self._pending.add(future)
