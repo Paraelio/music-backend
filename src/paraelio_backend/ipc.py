@@ -333,19 +333,85 @@ def reply_now(payload: dict[str, Any]) -> None:
         hook(payload)
 
 
+class IPCRequest:
+    """One validated IPC request."""
+
+    __slots__ = ("command", "args")
+
+    def __init__(self, command: str, args: dict[str, Any]) -> None:
+        self.command = command
+        self.args = args
+
+
+def encode_frame(payload: dict[str, Any]) -> bytes:
+    """Encode one newline-delimited JSON frame."""
+    return (json.dumps(payload) + "\n").encode("utf-8")
+
+
+def decode_request(raw: bytes) -> tuple[IPCRequest | None, dict[str, Any] | None]:
+    """Validate one request line.
+
+    Returns ``(request, None)`` or ``(None, error_payload)``. The framing is
+    shared with the Windows named-pipe transport so both platforms accept and
+    reject exactly the same requests.
+    """
+    try:
+        request = json.loads(raw.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None, {"ok": False, "error": "invalid JSON"}
+    if not isinstance(request, dict):
+        return None, {"ok": False, "error": "expected JSON object"}
+    command = request.get("command", "")
+    if not isinstance(command, str) or command not in _VALID_COMMANDS:
+        return None, {"ok": False, "error": f"unknown command: {command}"}
+    args = request.get("args", {})
+    if not isinstance(args, dict):
+        return None, {"ok": False, "error": "args must be a JSON object"}
+    return IPCRequest(command, args), None
+
+
+async def dispatch_request(
+    handler: IPCHandler,
+    raw: bytes,
+    reply: Callable[[dict[str, Any]], None],
+) -> dict[str, Any] | None:
+    """Validate and dispatch one request through *handler*.
+
+    The transport supplies *reply*; it must be idempotent and send immediately.
+    Returns the handler response unless :func:`reply_now` already sent one.
+    """
+    request, error = decode_request(raw)
+    if error is not None:
+        return error
+    assert request is not None
+    hook = _reply_hook.set(reply)
+    try:
+        return await handler(request.command, request.args)
+    finally:
+        _reply_hook.reset(hook)
+
+
 class IPCServer:
     """Async IPC server for CLI commands.
 
-    Uses a Unix domain socket restricted to the current user.
-    The *handler* receives ``(command, args)`` and must return a JSON-serialisable dict.
+    Uses a Unix domain socket on Linux and an authenticated named pipe on
+    Windows. The *handler* receives ``(command, args)`` and must return a
+    JSON-serialisable dict.
     """
 
     def __init__(self, handler: IPCHandler) -> None:
         self._handler = handler
         self._server: asyncio.AbstractServer | None = None
+        self._windows_server: Any = None
         self._clients: set[asyncio.Task[Any]] = set()
 
     async def start(self) -> None:
+        if _is_windows():
+            from paraelio_backend import ipc_windows
+
+            self._windows_server = ipc_windows.WindowsIPCServer(self._handler)
+            await self._windows_server.start()
+            return
         from paraelio_backend.config.paths import SOCKET_PATH
 
         # Remove stale socket.
@@ -364,6 +430,11 @@ class IPCServer:
         logger.info("IPC server listening on %s", SOCKET_PATH)
 
     async def stop(self) -> None:
+        if self._windows_server is not None:
+            server, self._windows_server = self._windows_server, None
+            await server.stop()
+            logger.info("IPC server stopped")
+            return
         if self._server is not None:
             self._server.close()
 
@@ -396,7 +467,7 @@ class IPCServer:
                 return
             replied = True
             # No await: the handler goes on with its work in the same step.
-            writer.write((json.dumps(payload) + "\n").encode("utf-8"))
+            writer.write(encode_frame(payload))
 
         try:
             # Newline-delimited framing: read exactly one JSON line. readline()
@@ -412,32 +483,8 @@ class IPCServer:
             if not raw:
                 return
 
-            try:
-                request = json.loads(raw.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                await self._respond(writer, {"ok": False, "error": "invalid JSON"})
-                return
-
-            if not isinstance(request, dict):
-                await self._respond(writer, {"ok": False, "error": "expected JSON object"})
-                return
-
-            command = request.get("command", "")
-            if not isinstance(command, str) or command not in _VALID_COMMANDS:
-                await self._respond(writer, {"ok": False, "error": f"unknown command: {command}"})
-                return
-
-            args = request.get("args", {})
-            if not isinstance(args, dict):
-                await self._respond(writer, {"ok": False, "error": "args must be a JSON object"})
-                return
-
-            hook = _reply_hook.set(reply)
-            try:
-                response = await self._handler(command, args)
-            finally:
-                _reply_hook.reset(hook)
-            if not replied:
+            response = await dispatch_request(self._handler, raw, reply)
+            if response is not None and not replied:
                 await self._respond(writer, response)
         except asyncio.TimeoutError:
             logger.debug("IPC client timed out")
@@ -459,7 +506,7 @@ class IPCServer:
 
     async def _respond(self, writer: asyncio.StreamWriter, payload: dict[str, Any]) -> None:
         """Write one newline-terminated JSON response line and flush."""
-        writer.write((json.dumps(payload) + "\n").encode("utf-8"))
+        writer.write(encode_frame(payload))
         await writer.drain()
 
 
@@ -475,9 +522,13 @@ def ipc_request(
 ) -> dict[str, Any]:
     """Send a command to the running backend and return the response dict.
 
-    Raises ``ConnectionRefusedError`` or ``FileNotFoundError`` when the
-    backend is unreachable.
+    Raises ``ConnectionRefusedError``, ``FileNotFoundError`` or
+    ``TimeoutError`` when the backend is unreachable.
     """
+    if _is_windows():
+        from paraelio_backend import ipc_windows
+
+        return ipc_windows.request(command, args, timeout)
     return _ipc_request_unix(command, args, timeout)
 
 
@@ -488,7 +539,7 @@ def _ipc_exchange(sock: socket.socket, request: dict[str, Any]) -> dict[str, Any
     reading to EOF yields that single reply line (json.loads ignores the
     trailing newline).
     """
-    sock.sendall((json.dumps(request) + "\n").encode("utf-8"))
+    sock.sendall(encode_frame(request))
     sock.shutdown(socket.SHUT_WR)
 
     chunks: list[bytes] = []
