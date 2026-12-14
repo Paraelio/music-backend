@@ -77,3 +77,15 @@ class TestLastFMConnect:
         # Should not raise
         await svc.check_scrobble(100.0)
         assert svc._scrobbled is False
+
+
+class TestLastFMMissingExtra:
+    async def test_connect_without_pylast_returns_false(self, monkeypatch):
+        import sys
+
+        monkeypatch.setitem(sys.modules, "pylast", None)
+        svc = LastFMService(api_key="key", api_secret="secret")
+
+        assert await svc.connect() is False
+        assert svc.is_connected is False
+        assert svc._network is None
