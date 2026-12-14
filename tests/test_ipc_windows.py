@@ -1,9 +1,5 @@
 # ruff: noqa: N802
-"""Windows named-pipe transport: codec, identity checks, dispatch and shutdown.
-
-The OS calls are replaced with a deterministic in-memory fake; native Windows
-behavior still requires the Windows test run described in the port plan.
-"""
+"""Windows named-pipe transport: shared tests and a native round trip."""
 
 from __future__ import annotations
 
@@ -11,11 +7,13 @@ import asyncio
 import ctypes
 import hashlib
 import json
+import sys
 import threading
 
 import pytest
 
 from paraelio_backend import file_security, ipc, ipc_windows
+from paraelio_backend.config import paths
 from paraelio_backend.ipc import (
     IPCServer,
     decode_request,
@@ -661,3 +659,24 @@ async def test_windows_shutdown_without_owner_is_rejected(fake_api, monkeypatch)
         "ok": False,
         "error": "shutdown unavailable",
     }
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires native Win32 named pipes")
+async def test_native_named_pipe_dispatches_and_acknowledges_shutdown(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "CONFIG_DIR", tmp_path)
+    shutdown = asyncio.Event()
+
+    async def handler(command, args):
+        return {"ok": True, "command": command, "data": args}
+
+    server = IPCServer(handler, on_shutdown=shutdown.set)
+    await server.start()
+    try:
+        args = {"text": "Música 日本語"}
+        reply = await asyncio.to_thread(ipc_windows.request, "status", args, 5)
+        assert reply == {"ok": True, "command": "status", "data": args}
+        reply = await asyncio.to_thread(ipc_windows.request, "shutdown", timeout=5)
+        assert reply == {"ok": True}
+        await asyncio.wait_for(shutdown.wait(), timeout=5)
+    finally:
+        await server.stop()
