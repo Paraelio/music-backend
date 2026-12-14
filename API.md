@@ -1,18 +1,22 @@
 # Frontend IPC API
 
 This document describes the current local protocol implemented by
-`paraelio-backend`. It is usable from Qt or any language with Unix domain sockets
-and JSON. The backend has no HTTP endpoint and does not provide a
-graphical interface. The supported platform is Linux.
+`paraelio-backend`. It is usable from Qt or any language with Unix domain
+sockets (Linux) or Windows named pipes and JSON. The backend has no HTTP
+endpoint and does not provide a graphical interface. Linux x86_64 is verified;
+the native Windows x86_64 implementation is present but has not yet been
+exercised on a Windows host. See
+[Windows port progress](docs/windows-port/PROGRESS.md) for the current gates.
 
 ## Lifecycle and connection
 
 Start `paraelio-backend serve` in the foreground. You can authenticate from a
 client using `auth_setup` or from the terminal using `paraelio-backend setup`.
-Only one server instance can run for the same configuration.
-`Ctrl+C` and `SIGTERM` request a clean shutdown. Configuration and authentication
-use the `muse-backend` directory. A restored session is staged in the paused
-state; it plays only after a command.
+Only one server instance can run for a given profile. `Ctrl+C` and `SIGTERM`
+(Linux), supported Windows console control events, and the authenticated
+`shutdown` command request a clean shutdown. Configuration and authentication
+use the `muse-backend` per-user directory. A restored session is staged in the
+paused state; it plays only after a command.
 
 On Linux connect to the Unix domain socket:
 
@@ -21,6 +25,34 @@ On Linux connect to the Unix domain socket:
   `~/.config/muse-backend/muse-backend.sock` when `XDG_CONFIG_HOME` is unset.
 
 The socket is restricted to the current user.
+
+On Windows the profile is `%LOCALAPPDATA%\muse-backend` (resolved through the
+Local AppData Known Folder when the environment value is absent or relative).
+A legacy roaming `%APPDATA%\muse-backend` directory is detected and reported by
+`doctor`, but it is never copied, merged or overwritten. Connect to the
+byte-mode named pipe:
+
+```text
+\\.\pipe\paraelio-backend-<session>-<sid16>-<profile8>
+```
+
+- `<session>` is the decimal Windows session identifier.
+- `<sid16>` is the first 16 lowercase hexadecimal characters of the SHA-256 of
+  the UTF-8 user SID string.
+- `<profile8>` is the first 8 lowercase hexadecimal characters of the SHA-256
+  of the canonical profile path: `os.path.normcase(os.path.abspath(CONFIG_DIR))`.
+
+The account identifier and profile path are hashed and not exposed in the pipe
+name. Test vector: SID `S-1-5-21-3623811015-3361044348-30300820-1013`, session
+`1`, profile `C:\Users\Test\AppData\Local\muse-backend` produces
+`\\.\pipe\paraelio-backend-1-72c8a69c4fadaa23-0568d466`.
+
+The server creates the first pipe instance exclusively with remote clients
+rejected and a protected DACL granting only the current user. It rejects
+clients from another account or session. Before writing a request, the CLI
+client verifies that the pipe server process runs as the same user in the same
+session. Pre-creation by another process, an occupied endpoint, and an
+unverified server fail explicitly; there is no TCP fallback or discovery file.
 
 Each connection carries **one request and one response**. Encode one JSON
 object as UTF-8 and append a newline (`\n`). Read until the response newline;
@@ -48,10 +80,16 @@ change: refresh the data before retrying. An error does not imply that every
 local state change was rolled back; refresh state after a failed control action.
 Transport failure and malformed/incomplete responses must be handled separately.
 
-`paraelio-backend request COMMAND '{"key":"value"}'` is a CLI convenience for
-testing protocol commands. It is not necessary to spawn a process per command
-in a frontend. Starting the process and stopping it with a signal are lifecycle
-operations. The remaining CLI capabilities have IPC equivalents below.
+The framing, 64 KiB request limit, five-second receive deadline and timeout
+behavior are identical on both transports. `paraelio-backend request COMMAND
+'{"key":"value"}'` is a CLI convenience for testing protocol commands. It is
+not necessary to spawn a process per command in a frontend. Starting the
+process and stopping it with a signal, console event or `shutdown` request are
+lifecycle operations. `shutdown` returns `{"ok":true}` and the server flushes
+that reply before tearing down the listener and saving paused state; it never
+reuses the playback `stop` command. If lifecycle control is unavailable, the
+reply is `{"ok":false,"error":"shutdown unavailable"}`. The remaining CLI
+capabilities have IPC equivalents below.
 
 ## Playback state
 
@@ -266,7 +304,8 @@ track IDs and have no YouTube Music rating or lyrics lookup.
 
 Managed audio and metadata are stored under
 `$XDG_DATA_HOME/muse-backend/downloads` (default
-`~/.local/share/muse-backend/downloads`). Streaming cache clearing leaves
+`~/.local/share/muse-backend/downloads`) on Linux and under
+`%LOCALAPPDATA%\muse-backend\downloads` on Windows. Streaming cache clearing leaves
 these files intact. The library limits audio to 100 MiB per file and 2 GiB
 in total. Interrupted transfers are recoverable on restart. The last
 successfully loaded offline track can resume through the same paused
@@ -329,7 +368,9 @@ an unspecified failure.
 - `method: "browser"` with `browser` (or the configured browser) and optional
   zero-based account `slot` from 0 to 29. The default slot is 0. Browsers are
   `helium`, `chrome`, `chromium`, `brave`, `firefox`, `librewolf`, `zen`, `edge`,
-  `vivaldi`, and `opera`.
+  `vivaldi`, and `opera` on Linux. On Windows the Linux-only `helium`,
+  `librewolf`, and `zen` entries are not advertised or accepted; always prefer
+  the `browsers` array from `auth_status`.
 - `method: "cookies_file"` with optional `slot`. It uses the Netscape cookie
   file selected in `[yt_dlp] cookies_file` in the running configuration.
 - `method: "headers"` with a `headers` string containing the browser request
@@ -419,8 +460,10 @@ revision tells clients to refresh; it does not make several snapshots atomic.
 Playback commands can be superseded by newer commands, and notifications can
 arrive before the originating request completes.
 
-In Qt, use `QLocalSocket` to connect to the Unix socket path. Accumulate bytes until the newline, then parse one JSON response and
-close that socket. Give each concurrent request its own socket, keep long polls
-off the GUI thread, and deliver updates to UI objects on their owning thread.
-Do not assume a single `readyRead` signal contains the entire response. Handle
-connection errors, timeout, malformed responses, and backend restarts explicitly.
+In Qt, use `QLocalSocket` with the Unix socket path on Linux or the derived
+`\\.\pipe\...` name on Windows. Accumulate bytes until the newline, then parse
+one JSON response and close that connection. Give each concurrent request its
+own connection, keep long polls off the GUI thread, and deliver updates to UI
+objects on their owning thread. Do not assume a single `readyRead` signal
+contains the entire response. Handle connection errors, timeout, malformed
+responses, and backend restarts explicitly.
