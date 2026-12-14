@@ -74,17 +74,21 @@ def load_spotify_creds() -> dict[str, str] | None:
 
 
 def save_spotify_creds(client_id: str, client_secret: str) -> None:
-    """Persist Spotify API credentials."""
+    """Persist Spotify API credentials in private storage."""
     import os
 
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    fd = os.open(
-        str(SPOTIFY_CREDS_FILE),
-        os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0),
+    from paraelio_backend.config.paths import secure_chmod
+    from paraelio_backend.file_security import ensure_private_directory, secure_open
+
+    ensure_private_directory(CONFIG_DIR)
+    fd = secure_open(
+        SPOTIFY_CREDS_FILE,
+        os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
         SECURE_FILE_MODE,
     )
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"client_id": client_id, "client_secret": client_secret}, f, indent=2)
+    secure_chmod(SPOTIFY_CREDS_FILE, SECURE_FILE_MODE)
 
 
 def has_spotify_creds() -> bool:
