@@ -42,6 +42,7 @@ _INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
 _INVALID_HANDLE_VALUE = -1
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _SDDL_REVISION_1 = 1
 _SE_DACL_PROTECTED = 0x1000
 _ACL_SIZE_INFORMATION_CLASS = 2
@@ -135,6 +136,15 @@ def _windows_api() -> Iterator[object]:
 
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     kernel32.GetCurrentProcess.argtypes = []
+    kernel32.GetCurrentProcessId.restype = wintypes.DWORD
+    kernel32.GetCurrentProcessId.argtypes = []
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.ProcessIdToSessionId.argtypes = [
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.ProcessIdToSessionId.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
@@ -569,3 +579,97 @@ def validate_private_path(path: Path | str, *, directory: bool = False) -> None:
 def secure_chmod(path: Path | str, mode: int) -> None:
     """Compatibility wrapper used by existing path and storage modules."""
     apply_private_mode(path, mode)
+
+
+# ---------------------------------------------------------------------------
+# Windows identity helpers shared with the named-pipe transport
+# ---------------------------------------------------------------------------
+
+
+def windows_current_user_sid() -> str:
+    """Return the current process user SID as a string."""
+    with _windows_api() as api:
+        return _win_current_sid_string(api)
+
+
+def windows_process_user_sid(pid: int) -> str | None:
+    """Return the user SID owning *pid*, or None when it cannot be read."""
+    if pid <= 0:
+        return None
+    with _windows_api() as api:
+        ctypes = api.ctypes  # type: ignore[attr-defined]
+        wintypes = api.wintypes  # type: ignore[attr-defined]
+        advapi32 = api.advapi32  # type: ignore[attr-defined]
+        kernel32 = api.kernel32  # type: ignore[attr-defined]
+        process = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not process:
+            return None
+        try:
+            token = wintypes.HANDLE()
+            if not advapi32.OpenProcessToken(process, _TOKEN_QUERY, ctypes.byref(token)):
+                return None
+            try:
+                size = wintypes.DWORD(0)
+                advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+                if size.value == 0:
+                    return None
+                buffer = ctypes.create_string_buffer(size.value)
+                if not advapi32.GetTokenInformation(
+                    token, _TOKEN_USER, buffer, size.value, ctypes.byref(size)
+                ):
+                    return None
+                sid_pointer = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents
+                sid_string = wintypes.LPWSTR()
+                if not advapi32.ConvertSidToStringSidW(
+                    sid_pointer, ctypes.byref(sid_string)
+                ):
+                    return None
+                try:
+                    return str(sid_string.value)
+                finally:
+                    kernel32.LocalFree(sid_string)
+            finally:
+                kernel32.CloseHandle(token)
+        finally:
+            kernel32.CloseHandle(process)
+
+
+def windows_current_session_id() -> int:
+    """Return the current process session ID."""
+    with _windows_api() as api:
+        ctypes = api.ctypes  # type: ignore[attr-defined]
+        wintypes = api.wintypes  # type: ignore[attr-defined]
+        kernel32 = api.kernel32  # type: ignore[attr-defined]
+        session = wintypes.DWORD()
+        if not kernel32.ProcessIdToSessionId(
+            kernel32.GetCurrentProcessId(), ctypes.byref(session)
+        ):
+            raise _win_error(api, "ProcessIdToSessionId failed")
+        return int(session.value)
+
+
+def windows_process_session_id(pid: int) -> int | None:
+    """Return the session ID of *pid*, or None when it cannot be read."""
+    if pid <= 0:
+        return None
+    with _windows_api() as api:
+        ctypes = api.ctypes  # type: ignore[attr-defined]
+        wintypes = api.wintypes  # type: ignore[attr-defined]
+        kernel32 = api.kernel32  # type: ignore[attr-defined]
+        session = wintypes.DWORD()
+        if not kernel32.ProcessIdToSessionId(wintypes.DWORD(pid), ctypes.byref(session)):
+            return None
+        return int(session.value)
+
+
+@contextmanager
+def windows_private_security_attributes() -> Iterator[object]:
+    """Yield SECURITY_ATTRIBUTES backed by a protected owner-only DACL."""
+    with _windows_api() as api:
+        sid_string = _win_current_sid_string(api)
+        with _win_private_descriptor(api, sid_string) as descriptor:
+            attributes = api.SECURITY_ATTRIBUTES()  # type: ignore[attr-defined]
+            attributes.nLength = api.ctypes.sizeof(attributes)  # type: ignore[attr-defined]
+            attributes.lpSecurityDescriptor = descriptor
+            attributes.bInheritHandle = False
+            yield attributes
