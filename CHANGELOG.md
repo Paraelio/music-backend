@@ -4,6 +4,18 @@
 
 ### Added
 
+- Native x86_64 Windows 10/11 support alongside Linux. Windows uses a
+  `%LOCALAPPDATA%\muse-backend` profile with private DACLs, a per-profile
+  lifetime lock instead of PID probing, authenticated named-pipe IPC, trusted
+  x64 libmpv discovery, and clean shutdown from console control events or the
+  new authenticated `shutdown` command. Native Windows execution has not yet
+  been verified on a Windows host; the remaining gates are recorded in
+  [docs/windows-port/PROGRESS.md](docs/windows-port/PROGRESS.md).
+- Build an inspectable Windows `onedir` bundle at
+  `dist\paraelio-backend\paraelio-backend.exe`, in addition to the existing
+  Linux `onefile` executable. Both builds write a SHA-256 file manifest and do
+  not publish artifacts or approve native licenses automatically.
+
 - Download original audio from Wikimedia Commons when the recording carries
   explicit CC0 or CC BY licensing and creator attribution. Preview the license
   before saving, track and retry transfers, and play completed items without
@@ -39,6 +51,11 @@
 
 ### Changed
 
+- Require Python 3.11 or newer and make the D-Bus dependency Linux-only.
+  MPRIS remains a Linux integration and is not constructed on Windows.
+- Resolve profiles per platform: XDG paths and the Unix socket remain stable
+  on Linux, while Windows uses `%LOCALAPPDATA%\muse-backend` and a derived
+  named pipe. A legacy roaming profile is detected, never migrated implicitly.
 - Rename the service and executable to `paraelio-backend` and the Python
   module to `paraelio_backend`. Existing accounts, settings, sessions, history,
   cached and downloaded audio use the original XDG profile in place.
@@ -56,6 +73,14 @@
 
 ### Fixed
 
+- Keep Spotify matching usable without the optional `rich` progress package,
+  and fail optional Discord, Last.fm and Spotify integrations cleanly when
+  their packages are absent instead of breaking core imports.
+- Tolerate transient Windows sharing violations during session, settings,
+  shuffle, offline, cache and log replacement with bounded retries, and avoid
+  overwriting case-distinct cache entries.
+- Preserve JavaScript runtime paths containing spaces, require an absolute
+  trusted FFmpeg before conversion, and reject relative CA bundle paths.
 - Use the album cover for album tracks whose own `thumbnails` field is
   missing or empty, so clients show artwork in album listings and in the
   playback queue. Tracks with their own thumbnail keep it, and no extra API
@@ -86,7 +111,8 @@
   authenticated YouTube Music session.
 - The previous terminal interface and its interface-only settings. Use the
   CLI or a separate frontend.
-- Support for platforms other than Linux and the legacy AUR and Nix packaging.
+- Legacy AUR and Nix packaging. WSL, Cygwin, installers and public release
+  infrastructure remain out of scope.
 
 ## Previous releases
 
