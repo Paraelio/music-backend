@@ -11,6 +11,13 @@ import pytest
 from paraelio_backend import file_security
 
 
+def _symlink_or_skip(link, target, **kwargs):
+    try:
+        link.symlink_to(target, **kwargs)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"symlinks are unavailable: {exc}")
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX mode assertions")
 def test_ensure_private_directory_creates_owner_only_tree(tmp_path):
     target = tmp_path / "config" / "logs"
@@ -25,7 +32,7 @@ def test_ensure_private_directory_rejects_symlink(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
     link = tmp_path / "link"
-    link.symlink_to(real, target_is_directory=True)
+    _symlink_or_skip(link, real, target_is_directory=True)
 
     with pytest.raises(file_security.InsecurePathError):
         file_security.ensure_private_directory(link)
@@ -93,7 +100,7 @@ def test_validate_private_path_rejects_symlink(tmp_path):
     target = tmp_path / "auth.json"
     target.write_text("secret", encoding="utf-8")
     link = tmp_path / "link"
-    link.symlink_to(target)
+    _symlink_or_skip(link, target)
 
     with pytest.raises(file_security.InsecurePathError):
         file_security.validate_private_path(link)
