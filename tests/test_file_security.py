@@ -99,6 +99,7 @@ def test_validate_private_path_rejects_symlink(tmp_path):
         file_security.validate_private_path(link)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="off-Windows guard assertion")
 def test_windows_helpers_refuse_to_run_off_windows():
     with pytest.raises(RuntimeError):
         with file_security._windows_api():
