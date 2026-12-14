@@ -58,8 +58,9 @@ claim.
     tests/test_services/test_mpris_metadata.py
     tests/test_services/test_mpris_volume_seek.py` → `27 passed`; a disposable
     `.[dev,binary]` environment installed and built successfully.
-  - Hosted CI passed install, dependency consistency and collection on 3.11–3.14
-    on both platforms. The Windows source-suite results remain open.
+  - Hosted CI at `aed5564` passed install, dependency consistency, collection
+    and source tests on 3.11–3.14 on Linux and Windows Server 2022. Clean
+    Windows 10/11 installations remain unverified.
 
 - [~] **WIN-003 — Restrict desktop dependencies to Linux**
   - Commits: `d166063`, `5b345a0`, `1d5e0a4`.
@@ -296,6 +297,9 @@ claim.
     inventoried the bundle, ran `--version` and `--help`, and passed its
     packaging and executable checks (`15 passed, 4 skipped`). The shared
     `serve` tests were skipped without libmpv or Linux MPRIS.
+  - Hosted Windows build at `aed5564` repeated those checks with the same
+    test result. Executable SHA-256:
+    `115eb81d8c2cd2bd91981b0be6b22efa093888ab9c957eaa26f14a0978c5dfc9`.
   - Skips/open: Windows artifact inspection, PE dependency closure,
     native DLL provenance, clean Windows 10/11 launch, missing-DLL behavior,
     license approval and restart checks.
@@ -326,9 +330,14 @@ claim.
     version). Both failures leaked a raw SQLite error from the Windows cache
     case-collision check. `put` and `put_file` now handle that failure within
     their cache error boundary; the regression runs locally in both modes.
-  - Skips/open: hosted Windows source and package success for the candidate.
-    Pyright is omitted because the baseline is not type-clean. Hosted Windows
-    Server results do not certify clean Windows 10/11 desktops.
+  - [Candidate run](https://github.com/Paraelio/music-backend/actions/runs/49382039471)
+    at `aed5564`: the Windows source matrix passed on Python 3.11–3.14
+    (`1480 passed, 71 skipped` per version). The Windows binary and manifest
+    job, Ruff, all four Linux source jobs, Linux native process checks and
+    Linux packaging passed.
+  - Skips/open: Pyright is omitted because the baseline is not type-clean.
+    Hosted Windows Server results do not certify clean Windows 10/11
+    desktops. Native Windows `serve` and playback with libmpv remain open.
 
 ## Phase 7
 
@@ -364,8 +373,9 @@ claim.
 The following require a Windows 10/11 x64 host and must not be inferred from
 Linux fake-API tests, source inspection or the CI workflow definition:
 
-1. Clean install and collection on CPython 3.11–3.14, with `pip check`,
-   Pyright, Ruff and the full suite on both Windows and Linux.
+1. Clean install and collection on Windows 10/11; runtime and packaging
+   checks with the approved native dependencies. Hosted CPython 3.11–3.14
+   source checks have passed. Pyright remains outside CI for both platforms.
 2. Real named-pipe creation, wrong-user/wrong-session rejection, occupied
    endpoint, cancellation, client limits, handle retention and Qt probe.
 3. Protected DACL and second-user denial for credentials, locks, logs,
@@ -380,7 +390,7 @@ Linux fake-API tests, source inspection or the CI workflow definition:
    suppression, TLS trust store and live-account qualification.
 8. Cooperative exit with pending clients, repeated requests, detached launch
    and a measured shutdown budget; paused restart.
-9. Windows artifact build, PE dependency closure, clean-desktop runs, license
-   review and a recorded GitHub Actions run for the tested SHA.
+9. Windows PE dependency closure, clean-desktop runs and license review.
+   The hosted build and executable hash are recorded under WIN-020.
 10. Independent operator walkthrough of install, endpoint discovery, start,
     status, shutdown and restart from the repository docs.
