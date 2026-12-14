@@ -33,6 +33,7 @@ _DACL_SECURITY_INFORMATION = 0x00000004
 _PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
 _READ_CONTROL = 0x00020000
 _WRITE_DAC = 0x00040000
+_WRITE_OWNER = 0x00080000
 _FILE_READ_ATTRIBUTES = 0x00000080
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
@@ -48,6 +49,7 @@ _FILE_ATTRIBUTE_TAG_INFO = 9
 _INVALID_HANDLE_VALUE = -1
 _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
+_TOKEN_OWNER = 4
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _SDDL_REVISION_1 = 1
 _SE_DACL_PROTECTED = 0x1000
@@ -269,7 +271,7 @@ def _win_error(api: object, message: str) -> OSError:
     return OSError(ctypes.get_last_error(), message)  # type: ignore[attr-defined]
 
 
-def _win_current_sid_string(api: object) -> str:
+def _win_current_sid_string(api: object, information_class: int = _TOKEN_USER) -> str:
     ctypes = api.ctypes  # type: ignore[attr-defined]
     wintypes = api.wintypes  # type: ignore[attr-defined]
     advapi32 = api.advapi32  # type: ignore[attr-defined]
@@ -282,15 +284,15 @@ def _win_current_sid_string(api: object) -> str:
         raise _win_error(api, "OpenProcessToken failed")
     try:
         size = wintypes.DWORD(0)
-        advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
+        advapi32.GetTokenInformation(token, information_class, None, 0, ctypes.byref(size))
         if size.value == 0:
             raise _win_error(api, "GetTokenInformation failed")
         buffer = ctypes.create_string_buffer(size.value)
         if not advapi32.GetTokenInformation(
-            token, _TOKEN_USER, buffer, size.value, ctypes.byref(size)
+            token, information_class, buffer, size.value, ctypes.byref(size)
         ):
             raise _win_error(api, "GetTokenInformation failed")
-        # TOKEN_USER starts with SID_AND_ATTRIBUTES, whose first field is the SID pointer.
+        # Both TOKEN_USER and TOKEN_OWNER start with a SID pointer.
         sid_pointer = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p)).contents
         sid_string = wintypes.LPWSTR()
         if not advapi32.ConvertSidToStringSidW(sid_pointer, ctypes.byref(sid_string)):
@@ -318,11 +320,14 @@ def _win_sid(api: object, sid_string: str) -> Iterator[ctypes.c_void_p]:  # type
 
 
 @contextmanager
-def _win_private_descriptor(api: object, sid_string: str) -> Iterator[ctypes.c_void_p]:  # type: ignore[name-defined]
+def _win_private_descriptor(
+    api: Any, sid_string: str, *, inherit: bool = False
+) -> Iterator[ctypes.c_void_p]:
     ctypes = api.ctypes  # type: ignore[attr-defined]
     advapi32 = api.advapi32  # type: ignore[attr-defined]
     kernel32 = api.kernel32  # type: ignore[attr-defined]
-    sddl = f"O:{sid_string}D:P(A;;FA;;;{sid_string})"
+    inheritance = "OICI" if inherit else ""
+    sddl = f"O:{sid_string}D:P(A;{inheritance};FA;;;{sid_string})"
     descriptor = ctypes.c_void_p()
     if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
         sddl, _SDDL_REVISION_1, ctypes.byref(descriptor), None
@@ -377,17 +382,14 @@ def _win_open_handle(
     return int(handle)
 
 
-def _win_validate_handle(api: Any, handle: int, path: Path) -> None:
-    ctypes = api.ctypes  # type: ignore[attr-defined]
-    wintypes = api.wintypes  # type: ignore[attr-defined]
-    advapi32 = api.advapi32  # type: ignore[attr-defined]
-    kernel32 = api.kernel32  # type: ignore[attr-defined]
-
+@contextmanager
+def _win_file_security(api: Any, handle: int, path: Path) -> Iterator[tuple]:
+    ctypes = api.ctypes
     owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
-    error = advapi32.GetSecurityInfo(
-        wintypes.HANDLE(handle),
+    error = api.advapi32.GetSecurityInfo(
+        handle,
         _SE_FILE_OBJECT,
         _OWNER_SECURITY_INFORMATION | _DACL_SECURITY_INFORMATION,
         ctypes.byref(owner),
@@ -399,6 +401,16 @@ def _win_validate_handle(api: Any, handle: int, path: Path) -> None:
     if error:
         raise InsecurePathError(error, "cannot read private storage security", str(path))
     try:
+        yield owner, dacl, descriptor
+    finally:
+        api.kernel32.LocalFree(descriptor)
+
+
+def _win_validate_handle(api: Any, handle: int, path: Path) -> None:
+    ctypes = api.ctypes
+    wintypes = api.wintypes
+    advapi32 = api.advapi32
+    with _win_file_security(api, handle, path) as (owner, dacl, descriptor):
         if not owner.value or not dacl.value:
             raise InsecurePathError(errno.EACCES, "private storage has no owner/DACL", str(path))
         sid_string = _win_current_sid_string(api)
@@ -446,16 +458,30 @@ def _win_validate_handle(api: Any, handle: int, path: Path) -> None:
                 raise InsecurePathError(
                     errno.EACCES, "private storage does not grant exactly one owner", str(path)
                 )
-    finally:
-        kernel32.LocalFree(descriptor)
 
 
-def _win_apply_private_dacl(api: object, handle: int, path: Path) -> None:
-    ctypes = api.ctypes  # type: ignore[attr-defined]
-    wintypes = api.wintypes  # type: ignore[attr-defined]
-    advapi32 = api.advapi32  # type: ignore[attr-defined]
+def _win_apply_private_dacl(api: Any, handle: int, path: Path) -> None:
+    ctypes = api.ctypes
+    wintypes = api.wintypes
+    advapi32 = api.advapi32
     sid_string = _win_current_sid_string(api)
-    with _win_private_descriptor(api, sid_string) as descriptor:
+    with (
+        _win_file_security(api, handle, path) as (owner, _, _),
+        _win_sid(api, sid_string) as current_sid,
+        _win_private_descriptor(api, sid_string) as descriptor,
+    ):
+        information = _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION
+        owner_sid = None
+        if not owner.value or not advapi32.EqualSid(owner, current_sid):
+            # Files created by SQLite or a subprocess use the token's default
+            # owner, which can be the Administrators group in an elevated process.
+            with _win_sid(api, _win_current_sid_string(api, _TOKEN_OWNER)) as default_owner:
+                if not owner.value or not advapi32.EqualSid(owner, default_owner):
+                    raise InsecurePathError(
+                        errno.EPERM, "private storage is owned by another user", str(path)
+                    )
+            information |= _OWNER_SECURITY_INFORMATION
+            owner_sid = current_sid
         present = wintypes.BOOL()
         dacl = ctypes.c_void_p()
         defaulted = wintypes.BOOL()
@@ -466,8 +492,8 @@ def _win_apply_private_dacl(api: object, handle: int, path: Path) -> None:
         error = advapi32.SetSecurityInfo(
             wintypes.HANDLE(handle),
             _SE_FILE_OBJECT,
-            _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
-            None,
+            information,
+            owner_sid,
             None,
             dacl,
             None,
@@ -492,7 +518,7 @@ def _win_ensure_private_directory(path: Path) -> None:
         _win_validate_path(path, directory=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _windows_api() as api, _win_security_attributes(api) as attributes:
+    with _windows_api() as api, _win_security_attributes(api, inherit=True) as attributes:
         created = api.kernel32.CreateDirectoryW(str(path), api.ctypes.byref(attributes))
         if not created:
             error = api.ctypes.get_last_error()
@@ -545,7 +571,7 @@ def _win_apply_mode(path: Path, mode: int) -> None:
         _win_ensure_private_directory(path)
         return
     with _windows_api() as api:
-        handle = _win_open_handle(api, path, _READ_CONTROL | _WRITE_DAC)
+        handle = _win_open_handle(api, path, _READ_CONTROL | _WRITE_DAC | _WRITE_OWNER)
         try:
             _win_apply_private_dacl(api, handle, path)
             _win_validate_handle(api, handle, path)
@@ -759,8 +785,10 @@ def windows_process_session_id(pid: int) -> int | None:
 
 
 @contextmanager
-def _win_security_attributes(api: Any) -> Iterator[Any]:
-    with _win_private_descriptor(api, _win_current_sid_string(api)) as descriptor:
+def _win_security_attributes(api: Any, *, inherit: bool = False) -> Iterator[Any]:
+    with _win_private_descriptor(
+        api, _win_current_sid_string(api), inherit=inherit
+    ) as descriptor:
         attributes = api.SECURITY_ATTRIBUTES()
         attributes.nLength = api.ctypes.sizeof(attributes)
         attributes.lpSecurityDescriptor = descriptor
